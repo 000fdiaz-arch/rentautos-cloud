@@ -92,6 +92,10 @@ export function priorityGeneratedInstallments(client: Client): number {
   return paidInstallments + pendingInstallments;
 }
 
+export function priorityTenureStart(client: Client, today: Date): Date {
+  return generatedInstallmentTenureStart(client, dateOnly(today), priorityGeneratedInstallments(client));
+}
+
 function establishedInstallmentThreshold(client: Client): number {
   if (client.frequency === "daily") return 26 * 6;
   if (client.frequency === "weekly") return 26;

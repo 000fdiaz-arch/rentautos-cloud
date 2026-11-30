@@ -18,7 +18,7 @@ export type ExportField = { key: ExportFieldKey; label: string; enabled: boolean
 export type CollectionStatusFilter = "all" | CollectionStatus;
 export type GroupFilter = "all" | string;
 export type ReceivablesViewMode = "cartera" | "historial";
-export type ReceivablesWorkflowTab = "management" | "priority" | "route";
+export type ReceivablesWorkflowTab = "management" | "priority" | "route" | "aging";
 export type CollectionCutKey = "morning" | "afternoon" | "night";
 
 export const DAILY_CONTACT_SHIFT_OPTIONS: Array<{ key: DailyContactShift; label: string; startHour: number }> = [

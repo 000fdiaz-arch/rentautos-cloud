@@ -1,5 +1,6 @@
 import { managementCommentKey, readManagementComment } from "./receivablesV2/ManagementComment";
 import { AdminCollectionOverview } from "./receivablesV2/AdminCollectionOverview";
+import { ReceivablesAgingTable } from "./receivables/ReceivablesAgingReport";
 import { FirstContactSummary, firstContactSummary } from "./receivablesV2/FirstContactSummary";
 import { UnansweredUnits } from "./receivablesV2/UnansweredUnits";
 import { PendingPromises, orderedPendingPromises } from "./receivablesV2/PendingPromises";
@@ -571,8 +572,13 @@ export default function ReceivablesPage({
   const [operationalReviews, setOperationalReviews] = useState<Record<string, OperationalReview>>({});
   const [operationalReviewError, setOperationalReviewError] = useState("");
   const [supplementalLastPayments, setSupplementalLastPayments] = useState<Payment[]>([]);
+  const [latestPaymentsLoad, setLatestPaymentsLoad] = useState<{ key: string; status: "loading" | "ready" | "error" }>({ key: "", status: "loading" });
+  const [latestPaymentsRetry, setLatestPaymentsRetry] = useState(0);
+  const [latestPaymentRefreshCount, setLatestPaymentRefreshCount] = useState(0);
+  const latestPaymentsLookupKeyRef = useRef("");
   const [activeRouteItems, setActiveRouteItems] = useState<ActiveRouteItem[]>([]);
   const [activeRouteLoading, setActiveRouteLoading] = useState<boolean>(false);
+  const [activeRouteLoadedOwner, setActiveRouteLoadedOwner] = useState<string | null>(null);
   const [activeRouteError, setActiveRouteError] = useState<string>("");
   const [activeRouteMessage, setActiveRouteMessage] = useState<string>("");
   const [publishedRouteAmountDraftByClient, setPublishedRouteAmountDraftByClient] = useState<Record<string, string>>({});
@@ -731,6 +737,7 @@ export default function ReceivablesPage({
 
   const loadActiveRouteFromCloud = useCallback(async (): Promise<void> => {
     const loadId = ++activeRouteLoadIdRef.current;
+    setActiveRouteLoadedOwner(null);
     activeRoutePendingDeltasRef.current = [];
     if (!dataOwnerUserId) {
       activeRouteLoadingRef.current = false;
@@ -750,6 +757,7 @@ export default function ReceivablesPage({
       );
       if (loadId !== activeRouteLoadIdRef.current) return;
       const rows = activeRoutePendingDeltasRef.current.reduce(applyActiveRouteDelta, loadedRows);
+      setActiveRouteLoadedOwner(dataOwnerUserId);
       setActiveRouteItems(rows);
       activeRouteItemsRef.current = rows;
       setPublishedRouteAmountDraftByClient((current) => {
@@ -1219,15 +1227,18 @@ export default function ReceivablesPage({
       || receivablesCollectorForUnit(payment.clientUnit ?? "") === activeCollector)
     : [], [activeCollector, collectorScopedClientIds, payments]);
 
-  const activeReceivableLookupTargets = useMemo(() => collectorScopedClients
+  const activeReceivableLookupTargets = useMemo(() => (routePermissions?.isAdmin ? clients : collectorScopedClients)
     .filter((client) => client.status !== "archivado" && !client.archivedAt)
+    .filter((client) => receivablesCollectorForUnit(client.activeProvisionalRental?.unitId ?? client.unitId) !== null)
     .map((client) => ({
       clientId: client.id,
-      unitId: client.unitId,
+      unitId: client.activeProvisionalRental?.unitId ?? client.unitId,
       name: client.name,
       cedula: client.cedula
-    })), [collectorScopedClients]);
+    })), [clients, collectorScopedClients, routePermissions?.isAdmin]);
   const activeReceivableLookupIdentityKey = JSON.stringify(activeReceivableLookupTargets);
+  const latestPaymentsLookupKey = JSON.stringify([dataOwnerUserId, activeReceivableLookupIdentityKey]);
+  latestPaymentsLookupKeyRef.current = latestPaymentsLookupKey;
 
   const loadPaymentReviewRow = useCallback(async (row: ReceivableRow): Promise<ReceivableRow> => {
     if (!dataOwnerUserId) throw new Error("No hay una sesión de nube disponible.");
@@ -1263,6 +1274,7 @@ export default function ReceivablesPage({
   useEffect(() => {
     if (!dataOwnerUserId || activeReceivableLookupTargets.length === 0) {
       setSupplementalLastPayments([]);
+      setLatestPaymentsLoad({ key: latestPaymentsLookupKey, status: dataOwnerUserId ? "ready" : "error" });
       return;
     }
 
@@ -1274,6 +1286,7 @@ export default function ReceivablesPage({
       affectedLatestPaymentTokenRef.current.get(target.clientId) ?? 0
     ]));
     const loadLatestPayments = (): void => {
+      setLatestPaymentsLoad({ key: latestPaymentsLookupKey, status: "loading" });
       void measureReceivablesAsync(
         "latest payments load",
         () => loadCloudLatestPaymentsForReceivableTargets(dataOwnerUserId, activeReceivableLookupTargets)
@@ -1290,10 +1303,12 @@ export default function ReceivablesPage({
               ...latestPayments.filter((payment) => unchangedTargets.some((target) => paymentMatchesTargetIdentity(payment, target)))
             ];
           });
+          setLatestPaymentsLoad({ key: latestPaymentsLookupKey, status: "ready" });
         })
         .catch((error) => {
           if (cancelled) return;
           console.error("No se pudieron completar los ultimos pagos para cuentas por cobrar.", error);
+          setLatestPaymentsLoad({ key: latestPaymentsLookupKey, status: "error" });
           if (retryCount >= 2) return;
           retryCount += 1;
           retryTimer = window.setTimeout(loadLatestPayments, 1_500 * retryCount);
@@ -1305,7 +1320,7 @@ export default function ReceivablesPage({
       cancelled = true;
       if (retryTimer !== null) window.clearTimeout(retryTimer);
     };
-  }, [activeReceivableLookupIdentityKey, dataOwnerUserId]);
+  }, [activeReceivableLookupIdentityKey, dataOwnerUserId, latestPaymentsRetry]);
 
   useEffect(() => {
     const previousSignatures = paymentSignaturesRef.current;
@@ -1336,6 +1351,7 @@ export default function ReceivablesPage({
       affectedLatestPaymentTokenRef.current.set(target.clientId, token);
       return [target.clientId, token] as const;
     }));
+    setLatestPaymentRefreshCount(current => current + 1);
     void measureReceivablesAsync(
       "affected latest payments refresh",
       () => loadCloudLatestPaymentsForReceivableTargets(dataOwnerUserId, affectedTargets)
@@ -1352,7 +1368,12 @@ export default function ReceivablesPage({
         ))
       ]);
     }).catch((error) => {
-      if (dataOwnerUserIdRef.current === dataOwnerUserId) console.error("No se pudo refrescar el ultimo pago afectado.", error);
+      if (dataOwnerUserIdRef.current === dataOwnerUserId && latestPaymentsLookupKeyRef.current === latestPaymentsLookupKey) {
+        console.error("No se pudo refrescar el ultimo pago afectado.", error);
+        setLatestPaymentsLoad({ key: latestPaymentsLookupKey, status: "error" });
+      }
+    }).finally(() => {
+      setLatestPaymentRefreshCount(current => Math.max(0, current - 1));
     });
   }, [activeReceivableLookupIdentityKey, dataOwnerUserId, payments]);
 
@@ -3836,15 +3857,30 @@ export default function ReceivablesPage({
   const pendingPromiseItems = orderedPendingPromises(baseRows.map(row=>({row,followup:promiseFollowup(collectionStatusByClient[row.id],activeCollector ?? "",receivablePayments.filter(payment=>payment.clientId===row.id),now)})),now);
   const mustAttendOverduePromises = pendingPromiseItems.some(item=>item.followup.overdue);
   const adminOverview = routePermissions?.isAdmin ? <AdminCollectionOverview owner={dataOwnerUserId} rows={allCollectorRows} records={collectionStatusByClient} payments={receivablePayments} routeIds={new Set(activeRouteItems.filter(item=>!item.removedAt && !activeRouteItemReleasedByPayment(item,payments)).map(item=>item.clientId))} today={todayDateKey} now={now} onRefresh={async()=>{await Promise.all([loadStreetManagementFromCloud(),loadActiveRouteFromCloud()]);}} /> : null;
+  const agingReport = routePermissions?.isAdmin || activeCollector
+    ? <ReceivablesAgingTable key={`${dataOwnerUserId}:${activeCollector ?? "admin"}:${todayDateKey}`} rows={routePermissions?.isAdmin ? allCollectorRows : baseRows} clients={clients} now={now} scope={routePermissions?.isAdmin ? "Todas las carteras" : activeCollector ? RECEIVABLES_COLLECTORS[activeCollector].label : undefined}
+        rentOnly
+        checkStorageKey={`cxc.v2.aging-checks.v1:${dataOwnerUserId ?? "local"}:${activeCollector ?? "admin"}:${todayDateKey}`}
+        paymentLookup={{
+          status: latestPaymentsLoad.key !== latestPaymentsLookupKey || (latestPaymentsLoad.status === "ready" && latestPaymentRefreshCount > 0) ? "loading" : latestPaymentsLoad.status,
+          onRefresh: () => setLatestPaymentsRetry(current => current + 1)
+        }}
+        route={{
+          clientIds: new Set(activeRouteItems.filter(item => !item.removedAt && !activeRouteItemReleasedByPayment(item, payments)).map(item => item.clientId)),
+          status: !dataOwnerUserId || activeRouteError ? "error" : activeRouteLoading || activeRouteLoadedOwner !== dataOwnerUserId ? "loading" : "ready",
+          onRefresh: loadActiveRouteFromCloud
+        }} />
+    : null;
   if (!activeCollector) {
     return (
-      <><div style={{display:"flex",justifyContent:"flex-end",padding:16}}>{adminOverview}</div><ReceivablesCollectorAccess
+      <div className="cxc-aging-access-view" role="region" aria-label="Cuentas por cobrar" tabIndex={0}><div style={{display:"flex",justifyContent:"flex-end",gap:12,padding:16}}>{agingReport && <button type="button" className="button ghost" aria-expanded={workflowTab === "aging"} onClick={() => setWorkflowTab(current => current === "aging" ? "management" : "aging")}>Antigüedad y saldos</button>}{adminOverview}</div>
+      <div className="cxc-aging-inline-view" hidden={workflowTab !== "aging"}>{agingReport}</div><ReceivablesCollectorAccess
         dataOwnerUserId={dataOwnerUserId}
         dateKey={todayDateKey}
         onSessionStarted={(nextSession) => {
           setCollectorSession(nextSession);
         }}
-      /></>
+      /></div>
     );
   }
 
@@ -3904,6 +3940,7 @@ export default function ReceivablesPage({
             >
               Ruta en calle
             </button>
+            <button type="button" role="tab" aria-selected={workflowTab === "aging"} className={workflowTab === "aging" ? "is-active" : ""} onClick={() => setWorkflowTab("aging")}>Antigüedad y saldos</button>
             {adminOverview}
             <PendingPromises key={`promises:${dataOwnerUserId}:${activeCollector}:${todayDateKey}`} required={mustAttendOverduePromises} items={pendingPromiseItems} now={now} today={todayDateKey} scope={`cxc.v2.workday.v1:${dataOwnerUserId ?? "local"}:${activeCollector}:${todayDateKey}`} disabled={isCollectionLocked} onSave={handleContactOutcome} onSendToRoute={handleOpenManagementRoute} activeRouteClientIds={activeVisibleRouteClientIds} onOpenRoute={()=>setWorkflowTab("route")} />
             <UnansweredUnits blocked={mustAttendOverduePromises} key={`unanswered:${dataOwnerUserId}:${activeCollector}:${todayDateKey}`} rows={baseRows} records={collectionStatusByClient} collector={activeCollector} today={todayDateKey} scope={`cxc.v2.workday.v1:${dataOwnerUserId ?? "local"}:${activeCollector}:${todayDateKey}`} disabled={isCollectionLocked} onSave={handleContactOutcome} onSendToRoute={handleOpenManagementRoute} activeRouteClientIds={activeVisibleRouteClientIds} onOpenRoute={()=>setWorkflowTab("route")} />
@@ -3929,6 +3966,8 @@ export default function ReceivablesPage({
           ) : null}
         </div>
 
+        <div className="cxc-aging-inline-view" hidden={workflowTab !== "aging"}>{agingReport}</div>
+        <div className="cxc-aging-management-view" hidden={workflowTab === "aging"}>
         <FirstContactSummary key={`${activeCollector}:${todayDateKey}`} rows={baseRows} records={collectionStatusByClient} collector={activeCollector} today={todayDateKey} reviews={operationalReviews} />
 
         {false ? <div className="ar-workflow-commandbar"><div className={`ar-route-publish-cta ${routeWorkflowRowsCount > 0 ? "has-ready-items" : ""} ${canDownloadPublishedRoute ? "is-ready-to-download" : ""}`}>
@@ -4474,6 +4513,7 @@ export default function ReceivablesPage({
             onClearFilters={clearFilters}
           />
         )}
+        </div>
         </div>
       </section>
 
