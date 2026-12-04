@@ -26,7 +26,7 @@ const bundled = await build({stdin:{resolveDir:process.cwd(), contents:`export *
 const module = {exports:{}};
 let fail = false;
 const requests = [];
-const fixturePayments = ['C01','D01','E01','T01'].map((unit,index)=>({id:'p'+unit,clientId:unit,clientUnit:unit,clientName:'Cliente '+unit,clientCedula:unit.slice(1),dateApplied:'2026-11-'+(26+index),createdAt:'2026-11-30T12:00:00Z',amountReceived:25,appliedToRent:25,paymentMethod:'Efectivo'}));
+const fixturePayments = ['C01','D01','E01','T01','A01','B01'].map((unit,index)=>({id:'p'+unit,clientId:unit,clientUnit:unit,clientName:'Cliente '+unit,clientCedula:unit.slice(1),dateApplied:'2026-11-'+(25+index),createdAt:'2026-11-30T12:00:00Z',amountReceived:25,appliedToRent:25,paymentMethod:'Efectivo'}));
 // T01's receipt uses an older client ID but the same unit and identity.
 fixturePayments[3].clientId = 'old-T01';
 const fixtureCloud = {async rpc(name,args){
@@ -37,12 +37,12 @@ const context = vm.createContext({module,exports:module.exports,fixtureCloud,Dat
 vm.runInContext(bundled.outputFiles[0].text, context);
 Object.assign(context,module.exports);
 const makeClient = unit => ({id:unit,unitId:unit,name:'Cliente '+unit,cedula:unit.slice(1),status:'activo',balance:50,rentAmount:25,frequency:'weekly',installmentsAgreed:100,installmentsPaid:2,installmentsRemaining:98,otherCharges:[],advanceBalance:0,savings:0,createdAt:'2026-01-01T12:00:00Z',lastChargeDate:'2026-11-30'});
-const clients = [...['C01','D01','E01','T01','A01'].map(makeClient),{...makeClient('C02'),archivedAt:'2026-11-20'}, {...makeClient('D02'),status:'archivado'}];
+const clients = [...['C01','D01','E01','T01','A01','B01'].map(makeClient),{...makeClient('C02'),archivedAt:'2026-11-20'}, {...makeClient('D02'),status:'archivado'}];
 const evaluate = code => vm.runInContext(ts.transpile(`(${code})()`,{target:ts.ScriptTarget.ES2022}),context);
 for (const [isAdmin,collector,expected] of [
-  [true,null,'C01,D01,E01,T01'],[true,'collector-1','C01,D01,E01,T01'],
-  [true,'collector-2','C01,D01,E01,T01'],[false,'collector-1','C01,E01'],
-  [false,'collector-2','D01,T01'],[false,null,'']
+  [true,null,'C01,D01,E01,T01,A01,B01'],[true,'collector-1','C01,D01,E01,T01,A01,B01'],
+  [true,'collector-2','C01,D01,E01,T01,A01,B01'],[false,'collector-1','C01,E01,A01'],
+  [false,'collector-2','D01,T01,B01'],[false,null,'']
 ]) {
   Object.assign(context,{clients,activeCollector:collector,routePermissions:{isAdmin}});
   context.collectorScopedClients = evaluate(callbacks.get('collectorScopedClients'));
