@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { loadCloudNotifiedPayments } from "../../cloud/operationsCloudData";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { loadCloudNotifiedPayments, saveCloudNotifiedPayment } from "../../cloud/operationsCloudData";
 import { writeLocalStorageFromCloud } from "../../cloudMirror";
 import { formatCurrency } from "../../format";
 import { supabase } from "../../lib/supabase";
@@ -62,6 +62,18 @@ export default function useNotifiedPayments(clients: Client[], activeClients: Cl
   const [notifiedUntilNoonOnly, setNotifiedUntilNoonOnly] = useState(false);
   const [notifiedErrors, setNotifiedErrors] = useState<string[]>([]);
   const [notifiedSavingId, setNotifiedSavingId] = useState<string | null>(null);
+  const deletingNotified = useRef(false);
+  const mutationVersion = useRef(0);
+  const mutationInFlight = useRef(false);
+  const refreshFromCloud = useRef<(() => Promise<void>) | null>(null);
+  const currentRows = useRef(notifiedPayments);
+  currentRows.current = notifiedPayments;
+
+  const cacheRows = useCallback((rows: NotifiedPayment[]): Promise<void> => (
+    options.dataOwnerUserId
+      ? writeLocalStorageFromCloud(NOTIFIED_PAYMENTS_KEY, JSON.stringify(rows))
+      : saveNotifiedPayments(rows)
+  ), [options.dataOwnerUserId]);
 
   useEffect(() => {
     const ownerUserId = options.dataOwnerUserId;
@@ -71,18 +83,22 @@ export default function useNotifiedPayments(clients: Client[], activeClients: Cl
     let reloadSequence = 0;
 
     const reloadFromCloud = async (): Promise<void> => {
+      if (mutationInFlight.current) return;
       const requestSequence = ++reloadSequence;
+      const requestVersion = mutationVersion.current;
       try {
         const rows = parseNotifiedPayments(await loadCloudNotifiedPayments(ownerUserId));
-        if (!active || requestSequence !== reloadSequence) return;
+        if (!active || requestSequence !== reloadSequence || requestVersion !== mutationVersion.current) return;
         await writeLocalStorageFromCloud(NOTIFIED_PAYMENTS_KEY, JSON.stringify(rows));
-        if (!active || requestSequence !== reloadSequence) return;
+        if (!active || requestSequence !== reloadSequence || requestVersion !== mutationVersion.current) return;
+        currentRows.current = rows;
         setNotifiedPayments(rows);
       } catch (cause) {
         if (!active || requestSequence !== reloadSequence) return;
         console.warn("No se pudieron actualizar los pagos notificados desde la nube.", cause);
       }
     };
+    refreshFromCloud.current = reloadFromCloud;
 
     const reloadWhenVisible = (): void => {
       if (!document.hidden) void reloadFromCloud();
@@ -100,6 +116,7 @@ export default function useNotifiedPayments(clients: Client[], activeClients: Cl
           const rawRow = (eventType === "DELETE" ? payload.old : payload.new) as { id?: unknown; data?: unknown } | null;
           const rowId = typeof rawRow?.id === "string" ? rawRow.id : "";
           if (!rowId) return;
+          mutationVersion.current += 1;
           if (eventType === "DELETE") {
             setNotifiedPayments((current) => current.filter((row) => row.id !== rowId));
             void reloadFromCloud();
@@ -121,6 +138,7 @@ export default function useNotifiedPayments(clients: Client[], activeClients: Cl
 
     return () => {
       active = false;
+      refreshFromCloud.current = null;
       window.removeEventListener("focus", reloadWhenVisible);
       window.removeEventListener("online", reloadWhenVisible);
       document.removeEventListener("visibilitychange", reloadWhenVisible);
@@ -177,9 +195,13 @@ export default function useNotifiedPayments(clients: Client[], activeClients: Cl
   }, [activeClients, editingNotifiedForm.unitId]);
 
   const replaceNotifiedPayments = useCallback((rows: NotifiedPayment[]): void => {
+    mutationVersion.current += 1;
+    currentRows.current = rows;
     setNotifiedPayments(rows);
-    saveNotifiedPayments(rows);
-  }, []);
+    void cacheRows(rows).catch((cause) => {
+      setNotifiedErrors([getErrorMessage(cause, "No se pudo actualizar la copia local de pagos notificados.")]);
+    });
+  }, [cacheRows]);
 
   function validate(form: NotifiedPaymentForm, client: Client | null | undefined): string[] {
     const errors: string[] = [];
@@ -192,6 +214,7 @@ export default function useNotifiedPayments(clients: Client[], activeClients: Cl
   }
 
   async function handleAddNotifiedPayment(): Promise<void> {
+    if (mutationInFlight.current || notifiedSavingId) return;
     const errors = validate(notifiedForm, notifiedClientMatch);
     if (errors.length > 0) {
       setNotifiedErrors(errors);
@@ -206,39 +229,84 @@ export default function useNotifiedPayments(clients: Client[], activeClients: Cl
       if (!window.confirm(buildAdditionalPaymentConfirmation(unitId, amount, pendingRoutePayments))) return;
     }
     setNotifiedSavingId("new");
+    mutationInFlight.current = true;
+    mutationVersion.current += 1;
     try {
       const routeLink = await options.createRouteReview?.(notifiedClientMatch.id, amount) ?? null;
-      replaceNotifiedPayments([...notifiedPayments, {
+      // A linked route report is already durable and appears through the shared
+      // route list. Do not create a second, temporary local notice for it.
+      if (routeLink) {
+        setNotifiedForm(EMPTY_FORM);
+        return;
+      }
+      const notice: NotifiedPayment = {
         id: crypto.randomUUID(),
         clientId: notifiedClientMatch.id,
         amount,
         createdAt: new Date().toISOString(),
-        paymentMethod: "bank",
-        routeReportId: routeLink?.routeReportId,
-        routePaymentMethod: routeLink ? "bank" : undefined,
-        routeAssignment: routeLink?.routeAssignment
-      }]);
+        paymentMethod: "bank"
+      };
+      if (options.dataOwnerUserId) await saveCloudNotifiedPayment(options.dataOwnerUserId, notice);
+      const next = [...currentRows.current.filter((row) => row.id !== notice.id), notice];
+      await cacheRows(next);
+      currentRows.current = next;
+      setNotifiedPayments(next);
       setNotifiedForm(EMPTY_FORM);
     } catch (cause) {
       console.error("No se pudo guardar el pago notificado.", cause);
       setNotifiedErrors([getErrorMessage(cause, "No se pudo guardar el pago notificado.")]);
     } finally {
+      mutationInFlight.current = false;
+      mutationVersion.current += 1;
       setNotifiedSavingId(null);
+      void refreshFromCloud.current?.();
     }
   }
 
   async function handleDeleteNotifiedPayment(row: NotifiedPayment): Promise<void> {
-    setNotifiedSavingId(row.id);
+    await handleDeleteNotifiedPayments([row]);
+  }
+
+  async function handleDeleteNotifiedPayments(rows: NotifiedPayment[]): Promise<void> {
+    if (deletingNotified.current || mutationInFlight.current || notifiedSavingId || rows.length === 0) return;
+    deletingNotified.current = true;
+    mutationInFlight.current = true;
+    mutationVersion.current += 1;
+    setNotifiedSavingId(rows.length === 1 ? rows[0].id : "bulk-delete");
     setNotifiedErrors([]);
+    const errors: string[] = [];
+    const deletedReportIds = new Set<string>();
     try {
-      if (row.routeReportId) await options.cancelRouteReview?.(row.routeReportId);
-      await options.deleteCloudNotice?.(row.id);
-      replaceNotifiedPayments(notifiedPayments.filter((current) => current.id !== row.id));
-    } catch (cause) {
-      console.error("No se pudo devolver el pago notificado.", cause);
-      setNotifiedErrors([getErrorMessage(cause, "No se pudo devolver el pago notificado.")]);
+      for (const row of rows) {
+        try {
+          if (row.routeBankConfirmedAt) throw new Error("El pago ya está confirmado en banco.");
+          if (row.routeReportId && options.cancelRouteReview) {
+            if (!deletedReportIds.has(row.routeReportId)) {
+              await options.cancelRouteReview(row.routeReportId);
+              deletedReportIds.add(row.routeReportId);
+            }
+          } else {
+            await options.deleteCloudNotice?.(row.id);
+          }
+          const remaining = currentRows.current.filter((notice) => notice.id !== row.id
+            && (!row.routeReportId || notice.routeReportId !== row.routeReportId));
+          await cacheRows(remaining);
+          currentRows.current = remaining;
+          setNotifiedPayments(remaining);
+          if (editingNotifiedId === row.id) handleCancelEditNotified();
+        } catch (cause) {
+          console.error("No se pudo eliminar el pago notificado.", cause);
+          const unit = clients.find((client) => client.id === row.clientId)?.unitId ?? row.clientId;
+          errors.push(`${unit}: ${getErrorMessage(cause, "No se pudo eliminar el pago notificado.")}`);
+        }
+      }
+      setNotifiedErrors(errors);
     } finally {
+      deletingNotified.current = false;
+      mutationInFlight.current = false;
+      mutationVersion.current += 1;
       setNotifiedSavingId(null);
+      void refreshFromCloud.current?.();
     }
   }
 
@@ -255,22 +323,35 @@ export default function useNotifiedPayments(clients: Client[], activeClients: Cl
     setEditingNotifiedForm(EMPTY_FORM);
   }
 
-  function handleSaveEditNotified(row: NotifiedPayment): void {
+  async function handleSaveEditNotified(row: NotifiedPayment): Promise<void> {
+    if (mutationInFlight.current || notifiedSavingId) return;
     const errors = validate(editingNotifiedForm, editingNotifiedClientMatch);
     if (errors.length > 0) {
       setNotifiedErrors(errors);
       return;
     }
     if (!editingNotifiedClientMatch) return;
-    replaceNotifiedPayments(notifiedPayments.map((current) => current.id === row.id
-      ? {
-          ...current,
-          clientId: editingNotifiedClientMatch.id,
-          amount: roundMoney(Number.parseFloat(editingNotifiedForm.amount))
-        }
-      : current
-    ));
-    handleCancelEditNotified();
+    mutationInFlight.current = true;
+    mutationVersion.current += 1;
+    setNotifiedSavingId(row.id);
+    setNotifiedErrors([]);
+    try {
+      const updated: NotifiedPayment = { ...row, clientId: editingNotifiedClientMatch.id,
+        amount: roundMoney(Number.parseFloat(editingNotifiedForm.amount)) };
+      if (options.dataOwnerUserId) await saveCloudNotifiedPayment(options.dataOwnerUserId, updated);
+      const next = currentRows.current.map((current) => current.id === row.id ? updated : current);
+      await cacheRows(next);
+      currentRows.current = next;
+      setNotifiedPayments(next);
+      handleCancelEditNotified();
+    } catch (cause) {
+      setNotifiedErrors([getErrorMessage(cause, "No se pudo guardar el pago notificado.")]);
+    } finally {
+      mutationInFlight.current = false;
+      mutationVersion.current += 1;
+      setNotifiedSavingId(null);
+      void refreshFromCloud.current?.();
+    }
   }
 
   function handleSortNotified(field: NotifiedSortField): void {
@@ -301,6 +382,7 @@ export default function useNotifiedPayments(clients: Client[], activeClients: Cl
     editingNotifiedClientMatch,
     handleAddNotifiedPayment,
     handleDeleteNotifiedPayment,
+    handleDeleteNotifiedPayments,
     handleStartEditNotified,
     handleCancelEditNotified,
     handleSaveEditNotified,

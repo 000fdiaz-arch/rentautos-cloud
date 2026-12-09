@@ -445,7 +445,7 @@ export default function PaymentsPage({
   const isBankPayment = BANK_PAYMENT_METHODS.has(form.paymentMethod);
   const isCardPayment = form.paymentMethod === "Tarjeta";
 
-  const { routeReviewReports, routeReviewError, routeReviewReady, upsertRouteReviewReport } = useRouteReviewNotifications(dataOwnerUserId);
+  const { routeReviewReports, routeReviewError, routeReviewReady, upsertRouteReviewReport, removeRouteReviewReport } = useRouteReviewNotifications(dataOwnerUserId);
   const [routeDeltaByReportId, setRouteDeltaByReportId] = useState<Record<string, CollectionDelta>>({});
 
   useEffect(() => {
@@ -481,7 +481,8 @@ export default function PaymentsPage({
 
   const cancelLinkedRouteReview = useCallback(async (reportId: string) => {
     await cancelRoutePaymentReport(reportId);
-  }, []);
+    removeRouteReviewReport(reportId);
+  }, [removeRouteReviewReport]);
 
   const deleteNotifiedPaymentFromCloud = useCallback(async (noticeId: string) => {
     if (!dataOwnerUserId) return;
@@ -515,6 +516,7 @@ export default function PaymentsPage({
     editingNotifiedClientMatch,
     handleAddNotifiedPayment,
     handleDeleteNotifiedPayment,
+    handleDeleteNotifiedPayments,
     handleStartEditNotified,
     handleCancelEditNotified,
     handleSaveEditNotified,
@@ -1074,6 +1076,7 @@ export default function PaymentsPage({
         handleCancelEditNotified={handleCancelEditNotified}
         handleStartEditNotified={handleStartEditNotified}
         handleDeleteNotifiedPayment={handleDeleteNotifiedPayment}
+        handleDeleteNotifiedPayments={handleDeleteNotifiedPayments}
         />
 
         <PendingCardsPanel

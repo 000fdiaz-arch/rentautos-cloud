@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { PGlite } from "../.tmp/lead-portal-tests/node_modules/@electric-sql/pglite/dist/index.js";
+import { PGlite } from "@electric-sql/pglite";
 
 const page = readFileSync("src/pages/PaymentsPage.tsx", "utf8");
 const hook = readFileSync("src/pages/payments/useNotifiedPayments.ts", "utf8");
@@ -14,15 +14,15 @@ const migration = readFileSync("supabase/migrations/20260926000400_notified_rout
 assert.equal(sql, migration, "the numbered SQL and migration must remain identical");
 assert.match(page, /loadCloudActiveRouteItem\(dataOwnerUserId, clientId\)/, "Payments verifies that the unit is on the active route");
 assert.match(page, /if \(!item \|\| item\.removedAt\) return null;/, "off-route units remain only in Payments");
-assert.match(page, /reportRoutePayment\(dataOwnerUserId, item, 0, amount\)/, "a matching notified payment becomes a bank route report");
+assert.match(page, /reportRoutePayment\(dataOwnerUserId, item, 0, amount, "collected"\)/, "a matching notified payment becomes a bank route report");
 assert.match(page, /pendingRoutePayments/, "Payments shares existing pending route payments with the notified-payment form");
 assert.match(page, /routeReportId: report\.id/, "the notification keeps its route report link");
 assert.match(page, /Boolean\(report\.bank_confirmed_visually_at\) && !report\.bank_settled_payment_id/, "Payments keeps only visually confirmed reports without a matching invoiced payment");
-assert.match(page, /amount: roundMoney\(report\.bank_amount - report\.confirmed_bank_amount\)/, "a mixed report shows only its outstanding bank portion");
+assert.match(page, /: report\.bank_amount - report\.confirmed_bank_amount\)/, "a pending mixed report shows only its outstanding bank portion");
 assert.match(page, /routeBankConfirmedAt: report\.bank_confirmed_visually_at/, "the notified row keeps its visual confirmation state");
 assert.match(page, /report\.status === "review" && !report\.bank_confirmed_visually_at/, "a stale pending copy cannot hide the confirmed route row");
 assert.match(page, /routePaymentMethod: "bank"/, "the unified notified row is labelled as bank reconciliation");
-assert.match(hook, /if \(row\.routeReportId\) await options\.cancelRouteReview\?\.\(row\.routeReportId\)/, "deleting in Payments cancels the linked route report first");
+assert.match(hook, /if \(row\.routeReportId && options\.cancelRouteReview\)/, "deleting a linked notice uses the route cancellation that also removes its cloud notice");
 assert.match(hook, /"message" in cause/, "plain Supabase errors preserve their specific message");
 assert.match(hook, /window\.confirm\(buildAdditionalPaymentConfirmation/, "an additional payment requires explicit confirmation");
 assert.match(hook, /¿Agregar otro pago de/, "the confirmation explains the existing and new amounts");
@@ -30,8 +30,8 @@ assert.match(routeHook, /route_payment_reports/, "Payments listens to the shared
 assert.match(routeHook, /reviewRelevantOnly: true/, "Payments loads review and visually confirmed route reports");
 assert.match(routeHook, /!report\.bank_settled_payment_id/, "a matched invoiced payment removes the visual confirmation from Pago notificado");
 assert.match(panel, /linkedReportIds\.has\(row\.routeReportId\)/, "the shared record is rendered only once");
-assert.match(panel, /isRouteBankConfirmed \? "Confirmado en banco"/, "confirmed route notices remain visibly identified");
-assert.match(panel, /!isRouteBankConfirmed \? \(/, "a confirmed notice cannot be returned as if it were pending");
+assert.match(panel, /if \(row\.routeBankConfirmedAt\) return false;/, "confirmed route notices are excluded from Pago notificado");
+assert.match(panel, /!row\.routeBankConfirmedAt && !confirmedReportIds\.has\(row\.routeReportId\)/, "stale linked copies of confirmed route notices are also excluded");
 assert.match(sql, /can_view_owner_screen\(user_id, 'payments'\)/, "Payments can read shared route reports");
 assert.match(sql, /route_report_remove_linked_notice/, "closing a route report removes its linked persisted notification");
 assert.match(routePage, /'review', 'Pagos por revisar'/, "the Route tab uses the combined review name");

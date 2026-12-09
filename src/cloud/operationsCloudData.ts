@@ -49,6 +49,18 @@ export async function deleteCloudNotifiedPayment(userId: string, noticeId: strin
   }
 }
 
+export async function saveCloudNotifiedPayment(userId: string, notice: NotifiedPayment): Promise<void> {
+  const { data, error } = await getCloudClient()
+    .from("notified_payments_cloud")
+    .upsert({ user_id: userId, id: notice.id, data: notice }, { onConflict: "user_id,id" })
+    .select("id")
+    .maybeSingle();
+  if (error) throw error;
+  if (!data?.id) {
+    throw new Error("El aviso no quedó pendiente en la nube. Actualiza la lista para comprobar si el pago ya fue aplicado.");
+  }
+}
+
 export async function loadCloudNotifiedPayments(userId: string): Promise<NotifiedPayment[]> {
   const client = getCloudClient();
   const rows: DataRow<NotifiedPayment>[] = [];

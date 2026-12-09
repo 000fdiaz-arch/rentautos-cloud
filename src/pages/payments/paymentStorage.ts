@@ -123,8 +123,8 @@ export function loadNotifiedPayments(): NotifiedPayment[] {
   }
 }
 
-export function saveNotifiedPayments(rows: NotifiedPayment[]): void {
-  writeStorageValue(NOTIFIED_PAYMENTS_KEY, JSON.stringify(rows));
+export function saveNotifiedPayments(rows: NotifiedPayment[]): Promise<void> {
+  return writeStorageValue(NOTIFIED_PAYMENTS_KEY, JSON.stringify(rows));
 }
 
 export function loadCashClosings(): CashClosing[] {

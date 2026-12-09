@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { PGlite } from "../.tmp/lead-portal-tests/node_modules/@electric-sql/pglite/dist/index.js";
+import { PGlite } from "@electric-sql/pglite";
 
 const sql = readFileSync("supabase/98-notified-payment-atomic-consumption.sql", "utf8");
 assert.equal(
@@ -51,6 +51,10 @@ try {
   `);
   await db.exec(sql);
   await db.exec(sql);
+  const indexedMatching = readFileSync("supabase/migrations/20261209000600_notified_payment_indexed_matching.sql", "utf8");
+  assert.equal(indexedMatching, readFileSync("supabase/148-notified-payment-indexed-matching.sql", "utf8"));
+  await db.exec(indexedMatching);
+  await db.exec(indexedMatching);
 
   await db.query(
     "insert into notified_payments_cloud(user_id,id,data) values($1,$2,$3)",
