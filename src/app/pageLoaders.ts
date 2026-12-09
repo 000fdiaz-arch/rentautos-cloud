@@ -8,6 +8,7 @@ export const appPageLoaders = {
   payments: () => import("../pages/PaymentsPage"),
   receivables: () => import("../pages/ReceivablesPage"),
   receivables_v2: () => import("../pages/ReceivablesV2Page"),
+  receivables_v21: () => import("../pages/ReceivablesV21Page"),
   route_search: () => import("../pages/RouteSearchPage"),
   incidents: () => import("../pages/IncidentsControlPage"),
   control_units: () => import("../pages/ControlUnitsPage"),

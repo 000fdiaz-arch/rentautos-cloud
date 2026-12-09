@@ -1,0 +1,28 @@
+import { spawn } from "node:child_process";
+import fs from "node:fs/promises";
+const tests = [
+  "unit-attention", "unit-attention-ui", "period-commitment", "period-management", "unpaid-balance",
+  "payments-today", "contact-copy", "contact-copy-refresh", "daily-contact", "shift-access", "contact-filters",
+  "portfolios", "portfolios-cloud", "portfolios-db", "clear-management-db", "clear-management-ui", "production-contacts", "next-action", "operational-review",
+  "unit-status", "payment-history", "weekly-rent", "no-inner-scroll", "aging-access"
+].map(name => `tests/receivables-v21-${name}.mjs`).concat("tests/receivables-aging-report.mjs");
+const queue = [...tests], results = [];
+await fs.mkdir("artifacts", { recursive: true });
+await Promise.all(Array.from({ length: 2 }, async () => {
+  while (queue.length) {
+    const file = queue.shift(), started = Date.now();
+    const result = await new Promise(resolve => {
+      const child = spawn(process.execPath, [file], { stdio: ["ignore", "pipe", "pipe"] });
+      let output = ""; child.stdout.on("data", data => output += data); child.stderr.on("data", data => output += data);
+      const timer = setTimeout(() => child.kill(), 180_000);
+      child.once("error", error => { clearTimeout(timer); resolve({ file, passed: false, output: String(error) }); });
+      child.once("close", code => { clearTimeout(timer); resolve({ file, passed: code === 0, output, ms: Date.now() - started }); });
+    });
+    results.push(result); console.log(`${result.passed ? "PASS" : "FAIL"} ${file}`);
+    if (!result.passed) console.error(result.output.slice(-5000));
+  }
+}));
+const report = { date: new Date().toISOString(), scope: "Cuentas por cobrar 2.1; fixtures y SQL aislados; sin escrituras remotas", passed: results.every(r => r.passed), results };
+await fs.writeFile("artifacts/cxc-v21-test-report.json", JSON.stringify(report, null, 2));
+console.log(`${results.filter(r => r.passed).length}/${results.length} comprobaciones correctas. Informe: artifacts/cxc-v21-test-report.json`);
+if (!report.passed) process.exitCode = 1;

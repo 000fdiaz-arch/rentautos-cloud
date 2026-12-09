@@ -1,0 +1,459 @@
+{
+  "base": "a887e9d3fcf93df6e85c528773e029ed5abeb023",
+  "preparedAt": "2026-12-09T20:27:02.231Z",
+  "scope": "CxC 2.1 sobre la fuente verificada de producción; conservar las funciones ya publicadas",
+  "files": [
+    {
+      "file": ".gitignore",
+      "sha256": "1a66a01f6c30b9c364cd60de4ff0ee3cbff7a739bdd6d7da9df29db8ea221eb8"
+    },
+    {
+      "file": ".vercelignore",
+      "sha256": "7042f1df71a317d742045a5087d29882765946c1c7d0fe4fd4c3973bb601361b"
+    },
+    {
+      "file": "docs/cuentas-por-cobrar-2-1-pendientes.md",
+      "sha256": "dbc4656089c4325c67a47fd840c343b677d683f1f786021e4df3548adcde6ee8"
+    },
+    {
+      "file": "docs/cxc-v21-copia-local-checks.md",
+      "sha256": "c2a5459508ad9c6c7605b787499bc0701a304b8dd4892c75a5e8c341b2254225"
+    },
+    {
+      "file": "docs/cxc-v21-cumplimiento-periodo.md",
+      "sha256": "762d926a4d9ad954743b5935493503fe6d9d2f47c249d7d6b400e523667e5c2e"
+    },
+    {
+      "file": "docs/cxc-v21-organizar-carteras.md",
+      "sha256": "428a59a41238583af0548dd03485a7417c161d93e63922f381ad6d6fa71f9b76"
+    },
+    {
+      "file": "docs/cxc-v21-preparacion-produccion.md",
+      "sha256": "ac13730a0de157a0abd6b4492529083aede96e2bb5b0ace0b0502c6d54625f34"
+    },
+    {
+      "file": "docs/cxc-v21-turnos-y-antiguedad.md",
+      "sha256": "84df5538e1cd6f095bdbdcb4ab760f4ef24b7b50f4f94963895122e9fa244bf1"
+    },
+    {
+      "file": "package-lock.json",
+      "sha256": "48873be70aab3a7e8ebfa6953017dff5cb5404daf0eaaa9b204b3a64d86d6eb7"
+    },
+    {
+      "file": "package.json",
+      "sha256": "70312c23a3b1269947fffc28cc1f53d9f3338cf2808c00c1374cb61a457fb946"
+    },
+    {
+      "file": "scripts/check-cxc-v21-readiness.mjs",
+      "sha256": "19a6546c0e16d3107ff88e1ebed77163eb82b1d0f62da9b4575b639921e04e98"
+    },
+    {
+      "file": "scripts/prepare-cxc-v21-release.mjs",
+      "sha256": "0841de7cd8e2adc610e1fd0553a7ef1e1b0b986b8bd6175f4b669cd0a58ca06f"
+    },
+    {
+      "file": "scripts/test-cxc-v21.mjs",
+      "sha256": "7a3e1979874da10d3dc60ef58b5a6b0448fd410d737d29345c7f02103ef0fa2b"
+    },
+    {
+      "file": "src/AppShell.tsx",
+      "sha256": "d87f6ef7cbe8e1a6e54a593a9665b3bcaba52e3bf8e9fa41e739fd3318178b29"
+    },
+    {
+      "file": "src/app/AppNavigation.tsx",
+      "sha256": "9f6e4fbcead9c7d6789075d7f73976160443141c07ce88c8837ec06fb65106ca"
+    },
+    {
+      "file": "src/app/NavigationIcon.tsx",
+      "sha256": "e1c99c6e700482cdea3153069d1632dde30ed1aeb12b63728d9d8019a7e0d788"
+    },
+    {
+      "file": "src/app/appRoutes.ts",
+      "sha256": "23ffc512e80f502cde965c461423533f3e3a90fa188d7e84cfa80fbea6907e1b"
+    },
+    {
+      "file": "src/app/pageLoaders.ts",
+      "sha256": "43358ac09602f8c3eb82295d3ac7921ed27c275cd797abeb729e558cf53062e0"
+    },
+    {
+      "file": "src/lib/supabaseReadQueue.ts",
+      "sha256": "3fbb7c92d4501d4340926b22a1d094178e286d695e9f60add6dfc343150f94da"
+    },
+    {
+      "file": "src/pages/ReceivablesV21Page.tsx",
+      "sha256": "7f7bdb392026ae29bdaced7330f4afc452dea756647f9ba79cc0a465ce4837d1"
+    },
+    {
+      "file": "src/pages/controlUnits/FleetStatusModal.tsx",
+      "sha256": "ef66441e98823d2ecf5f3daf257066a650435639925d7057f61ddc91a05d66dd"
+    },
+    {
+      "file": "src/pages/receivables/ReceivablesAgingReport.tsx",
+      "sha256": "075abdcbcc3b034d5604b58c5c783b386d21b7ea72faa45e393384c3382f9c65"
+    },
+    {
+      "file": "src/pages/receivables/receivablesAging.css",
+      "sha256": "a55e0906a959dd404fbea37b7b3d890989de7c6a2865f5108535351fa991200f"
+    },
+    {
+      "file": "src/pages/receivablesV21/ClientTenureTrafficLight.tsx",
+      "sha256": "882f09db8f8a9d8e7ab264f4b35d87471712dc6322efbf15d23cd9bb46a31328"
+    },
+    {
+      "file": "src/pages/receivablesV21/CollectorPortfolioHeader.tsx",
+      "sha256": "d12547b86b854163d82b4ddcbdc336b04066ade917eb486b22b3da0a5ff17590"
+    },
+    {
+      "file": "src/pages/receivablesV21/CollectorPortfolioInventory.tsx",
+      "sha256": "9248ecf0b8f46b36da37176a7e05823e5495b1e094a24d1d2edfe21cf85a4c99"
+    },
+    {
+      "file": "src/pages/receivablesV21/CollectorPortfolioManager.tsx",
+      "sha256": "78321499ad98105bad1ccf2c40d0b2ff7f94e14cb0551d6923c9dc7dc0c3612c"
+    },
+    {
+      "file": "src/pages/receivablesV21/DailyContactCopyNotice.tsx",
+      "sha256": "f9677836f16e6593d08bc43e98b5f4e34b3df0db16228e44914a060cd52f46d2"
+    },
+    {
+      "file": "src/pages/receivablesV21/ReceivableDetailModal.tsx",
+      "sha256": "5a328e9876f9def587426274571dd5072e315301d1a6c2e564ef8881000f257f"
+    },
+    {
+      "file": "src/pages/receivablesV21/ReceivablePaymentHistory.tsx",
+      "sha256": "2d3121b5663efa3f6da63dff2d7da2189e24c80d50bd9c384d8de1426e76b85c"
+    },
+    {
+      "file": "src/pages/receivablesV21/ReceivableTableRow.tsx",
+      "sha256": "2c4c95510046938255ffd0cad5716ce73ae54c67006373b21d53a53a2aa299c2"
+    },
+    {
+      "file": "src/pages/receivablesV21/ReceivablesAgingReport.tsx",
+      "sha256": "80e161e5bbfa1ccc13da2447a94f6d13ed74c2769fdcd94e9d1843797c85012c"
+    },
+    {
+      "file": "src/pages/receivablesV21/ReceivablesContactCounters.tsx",
+      "sha256": "3fa8cab05dd49492fbf95b40fc98d26815322b7a5c541252aeb0f308359a2085"
+    },
+    {
+      "file": "src/pages/receivablesV21/ReceivablesCutProgressPanel.tsx",
+      "sha256": "75ca252be17321e29df00d23396db9c2e91be5222bb6ead439c655be75843358"
+    },
+    {
+      "file": "src/pages/receivablesV21/ReceivablesFiltersPanel.tsx",
+      "sha256": "1e13214f201347f6c86d49e498d7bff45d9e1be124355fb07a7494855316627b"
+    },
+    {
+      "file": "src/pages/receivablesV21/ReceivablesLedgerTable.tsx",
+      "sha256": "e98a944e3a6eeed0528adc4ea22061ec272a01155802352ce920827c91acc07f"
+    },
+    {
+      "file": "src/pages/receivablesV21/ReceivablesPriorityList.tsx",
+      "sha256": "2ead6499d2a646c908dac7f18d9278093580bfcc44a96906b10bcbd193fd5d61"
+    },
+    {
+      "file": "src/pages/receivablesV21/WeeklyRentProgress.tsx",
+      "sha256": "dfee1e755f1951059e316a4f20b96065c6989e0714d38f748998bcb78c1f83e9"
+    },
+    {
+      "file": "src/pages/receivablesV21/WhatsAppPhoneModal.tsx",
+      "sha256": "ebbb22f0566c132edf7aad77a47f1d81366f935868bd574d3783b26ae8644ff2"
+    },
+    {
+      "file": "src/pages/receivablesV21/clearManagementData.ts",
+      "sha256": "d1bc65ebbe1bb4312a1e3aa89ce21e6d96ffb0083c44f6f15bada50d9494a301"
+    },
+    {
+      "file": "src/pages/receivablesV21/collectionContactCounters.css",
+      "sha256": "0be5b77ab5d79a88280ba9441cbaee61b308092c614520b176261d354a6ba66d"
+    },
+    {
+      "file": "src/pages/receivablesV21/collectionContactSummary.ts",
+      "sha256": "f22a84740ffe46383064cda7a9600559e8411ac0ea316d638508215c22c0b0a1"
+    },
+    {
+      "file": "src/pages/receivablesV21/collectorPortfolio.css",
+      "sha256": "29ff4a6419a44aba2f2fd8c2831304a89fee47bdddba308df96bbea00e6cebf1"
+    },
+    {
+      "file": "src/pages/receivablesV21/collectorPortfolio.ts",
+      "sha256": "2a85a124ff5355c5456048f55f0ea67d6ad8e9810654377a0dae74f18b71b4e1"
+    },
+    {
+      "file": "src/pages/receivablesV21/collectorPortfolioManager.css",
+      "sha256": "b7229864d791438a0122a0c400b8a0d00f38a8c46b9e95db6f4c50016eaea480"
+    },
+    {
+      "file": "src/pages/receivablesV21/contactCopyMode.ts",
+      "sha256": "572d8a313b84fa0443fca0fa6a8c528685c8487f0606fd750eb8a65578fa00a6"
+    },
+    {
+      "file": "src/pages/receivablesV21/contactShiftAccess.ts",
+      "sha256": "d49dd84c1646a878617ca0d16eaa9bce5e5e197b27745f55c31447f2fea038d7"
+    },
+    {
+      "file": "src/pages/receivablesV21/dailyContactCopy.css",
+      "sha256": "1382b5b964bee25616df67d8247d0ac7ef60ada2862dae5da3cf4923b7a7f9f1"
+    },
+    {
+      "file": "src/pages/receivablesV21/dailyContactCopy.ts",
+      "sha256": "9d0686ddc8f3c8ce3b627f9b5d850f50ff458f17b867767f73969c177907e340"
+    },
+    {
+      "file": "src/pages/receivablesV21/incidentReceivableActions.ts",
+      "sha256": "ac425a9fd98df95261c4495cb3ac6b7af697f00ceaa743a0615d6edac07adc3a"
+    },
+    {
+      "file": "src/pages/receivablesV21/operationalReview.ts",
+      "sha256": "1689913fc7e8351c8b047e97ca358ebb978b8e2095b7261de74e962f821fb04e"
+    },
+    {
+      "file": "src/pages/receivablesV21/paymentHistoryData.ts",
+      "sha256": "d98ea4f9ff5bdd9d14ab2ef932f3b05be72ce1a821969405410db037fedb6c82"
+    },
+    {
+      "file": "src/pages/receivablesV21/paymentsTodayData.ts",
+      "sha256": "a3528ec64c7f6144e7b45d9b321b4c338dca9176e2dec302691dae47393612ec"
+    },
+    {
+      "file": "src/pages/receivablesV21/periodCommitment.ts",
+      "sha256": "30821fd4c49c7cd079800e28d57885bf4bc67f6a7117a9e9530ca32bbd7aca85"
+    },
+    {
+      "file": "src/pages/receivablesV21/portfolioTransfer.ts",
+      "sha256": "1efc97a382d805f3306e43232101798c83e22b8470a1228ec77e58f0b4c10a64"
+    },
+    {
+      "file": "src/pages/receivablesV21/productionSnapshot.css",
+      "sha256": "5e4137bf3c6dff8d84fa8f42a71fbac2f79e29cf9ba0ff0168c1a4ca5856a76b"
+    },
+    {
+      "file": "src/pages/receivablesV21/receivablePaymentAlerts.ts",
+      "sha256": "2410aeaca73eed8e1e146d58364aafc71861db0f3a99288a4e4dd94c66976e85"
+    },
+    {
+      "file": "src/pages/receivablesV21/receivablePaymentHistory.css",
+      "sha256": "13a20349b6bc64cee7c52484c63dac57d94cae604ce64cdb12031dfd8fb567a7"
+    },
+    {
+      "file": "src/pages/receivablesV21/receivableRiskSignals.ts",
+      "sha256": "a8aa218d6354bba7d685d7b8e6ed9e6e8c08ff66a0ff5d45156cf91f5bb5932e"
+    },
+    {
+      "file": "src/pages/receivablesV21/receivablesAging.css",
+      "sha256": "73d3775bfcc1cc2fcf2e651a00d9c8903047a31548ed2813b8ac94e24b713893"
+    },
+    {
+      "file": "src/pages/receivablesV21/receivablesAging.ts",
+      "sha256": "5b2e439c74d8ef12a1cc912b61a50e68f12788cdf2352eee300e333d0fa9a23e"
+    },
+    {
+      "file": "src/pages/receivablesV21/receivablesAgingExport.ts",
+      "sha256": "7b403f10cbb72b399e6b208dc7b1622e77128c7d89d570b46035a87bc92267d1"
+    },
+    {
+      "file": "src/pages/receivablesV21/receivablesPageRules.ts",
+      "sha256": "a93e075a0e117e5b64e24eec3f018df92a84577107ccc5e2cec6bb14ff2b1649"
+    },
+    {
+      "file": "src/pages/receivablesV21/receivablesPriority.css",
+      "sha256": "79dbdff44342187ee7860f883334e14164726befc11eba0e0148a85e344b9665"
+    },
+    {
+      "file": "src/pages/receivablesV21/receivablesPriority.ts",
+      "sha256": "5d94869fcc17c67b94029059deae8ec4a2cfe96d38edb25245c6ae283ff51ba1"
+    },
+    {
+      "file": "src/pages/receivablesV21/receivablesResponsive.css",
+      "sha256": "11bafa06465fe79731ae1f7a9e301a66d5325f99ca40b701f8f2f5edb95da0f8"
+    },
+    {
+      "file": "src/pages/receivablesV21/receivablesSingleUnit.css",
+      "sha256": "dc8cda698d14cb65d22814ec773aaa0a8661d38e62b489990be4b8a1abd54c2c"
+    },
+    {
+      "file": "src/pages/receivablesV21/receivablesTypes.ts",
+      "sha256": "62fff16a444d50f2daf827a90e7c08709436883b1031b7f86ae8ab38c80e1d9c"
+    },
+    {
+      "file": "src/pages/receivablesV21/receivablesWorkspace.css",
+      "sha256": "b8317fdc83d0eac26c25ae7e9b65f57bd373324b4dd71884eb0c12a28d76eb56"
+    },
+    {
+      "file": "src/pages/receivablesV21/routeCollectionExport.ts",
+      "sha256": "15db67f1a76d277ff1fe1df3cc614be5d78e770fd1ef9351f602c134e73d17dd"
+    },
+    {
+      "file": "src/pages/receivablesV21/singleUnitNavigation.ts",
+      "sha256": "55acede53bf6e3b597bcfa997ebb630ac96f0210d60977feb605d97154eca336"
+    },
+    {
+      "file": "src/pages/receivablesV21/unitAttention.ts",
+      "sha256": "f4e453c96920ba2030ed7d81dc89f57536469b7b48bb1f4f7e92ad1cbaf0cb79"
+    },
+    {
+      "file": "src/pages/receivablesV21/useCollectorPortfolios.ts",
+      "sha256": "58a140245064088f9cec962cf7d81e5309559af68ed0cad427ccad572250f493"
+    },
+    {
+      "file": "src/pages/receivablesV21/useCommitmentPayments.ts",
+      "sha256": "6e2f6efa913cd5f0074449e841bb34929653e1129c52ec6791f8db5402cbd521"
+    },
+    {
+      "file": "src/pages/receivablesV21/usePaymentsToday.ts",
+      "sha256": "c857ef796600217b59c970ca8b05a9af46865dec8039179355b38eb6aae87569"
+    },
+    {
+      "file": "src/pages/receivablesV21/weeklyRentProgress.css",
+      "sha256": "3a2d907a86b2b135c9466632d23634f0306f390f39c5401858c4b4ef5cab6f01"
+    },
+    {
+      "file": "src/pages/receivablesV21/weeklyRentSummary.ts",
+      "sha256": "34da80618e3b0291f72613e59a1ae5f2c62052caeda92325e69fede2ab2a3d7c"
+    },
+    {
+      "file": "src/receivablesV21.ts",
+      "sha256": "444f4f7d0ad03d95821de897d36aaafb18383436930d442fc226a38e9c9069aa"
+    },
+    {
+      "file": "supabase/migrations/20261207000100_cxc_v21_portfolios.sql",
+      "sha256": "6c64cdc39861e98863c750282eda6407ce9af1e5c67f0d1ddd61245b69258bba"
+    },
+    {
+      "file": "supabase/migrations/20261209000300_cxc_v21_atomic_clear.sql",
+      "sha256": "c567ce1e2b277cf5d274e29a3ce8cdc153e103b907177d73963f19b2df7ef58b"
+    },
+    {
+      "file": "supabase/migrations/20261209000400_cxc_v21_portfolio_accounts.sql",
+      "sha256": "fd087500f9d70f64f57e9622f3ecf017c15de2a614fef4ae9022929fb35ec273"
+    },
+    {
+      "file": "tests/receivables-aging-report.mjs",
+      "sha256": "ef31619ff9ce03a4859a9eed55b084434d51e2a107bf55b8aca04b1284969b63"
+    },
+    {
+      "file": "tests/receivables-v21-aging-access.mjs",
+      "sha256": "edf25eec628bb4d34db22948b03952bea9bcef1259e71c2b7d02c1334cabcd0c"
+    },
+    {
+      "file": "tests/receivables-v21-clear-management-db.mjs",
+      "sha256": "2ff2ec7f00b79f69e4f9d83c72bccc0b66491d67a6117dabcb70b35b338a8480"
+    },
+    {
+      "file": "tests/receivables-v21-clear-management-ui.mjs",
+      "sha256": "cdf51a898d56a64f45abdbf0c4c4d3e95ff3f4e023b6169cd614b51da9612016"
+    },
+    {
+      "file": "tests/receivables-v21-contact-copy-refresh.mjs",
+      "sha256": "fc058ad7bbedfd53903d37ae6305f9919d4d69085f7fd49a9e83308de4dee3a8"
+    },
+    {
+      "file": "tests/receivables-v21-contact-copy.mjs",
+      "sha256": "7fa91ae293cda59edf667ce3f82f3ff69160557ae4e45ce8e649a1c9e268034b"
+    },
+    {
+      "file": "tests/receivables-v21-contact-filters.mjs",
+      "sha256": "531c43f16ec2dea7ddb31b6c19776854e20547df36f418fcdee5d11279cc7132"
+    },
+    {
+      "file": "tests/receivables-v21-daily-contact.mjs",
+      "sha256": "57ee1c880a638884ce0d5927a6da5c47df1285775c90ca299f5f4af844fb3d0d"
+    },
+    {
+      "file": "tests/receivables-v21-next-action.mjs",
+      "sha256": "e8560cee6d91d8d0d1d5850484ff887fc04281d47dea4d00086f78ad01d7205c"
+    },
+    {
+      "file": "tests/receivables-v21-no-inner-scroll.mjs",
+      "sha256": "cb71694eeef873b9da4150f7dcf3e2a082af1daf2fc5be2f25903149f50c4453"
+    },
+    {
+      "file": "tests/receivables-v21-operational-review.mjs",
+      "sha256": "f94d8c84fd9c2671994fdf539aae0972115785c02674fc691b6dad74e64a5f73"
+    },
+    {
+      "file": "tests/receivables-v21-payment-history.mjs",
+      "sha256": "f43c22dc36bd897dc4e8d087798eaf9e5c9677e6f073046b4ce9f5445f70efab"
+    },
+    {
+      "file": "tests/receivables-v21-payments-today.mjs",
+      "sha256": "4f022484332e34c226a6920134476b0bebc1559d627c380852322eec533aac7b"
+    },
+    {
+      "file": "tests/receivables-v21-period-commitment.mjs",
+      "sha256": "16b5c0167ec78788f92aeb414390c2ad5e2a64bd30622bab62ac5092149a0124"
+    },
+    {
+      "file": "tests/receivables-v21-period-management.mjs",
+      "sha256": "8178e75d1630249e3e123516138cd868826626c9e6f351e3a88213ec437ec292"
+    },
+    {
+      "file": "tests/receivables-v21-portfolios-cloud.mjs",
+      "sha256": "d13cc2bdc765c91bb87d2ce9e4d388d3519e6ee829b4a7bbd56e0fe9311bd7e3"
+    },
+    {
+      "file": "tests/receivables-v21-portfolios-db.mjs",
+      "sha256": "b33e7e7b86081afaafa1292dbbe4cb4a5275dffbd2b611c854be479c6346760d"
+    },
+    {
+      "file": "tests/receivables-v21-portfolios.mjs",
+      "sha256": "0a15114a32bdabf379f8a71b4e51daa8ba6a6cfeaac31d268c905e664d1fe664"
+    },
+    {
+      "file": "tests/receivables-v21-production-contacts.mjs",
+      "sha256": "d6487de9bca9e039dc8b539b28a3358fcec755d46469b0dfac540654403ab349"
+    },
+    {
+      "file": "tests/receivables-v21-shift-access.mjs",
+      "sha256": "20cb8dfd2c375244218f258967ae84717f8e4a8e51be2d37b18c7955cd99004e"
+    },
+    {
+      "file": "tests/receivables-v21-unit-attention-ui.mjs",
+      "sha256": "b44cd65e4204139e3513f47c04cddab2d9d910993a8cc73c3b27480cc9fbc858"
+    },
+    {
+      "file": "tests/receivables-v21-unit-attention.mjs",
+      "sha256": "fc9094fbd7287b5a406e3bdba5069db0b533f0fb6c37d9e21c5cc72173309cc5"
+    },
+    {
+      "file": "tests/receivables-v21-unit-status.mjs",
+      "sha256": "60133414a049481829e366cc18729219715bab661787d349596fca7715c44b83"
+    },
+    {
+      "file": "tests/receivables-v21-unpaid-balance.mjs",
+      "sha256": "a8e8e4bc8340c28f79c36ce76daf85302a012a0b2594398947159ec1f6d75852"
+    },
+    {
+      "file": "tests/receivables-v21-weekly-rent.mjs",
+      "sha256": "f9f5392100f4e1dfdac1eaad2eda19677e3eb71a4cc0d12d144d90da146446c0"
+    }
+  ],
+  "excludes": [
+    "Cambios nuevos ajenos a 2.1; la base conserva lo previamente publicado",
+    "credenciales y datos operativos",
+    "copias locales de checks y carteras"
+  ],
+  "productionBaseline": {
+    "commit": "4f755ced3ed8b729a3393ce0d7c346720364cfdc",
+    "deployment": "dpl_5wYQ1jQdE5unWbZ4DpVJKhKXqUE8",
+    "verifiedSourceFiles": 945
+  },
+  "validation": {
+    "tests": 25,
+    "passed": true,
+    "productionBuild": true,
+    "readOnlySupabasePreflight": true,
+    "authenticatedRoles": [
+      "ADMIN",
+      "Ambar A/C",
+      "José B/D",
+      "Yomira E/T"
+    ],
+    "operationalRecordsPreservedDuringMigration": true
+  },
+  "databaseVersions": [
+    "20261207000100",
+    "20261209000300",
+    "20261209000400"
+  ]
+}

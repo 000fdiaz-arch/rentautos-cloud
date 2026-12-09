@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import path from "node:path";
+import { build } from "esbuild";
+import { chromium } from "playwright";
+
+// Real page and real save/read adapters against an isolated in-memory backend.
+const contents = `
+import React,{useState} from "react";import{createRoot}from"react-dom/client";
+import ReceivablesV21Page from "./src/pages/ReceivablesV21Page";import "./src/styles.css";
+window.contactRows=[];window.contactRequests=[];
+const clients=["E01","E02"].map((unitId,i)=>({id:"client-"+unitId,unitId,name:"Cliente "+unitId,status:"activo",
+ rentAmount:364,frequency:"biweekly",installmentsAgreed:60,installmentsPaid:10,installmentsRemaining:50,
+ balance:i?100:0,advanceBalance:0,savings:0,otherCharges:[],createdAt:"2026-09-01T12:00:00Z"}));
+function App(){const[version,setVersion]=useState(0),[readOnly,setReadOnly]=useState(false);
+ window.fixture={remount:()=>setVersion(v=>v+1),setReadOnly};
+ return <div className="cxc-v21-production"><ReceivablesV21Page key={version} clients={clients} payments={[]}
+ dataOwnerUserId="fixture-owner" readOnly={readOnly} routePermissions={{isAdmin:true,currentUserId:"admin"}}
+ lateFeeSettings={{active:false,dailyAmount:0,chargeLabel:"Mora",selectedUnits:[]}} /></div>}
+createRoot(document.getElementById("root")).render(<App/>);`;
+const built=await build({stdin:{contents,resolveDir:process.cwd(),loader:"tsx"},bundle:true,write:false,outdir:"virtual",format:"iife",jsx:"automatic",
+ define:{"import.meta.env":"{}"},loader:{".png":"dataurl",".svg":"dataurl"},plugins:[{name:"memory-backend",setup(b){
+ b.onResolve({filter:/cloudClient$/},()=>({path:"cloud",namespace:"fixture"}));
+ b.onLoad({filter:/.*/,namespace:"fixture"},()=>({resolveDir:process.cwd(),contents:`
+ export {PAGE_SIZE,withCloudRetry,dedupeLoad,hasRowChanged} from ${JSON.stringify(path.resolve("src/cloud/cloudClient.ts"))};
+ export function getCloudClient(){return {
+  rpc(name){if(name==="read_control_units_snapshot")return Promise.resolve({data:{version:1,owner:"fixture-owner",rows:[]},error:null});throw Error("Unexpected RPC: "+name)},
+  from(table){let payload,filters=[];const q=new Proxy({}, {get(t,key){
+   if(key==="upsert")return data=>{if(table!=="daily_contact_attempts_cloud")throw Error("Unexpected write: "+table);payload=data;return q};
+   if(key==="eq")return (...pair)=>{filters.push(pair);return q};
+   if(key==="single")return ()=>new Promise(resolve=>window.contactRequests.push({table,payload,resolve}));
+   if(key==="maybeSingle")return ()=>Promise.resolve({data:null,error:null});
+   if(key==="then")return resolve=>resolve({data:table==="daily_contact_attempts_cloud"?window.contactRows.filter(row=>filters.every(([key,value])=>row[key]===value)):[],error:null});
+   return ()=>q;
+  }});return q}
+ }};` }));
+ }}]});
+const js=built.outputFiles.find(f=>f.path.endsWith(".js")).text,css=built.outputFiles.find(f=>f.path.endsWith(".css")).text;
+const browser=await chromium.launch();
+try{
+ const page=await browser.newPage({viewport:{width:1366,height:768},timezoneId:"America/Panama"});page.setDefaultTimeout(8000);
+ await page.clock.install({time:new Date("2026-12-07T20:51:00Z")});
+ const errors=[],external=[];page.on("pageerror",error=>errors.push(error.message));
+ await page.route("**/*",route=>{if(new URL(route.request().url()).pathname==="/daily-contact")return route.fulfill({contentType:"text/html",body:'<meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style><div id="root"></div><script>'+js.replaceAll("</script","<\\/script")+'</script>'});external.push(route.request().url());return route.abort()});
+ const check=shift=>page.getByRole("checkbox",{name:shift+": contactado con E01",exact:true});
+ const unit=()=>page.locator(".ar-essential-unit").innerText();
+ const count=index=>page.locator(".ar-contact-counter > strong").nth(index).innerText();
+ const request=n=>page.waitForFunction(n=>window.contactRequests.length===n,n);
+ const respond=(index,fail=false)=>page.evaluate(({index,fail})=>{const r=window.contactRequests[index];
+  if(fail){r.resolve({data:null,error:{code:"42501",message:"Sin permiso"}});return}
+  const row={...r.payload,updated_at:new Date().toISOString()};
+  window.contactRows=[...window.contactRows.filter(old=>!(old.user_id===row.user_id&&old.client_id===row.client_id&&old.contact_date===row.contact_date&&old.shift===row.shift)),row];
+  r.resolve({data:row,error:null});},{index,fail});
+ await page.goto("http://127.0.0.1:5174/daily-contact");
+ await page.getByText("Registrar contacto opcional",{exact:true}).click();await check("Mañana").waitFor();
+ await page.getByText("Sin cobro pendiente",{exact:true}).waitFor();assert.equal(await unit(),"E01");
+ assert.equal(await count(0),"1");assert.equal(await count(1),"1");
+ assert.equal(await check("Noche").isDisabled(),true);
+ await check("Mañana").click();await request(1);
+ assert.equal(await check("Mañana").isDisabled(),true);assert.equal(await check("Mañana").isChecked(),false);
+ await page.locator(".ar-daily-contact-save-state.is-saving").waitFor();assert.equal(await count(0),"1");
+ assert.deepEqual(await page.evaluate(()=>window.contactRequests[0].payload),{user_id:"fixture-owner",client_id:"client-E01",contact_date:"2026-12-07",shift:"morning",result:"contacted"});
+ await respond(0);await page.waitForFunction(()=>document.querySelector('.ar-daily-contact-header strong')?.textContent==="1/3");
+ assert.equal(await check("Mañana").isChecked(),true);assert.equal(await count(0),"1");assert.equal(await unit(),"E01");
+ await check("Mañana").click();await request(2);await respond(1,true);await page.locator(".ar-daily-contact-save-state.is-error").waitFor();
+ assert.equal(await check("Mañana").isChecked(),true);assert.equal(await count(0),"1");
+ await check("Mañana").click();await request(3);await respond(2);
+ await page.waitForFunction(()=>document.querySelector('.ar-daily-contact-header strong')?.textContent==="0/3");assert.equal(await count(0),"1");
+ await check("Tarde").click();await request(4);await respond(3);
+ await page.waitForFunction(()=>document.querySelector('.ar-daily-contact-header strong')?.textContent==="1/3");assert.equal(await count(1),"1");
+ await page.evaluate(()=>window.fixture.remount());await page.getByText("Registrar contacto opcional",{exact:true}).click();await check("Tarde").waitFor();
+ await page.waitForFunction(()=>document.querySelector('.ar-daily-contact-header strong')?.textContent==="1/3");
+ assert.equal(await check("Tarde").isChecked(),true);assert.equal(await check("Mañana").isChecked(),false);
+ // Confirmed completion leaves the current group through its normal cursor logic.
+ await page.getByRole("button",{name:"Contacto por la mañana: 1 pendientes",exact:true}).click();
+ assert.equal(await unit(),"E02");
+ await page.getByRole("checkbox",{name:"Mañana: contactado con E02",exact:true}).click();await request(5);await respond(4);
+ await page.getByText("No hay unidades en este grupo",{exact:true}).waitFor();assert.equal(await count(0),"0");
+ await page.locator('.ar-empty-results').getByRole("button",{name:"Ver todas",exact:true}).click();
+ await page.evaluate(()=>window.fixture.setReadOnly(true));
+ await page.getByText("Registrar contacto opcional",{exact:true}).click();
+ assert.equal(await check("Mañana").isDisabled(),true);
+ assert.equal(await page.evaluate(()=>window.contactRequests.length),5);
+ assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+ console.log("PASS E01 al día: contacto opcional con guardado/recarga sin exigir gestión ni aumentar pendientes; el grupo solo contiene E02 con deuda, errores/futuro/solo lectura conservan sus reglas; sin escrituras reales.");
+}finally{await browser.close()}

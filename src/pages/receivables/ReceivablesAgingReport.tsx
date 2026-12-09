@@ -34,11 +34,11 @@ export function ReceivablesAgingReport(props: Props) {
   </>;
 }
 
-function AgingDialog({ rows, clients, now, scope, route, onClose }: Props & { onClose: () => void }) {
+function AgingDialog({ onClose, ...props }: Props & { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
   return createPortal(<dialog ref={dialog} className="cxc-aging-dialog" aria-label="Antigüedad y saldos" onClose={onClose}>
-    <ReceivablesAgingTable rows={rows} clients={clients} now={now} scope={scope} route={route} onClose={() => dialog.current?.close()} />
+    <ReceivablesAgingTable {...props} onClose={() => dialog.current?.close()} />
   </dialog>, document.body);
 }
 
@@ -65,6 +65,18 @@ export function ReceivablesAgingTable({ rows, clients, now, scope, route, checkS
   const paymentLookupReady = !paymentLookup || paymentLookup.status === "ready";
   const missingPaymentLabel = paymentLookupReady ? "Sin pagos registrados" : paymentLookup?.status === "error" ? "Sin confirmar" : "Consultando pagos…";
   const filtered = useMemo(() => !paymentLookupReady && filters.payment !== "all" ? [] : filterAgingEntries(entries, filters), [entries, filters, paymentLookupReady]);
+  const checkedVisibleCount = filtered.filter(entry => checkedIds.has(entry.row.id)).length;
+  const allVisibleChecked = filtered.length > 0 && checkedVisibleCount === filtered.length;
+  const someVisibleChecked = checkedVisibleCount > 0 && !allVisibleChecked;
+  function selectAllVisible(checked: boolean) {
+    setCheckedIds(current => {
+      const next = new Set(current);
+      for (const entry of filtered) {
+        if (checked) next.add(entry.row.id); else next.delete(entry.row.id);
+      }
+      return next;
+    });
+  }
   const ordered = useMemo(() => sortAgingEntries(filtered, sort, checkedIds), [filtered, sort, checkedIds]);
   const summary = summarizeAgingEntries(filtered);
   const groups = groupByTenure ? AGING_TENURE_OPTIONS.map(option => ({ ...option, entries: ordered.filter(entry => entry.tenure === option.value) }))
@@ -88,13 +100,23 @@ export function ReceivablesAgingTable({ rows, clients, now, scope, route, checkS
       setExportError("No se pudo descargar el Excel. Vuelve a intentar.");
     } finally { setExporting(false); }
   }
-  function sortHeader(field: AgingSortField, label: string) {
+  function sortHeader(field: AgingSortField, label: string, bulkSelect = false) {
     const active = sort.field === field;
     const nextDirection = active && sort.direction === "desc" ? "asc" : "desc";
-    return <th scope="col" className={field === "checked" ? "cxc-aging-check-cell" : ["rent", "charges", "balance"].includes(field) ? "cxc-aging-money-cell" : undefined} aria-sort={active ? sort.direction === "desc" ? "descending" : "ascending" : "none"}>
+    const content = <>
       <button type="button" className="cxc-aging-sort" aria-label={`Ordenar por ${label.toLowerCase()}`} title={nextDirection === "desc" ? "Ordenar de mayor a menor" : "Ordenar de menor a mayor"} onClick={() => setSort({ field, direction: nextDirection })}>
         {label}<span aria-hidden="true">{active ? sort.direction === "desc" ? "↓" : "↑" : "↕"}</span>
       </button>
+      {bulkSelect ? <label className="cxc-aging-select-all" title="Seleccionar o desmarcar todas las unidades que muestran los filtros actuales, incluidos los grupos de antigüedad.">
+        <input type="checkbox" aria-label="Seleccionar todos" checked={allVisibleChecked}
+          aria-checked={someVisibleChecked ? "mixed" : allVisibleChecked} disabled={filtered.length === 0}
+          ref={element => { if (element) element.indeterminate = someVisibleChecked; }}
+          onChange={event => selectAllVisible(event.target.checked)} />
+        <span>Todos</span>
+      </label> : null}
+    </>;
+    return <th scope="col" className={field === "checked" ? "cxc-aging-check-cell" : ["rent", "charges", "balance"].includes(field) ? "cxc-aging-money-cell" : undefined} aria-sort={active ? sort.direction === "desc" ? "descending" : "ascending" : "none"}>
+      {field === "checked" ? <div className="cxc-aging-check-heading">{content}</div> : content}
     </th>;
   }
 
@@ -133,18 +155,18 @@ export function ReceivablesAgingTable({ rows, clients, now, scope, route, checkS
         <div><span>Cargos pendientes</span><strong>{formatCurrency(summary.charges)}</strong></div></>}
       </div>
       <div className="cxc-aging-check-summary">
-        <span role="status">{filtered.filter(entry => checkedIds.has(entry.row.id)).length} de {filtered.length} filas visibles marcadas</span>
+        <span role="status">{checkedVisibleCount} de {filtered.length} filas visibles marcadas</span>
         <div className="cxc-aging-list-actions">
           <label>Agrupar <select aria-label="Agrupar clientes" value={groupByTenure ? "tenure" : "all"} onChange={event => setGroupByTenure(event.target.value === "tenure")}><option value="all">Lista completa</option><option value="tenure">Por antigüedad</option></select></label>
           <button type="button" className="button ghost small" disabled={checkedIds.size === 0} onClick={() => setCheckedIds(new Set())}>Limpiar checks</button>
         </div>
       </div>
-      {groups.map(group => {
+      {groups.map((group, groupIndex) => {
         const total = summarizeAgingEntries(group.entries);
         return <section className="cxc-aging-group" key={group.value} aria-label={group.value === "all" ? group.label : `Antigüedad: ${group.label}`}>
           <div className="cxc-aging-group-heading"><h3>{group.label}</h3><span>{total.count} unidad{total.count === 1 ? "" : "es"} · <strong>{formatCurrency(total.balance)}</strong></span></div>
           <div className="cxc-aging-table-scroll" tabIndex={0} role="region" aria-label={`Unidades de ${group.label}`}>
-            <table><thead><tr>{sortHeader("checked", "Check")}{sortHeader("unit", "Unidad")}{sortHeader("client", "Cliente")}{sortHeader("plan", "Tipo de plan")}{sortHeader("tenure", "Antigüedad")}{sortHeader("lastPayment", "Último abono")}{sortHeader("paymentDays", "Días sin abonar")}{route && sortHeader("route", "Estado de ruta")}{!rentOnly && <>{sortHeader("rent", "Renta")}{sortHeader("charges", "Cargos")}</>}{sortHeader("balance", rentOnly ? "Saldo de renta" : "Saldo a la fecha")}</tr></thead>
+            <table><thead><tr>{sortHeader("checked", "Check", groupIndex === 0)}{sortHeader("unit", "Unidad")}{sortHeader("client", "Cliente")}{sortHeader("plan", "Tipo de plan")}{sortHeader("tenure", "Antigüedad")}{sortHeader("lastPayment", "Último abono")}{sortHeader("paymentDays", "Días sin abonar")}{route && sortHeader("route", "Estado de ruta")}{!rentOnly && <>{sortHeader("rent", "Renta")}{sortHeader("charges", "Cargos")}</>}{sortHeader("balance", rentOnly ? "Saldo de renta" : "Saldo a la fecha")}</tr></thead>
               <tbody>{group.entries.map(entry => <tr key={entry.row.id} className={checkedIds.has(entry.row.id) ? "cxc-aging-row--checked" : undefined}>
                 <td className="cxc-aging-check-cell"><input type="checkbox" aria-label={`Marcar unidad ${entry.row.unitId}`} checked={checkedIds.has(entry.row.id)} onChange={event => {
                   const checked = event.target.checked;

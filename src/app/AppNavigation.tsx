@@ -62,6 +62,7 @@ export default function AppNavigation({
     { page: "payments", label: "Pagos", mobileLabel: "Pagos", visible: canViewPayments },
     { page: "receivables", label: "Cuentas por cobrar", mobileLabel: "Cuentas", visible: canViewReceivables },
     { page: "receivables_v2", label: "Cuentas por cobrar 2.0", mobileLabel: "Cuentas 2.0", visible: canViewReceivables },
+    { page: "receivables_v21", label: "Cuentas por cobrar 2.1", mobileLabel: "Cuentas 2.1", visible: canViewReceivables },
     { page: "route_search", label: "Ruta en calle", mobileLabel: "Ruta", visible: canViewRouteSearch, badge: routeAlertCount },
     { page: "incidents", label: "Control de siniestros", mobileLabel: "Siniestros", visible: canViewIncidents, badge: incidentAlertCount },
     { page: "settings", label: "Configuraciones", mobileLabel: "Config.", visible: canViewSettings }

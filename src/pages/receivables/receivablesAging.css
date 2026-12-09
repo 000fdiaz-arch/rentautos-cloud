@@ -8,6 +8,10 @@
 .cxc-aging-report .cxc-aging-check-cell { width:52px; min-width:52px; padding:10px; text-align:center; position:sticky; left:0; background:#fff; z-index:1; }
 .cxc-aging-report th.cxc-aging-check-cell { background:#fbfcfe; }
 .cxc-aging-check-cell input { width:20px; height:20px; margin:0; cursor:pointer; accent-color:#0f766e; }
+.cxc-aging-report .cxc-aging-check-heading { display:flex; align-items:center; justify-content:center; gap:6px; }
+.cxc-aging-report .cxc-aging-select-all { display:inline-flex; flex-direction:row; align-items:center; justify-content:center; gap:5px; min-height:20px; margin:0; color:#52657b; font-size:11px; line-height:1; font-weight:500; text-transform:none; letter-spacing:0; cursor:pointer; }
+.cxc-aging-report .cxc-aging-select-all input:focus-visible { outline:2px solid #0f766e; outline-offset:3px; }
+@media(pointer:coarse) { .cxc-aging-report .cxc-aging-select-all { min-height:44px; } }
 .cxc-aging-check-summary { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-top:8px; font-size:13px; color:#52657b; }
 .cxc-aging-list-actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
 .cxc-aging-list-actions label { display:flex; align-items:center; gap:6px; }

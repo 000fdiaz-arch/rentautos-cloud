@@ -1,0 +1,21 @@
+.cxc-v21-production .ar-ledger-panel--essential .ar-collector-portfolio { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; flex-shrink: 0; min-height: 48px; padding: 6px 18px; border-bottom: 1px solid #e2e8ee; background: #fff; border-radius: 12px 12px 0 0; color: #334155; font-size: 13px; }
+.cxc-v21-production .ar-ledger-panel--essential .ar-collector-portfolio > span { color: #64748b; }
+.cxc-v21-production .ar-ledger-panel--essential .ar-collector-portfolio > strong { color: #0f766e; font-weight: 650; }
+.cxc-v21-production .ar-ledger-panel--essential .ar-clear-management { margin-left: auto; min-height: 34px; padding: 6px 12px; border: 1px solid #dfb6b2; border-radius: 7px; background: #fff; color: #983b31; font: inherit; cursor: pointer; }
+.cxc-v21-production .ar-ledger-panel--essential .ar-clear-management:disabled { opacity: .5; cursor: not-allowed; }
+.cxc-v21-production .ar-ledger-panel--essential .ar-clear-management:focus-visible { outline: 3px solid #983b31; outline-offset: 2px; }
+.cxc-v21-production .ar-ledger-panel--essential .ar-organize-portfolios { margin-left: auto; min-height: 34px; padding: 6px 12px; border: 1px solid #bcd3d8; border-radius: 7px; font: inherit; background: #fff; color: #0f766e; cursor: pointer; }
+.cxc-v21-production .ar-ledger-panel--essential .ar-organize-portfolios:focus-visible { outline: 3px solid #0f766e; outline-offset: 2px; }
+.cxc-v21-production .ar-ledger-panel--essential .ar-collector-portfolio-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.cxc-v21-production .ar-ledger-panel--essential .ar-collector-portfolio-options button { min-height: 34px; padding: 6px 12px; border: 1px solid #d5e0e6; border-radius: 7px; background: #fff; color: #475569; font: inherit; cursor: pointer; }
+.cxc-v21-production .ar-ledger-panel--essential .ar-collector-portfolio-options button[aria-pressed="true"] { border-color: #0f766e; background: #e6f4f1; color: #0f766e; font-weight: 650; }
+.cxc-v21-production .ar-ledger-panel--essential .ar-collector-portfolio-options button:focus-visible { outline: 3px solid #0f766e; outline-offset: 2px; }
+@media (max-width: 600px) {
+  .cxc-v21-production .ar-ledger-panel--essential .ar-collector-portfolio { padding: 10px 12px; gap: 8px; }
+  .cxc-v21-production .ar-ledger-panel--essential .ar-collector-portfolio-options { width: 100%; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .cxc-v21-production .ar-ledger-panel--essential .ar-collector-portfolio-options button { padding: 8px 5px; min-height: 44px; font-size: 12px; }
+}
+@media (pointer: coarse) {
+  .cxc-v21-production .ar-ledger-panel--essential .ar-collector-portfolio-options button { min-height: 44px; }
+}
+.cxc-v21-production .ar-ledger-panel--essential .ar-collector-portfolio .cxc-aging-entry { min-height: 34px; padding: 6px 12px; font: inherit; color: #0f766e; border: 1px solid #bcd3d8; border-radius: 7px; background: #fff; }

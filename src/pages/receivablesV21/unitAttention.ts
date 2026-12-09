@@ -1,0 +1,31 @@
+import type { ReceivableRow } from "../../receivablesV21";
+import type { CollectionRequirement } from "./periodCommitment";
+import type { CollectionStatusRecord, DailyContactSaveStates } from "./receivablesTypes";
+import { operationalReviewProgress, normalizeReviewValue } from "./operationalReview";
+
+export type UnitAttention = { blocked: boolean; reason: string; retry?: boolean };
+const READY: UnitAttention = { blocked: false, reason: "" };
+export function unitAttention({ row, admin, loaded, record, confirmed, requirement, saving, saveError, contactSaves, routeConfirmed }: {
+  row: ReceivableRow; admin: boolean; loaded: boolean; record?: CollectionStatusRecord; confirmed?: CollectionStatusRecord;
+  requirement?: CollectionRequirement; saving?: boolean; saveError?: boolean; contactSaves?: DailyContactSaveStates; routeConfirmed?: boolean;
+}): UnitAttention {
+  if (admin) return READY;
+  if (saveError) return { blocked: true, reason: "No se guardó la gestión. Reintenta antes de avanzar.", retry: true };
+  if (Object.values(contactSaves ?? {}).includes("error")) return { blocked: true, reason: "No se guardó un check de contacto. Vuelve a marcarlo antes de avanzar." };
+  if (saving || Object.values(contactSaves ?? {}).includes("saving")) return { blocked: true, reason: "Guardando… espera la confirmación para avanzar." };
+  if (!loaded) return { blocked: true, reason: "Comprobando la gestión guardada de esta unidad." };
+  if (JSON.stringify(record ?? null) !== JSON.stringify(confirmed ?? null)) return { blocked: true, reason: "Guarda los cambios de esta unidad antes de avanzar." };
+  const active = row.hasActiveClient && ["activo", "provisional_rental"].includes(normalizeReviewValue(row.operationalStatus ?? "activo"));
+  if (!active) {
+    const review = operationalReviewProgress(confirmed, row.unitId, row.operationalStatus ?? "activo");
+    if (review.complete) return READY;
+    return { blocked: true, reason: !review.gpsReviewed && !review.billingGroupAbsent ? "Completa GPS revisado y Sin grupo de facturación para avanzar."
+      : !review.gpsReviewed ? "Falta confirmar GPS revisado." : "Falta confirmar Sin grupo de facturación." };
+  }
+  if (!requirement || requirement.status === "checking") return { blocked: true, reason: "Comprobando la renta y el compromiso del período." };
+  if (record?.isRouteTagged && !routeConfirmed) return { blocked: true, reason: "Completa y confirma el envío a ruta antes de avanzar." };
+  if (requirement.status === "fulfilled") return READY;
+  if (!confirmed?.supportNote?.trim()) return { blocked: true, reason: "Anota la respuesta del cliente y el próximo paso para avanzar." };
+  if (routeConfirmed || ["contacted", "covered", "paid", "no_answer", "reminder", "call_later"].includes(confirmed.status)) return READY;
+  return { blocked: true, reason: "Marca Contactado o completa el envío a ruta para avanzar." };
+}

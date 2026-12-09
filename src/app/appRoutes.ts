@@ -1,4 +1,4 @@
-export type AppPage = "clients" | "leads" | "payments" | "receivables" | "receivables_v2" | "route_search" | "incidents" | "control_units" | "settings";
+export type AppPage = "clients" | "leads" | "payments" | "receivables" | "receivables_v2" | "receivables_v21" | "route_search" | "incidents" | "control_units" | "settings";
 
 const APP_PAGE_PATHS: Record<AppPage, string> = {
   leads: "/leads",
@@ -6,6 +6,7 @@ const APP_PAGE_PATHS: Record<AppPage, string> = {
   payments: "/pagos",
   receivables: "/cuentas-por-cobrar",
   receivables_v2: "/cuentas-por-cobrar-2",
+  receivables_v21: "/cuentas-por-cobrar-2-1",
   route_search: "/ruta-en-calle",
   incidents: "/control-de-siniestros",
   control_units: "/autos",

@@ -27,10 +27,10 @@ export const FleetStatusModal = memo(function FleetStatusModal({
 }: Props) {
   return (
     <div className="modal-overlay">
-      <div className="modal" style={{ maxWidth: 520 }}>
+      <div className="modal" style={{ maxWidth: 520 }} role="dialog" aria-modal="true" aria-label={`Cambiar estado ${unitId}`}>
         <div className="modal-header">
           <h2>Cambiar estado {unitId}</h2>
-          <button type="button" className="modal-close" onClick={onCancel}>X</button>
+          <button type="button" className="modal-close" onClick={onCancel} disabled={saving} aria-label="Cerrar">X</button>
         </div>
         <div className="modal-body">
           <label>Estado
@@ -38,6 +38,7 @@ export const FleetStatusModal = memo(function FleetStatusModal({
               value={draft}
               onChange={(event) => onDraftChange(event.target.value as FleetStatus)}
               disabled={saving}
+              autoFocus
             >
               {FLEET_STATUS_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>{option.label}</option>

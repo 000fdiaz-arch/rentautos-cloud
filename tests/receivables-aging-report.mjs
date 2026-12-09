@@ -84,6 +84,7 @@ const compiled = await build({
     import React from 'react'; import {createRoot} from 'react-dom/client';
     import './src/styles.css'; import './src/pages/receivables/productionSnapshot.css';
     import {ReceivablesAgingTable} from './src/pages/receivables/ReceivablesAgingReport';
+    import {ReceivablesAgingTable as ReceivablesV21AgingTable} from './src/pages/receivablesV21/ReceivablesAgingReport';
     function Fixture() {
       const [route, setRoute] = React.useState({ status: 'ready', clientIds: new Set(['C02']) });
       const [paymentStatus, setPaymentStatus] = React.useState('ready');
@@ -92,10 +93,12 @@ const compiled = await build({
       window.updateFixturePayments = (status, date = null) => {setPaymentStatus(status); setConfirmedPaymentDate(date);};
       const layout = new URLSearchParams(location.search).get('layout');
       const rentOnly = new URLSearchParams(location.search).get('rentOnly') === '1';
+      const Table = new URLSearchParams(location.search).get('version') === '2.1' ? ReceivablesV21AgingTable : ReceivablesAgingTable;
+      const hasRoute = new URLSearchParams(location.search).get('route') !== 'none';
       const sourceRows = ${JSON.stringify(rows)}.map(row => row.id === 'D01' ? {...row,lastPaymentDate:confirmedPaymentDate} : row);
       const sourceClients = ${JSON.stringify(clients)};
       const extraRows = layout ? Array.from({length: 40}, (_, index) => ({...sourceRows[0], id: 'extra-' + index, unitId: 'X' + (index + 1), name: 'Cliente de prueba ' + (index + 1)})) : [];
-      const report = <ReceivablesAgingTable rentOnly={rentOnly} checkStorageKey="fixture:owner:collector:2026-11-27" rows={[...sourceRows, ...extraRows]} clients={[...sourceClients, ...extraRows.map(row => ({...sourceClients[0], id: row.id}))]} now={new Date('${now.toISOString()}')} scope="Todas las carteras" route={{ ...route, onRefresh: async () => window.updateFixtureRoute('ready') }} paymentLookup={{status:paymentStatus,onRefresh:()=>setPaymentStatus('ready')}}/>;
+      const report = <Table rentOnly={rentOnly} checkStorageKey="fixture:owner:collector:2026-11-27" rows={[...sourceRows, ...extraRows]} clients={[...sourceClients, ...extraRows.map(row => ({...sourceClients[0], id: row.id}))]} now={new Date('${now.toISOString()}')} scope="Todas las carteras" route={hasRoute ? { ...route, onRefresh: async () => window.updateFixtureRoute('ready') } : undefined} paymentLookup={{status:paymentStatus,onRefresh:()=>setPaymentStatus('ready')}}/>;
       if (!layout) return report;
       const toolbar = <div style={{display:'flex', justifyContent:'flex-end', gap:12, padding:16}}><button className="button ghost">Antigüedad y saldos</button><button className="button">Vista de administrador</button></div>;
       return <div className="modal-overlay ar-receivables-module-overlay"><section className="modal ar-receivables-module-modal">
@@ -123,9 +126,13 @@ try {
     const report = page.getByRole('region', { name: 'Antigüedad y saldos', exact: true });
     await report.waitFor();
     assert.equal(await page.getByRole('button', { name: 'Cerrar antigüedad y saldos' }).count(), 0);
+    assert.equal(await report.getByLabel('Estado de ruta', {exact:true}).inputValue(), 'outside_route');
+    assert.equal(await report.locator('tbody tr').count(), 2, 'Default view excludes units already in route');
+    assert.equal(await report.getByRole('checkbox', {name:'Marcar unidad C02',exact:true}).count(), 0);
+    await report.getByLabel('Estado de ruta', {exact:true}).selectOption('all');
     assert.equal(await report.locator('tbody tr').count(), 3);
     assert.match(await report.locator('.cxc-aging-summary').innerText(), /460[.,]00/);
-    assert.equal(await report.getByRole('checkbox').count(), 3);
+    assert.equal(await report.getByRole('checkbox').count(), 4);
     await page.evaluate(() => window.updateFixturePayments('loading'));
     await report.getByText('Consultando los últimos abonos en la base de datos…', {exact:true}).waitFor();
     assert.equal(await report.getByLabel('Días sin abonar', {exact:true}).isDisabled(), true);
@@ -188,7 +195,8 @@ try {
     assert.match(await report.locator('tbody').innerText(), /Semanal/);
     assert.match(await report.locator('tbody').innerText(), /En ruta/);
     await report.getByRole('button', { name: 'Limpiar filtros' }).click();
-    assert.equal(await report.locator('tbody tr').count(), 3);
+    assert.equal(await report.getByLabel('Estado de ruta', {exact:true}).inputValue(), 'outside_route');
+    assert.equal(await report.locator('tbody tr').count(), 2);
     assert.equal(await report.getByRole('checkbox', { name: 'Marcar unidad C01', exact: true }).isChecked(), true, 'Filtering and clearing filters preserve checks');
     await report.getByLabel('Estado de ruta', { exact: true }).selectOption('outside_route');
     assert.equal(await report.locator('tbody tr').count(), 2);
@@ -200,7 +208,8 @@ try {
     assert.equal(await report.getByLabel('Estado de ruta', { exact: true }).isDisabled(), true);
     await report.getByText('Confirma la ruta para ver los resultados de este filtro.').waitFor();
     await report.getByRole('button', { name: 'Limpiar filtros' }).click();
-    assert.equal(await report.locator('.cxc-aging-route--unknown').count(), 3);
+    assert.equal(await report.locator('tbody tr').count(), 0, 'Default route filter waits for confirmed route data');
+    assert.equal(await report.locator('.cxc-aging-route--unknown').count(), 0);
     await page.evaluate(() => window.updateFixtureRoute('error'));
     await report.getByRole('alert').filter({ hasText: 'No se pudo confirmar' }).waitFor();
     assert.equal(await report.locator('.cxc-aging-route--out').count(), 0);
@@ -221,6 +230,7 @@ try {
     await report.getByRole('button', { name: 'Limpiar filtros' }).click();
     await report.getByRole('button', { name: 'Limpiar checks' }).click();
     assert.equal(await report.locator('input[type="checkbox"]:checked').count(), 0);
+    await report.getByLabel('Estado de ruta', {exact:true}).selectOption('all');
     await report.getByRole('checkbox', { name: 'Marcar unidad C02', exact: true }).check();
     await report.getByRole('checkbox', { name: 'Marcar unidad C02', exact: true }).uncheck();
     assert.equal(await report.locator('input[type="checkbox"]:checked').count(), 0);
@@ -284,6 +294,9 @@ try {
       assert.ok(sheet.autoFilter);
       return sheet;
     }
+    assert.equal(await report.getByLabel('Estado de ruta', {exact:true}).inputValue(), 'outside_route');
+    assert.equal(await report.locator('tbody tr').count(), 1);
+    await report.getByLabel('Estado de ruta', {exact:true}).selectOption('all');
     assert.equal(await report.locator('tbody tr').count(), 2);
     assert.equal(await report.getByRole('checkbox', {name:'Marcar unidad D01',exact:true}).count(), 0);
     assert.equal(await report.locator('.cxc-aging-summary > div').count(), 2);
@@ -302,6 +315,8 @@ try {
     assert.equal(filteredExcel.getCell('A8').value, 'Sí');
     assert.match(filteredExcel.getCell('A3').value, /Renta mínima: \$100.*Renta máxima: \$100/);
     await report.getByRole('button', {name:'Limpiar filtros',exact:true}).click();
+    assert.equal(await report.getByLabel('Estado de ruta', {exact:true}).inputValue(), 'outside_route');
+    await report.getByLabel('Estado de ruta', {exact:true}).selectOption('all');
     const balanceHeader = report.getByRole('button', {name:'Ordenar por saldo de renta',exact:true});
     await balanceHeader.click();
     assert.equal((await report.locator('tbody tr td:nth-child(2)').allTextContents()).join(','), 'C02,C01');
@@ -349,7 +364,7 @@ try {
       await page.goto(`https://fixture.invalid/?layout=${layout}`);
       const report = page.getByRole('region', {name:'Antigüedad y saldos', exact:true});
       await report.waitFor();
-      assert.equal(await report.locator('tbody tr').count(), 43);
+      assert.equal(await report.locator('tbody tr').count(), 42);
       const scroll = page.locator(layout === 'access' ? '.cxc-aging-access-view' : '.ar-receivables-live-content');
       assert.equal(await scroll.evaluate(el => el.scrollHeight > el.clientHeight), true, `${layout}: long customer lists have a scrollable container`);
       if (viewport.width > 700) {
@@ -366,6 +381,31 @@ try {
       assert.ok(await scroll.evaluate(el => el.scrollTop) > 0, `${layout}: scrolling occurs inside the module`);
       await page.close();
     }
+  }
+  for (const version of ['2.0', '2.1']) {
+    const page = await browser.newPage();
+    await page.route('https://fixture.invalid/**', route => route.fulfill({contentType:'text/html',body:`<html><style>${css}</style><body><div id="root"></div><script>${js}</script></body></html>`}));
+    await page.goto(`https://fixture.invalid/?version=${version}`);
+    const report = page.getByRole('region', {name:'Antigüedad y saldos',exact:true});
+    const routeFilter = report.getByLabel('Estado de ruta', {exact:true});
+    await report.waitFor();
+    assert.equal(await routeFilter.inputValue(), 'outside_route', version + ': default route');
+    assert.equal(await report.locator('tbody tr').count(), 2);
+    await routeFilter.selectOption('in_route');
+    assert.equal(await report.locator('tbody tr').count(), 1);
+    await report.getByRole('button', {name:'Limpiar filtros',exact:true}).click();
+    assert.equal(await routeFilter.inputValue(), 'outside_route', version + ': reset route');
+    assert.equal(await report.locator('tbody tr').count(), 2);
+    await page.reload();
+    assert.equal(await routeFilter.inputValue(), 'outside_route', version + ': reload route');
+    await page.goto(`https://fixture.invalid/?version=${version}&route=none`);
+    await report.waitFor();
+    assert.equal(await routeFilter.count(), 0);
+    assert.equal(await report.locator('tbody tr').count(), 3, version + ': views without route retain all units');
+    await report.getByLabel('Unidad o cliente', {exact:true}).fill('C01');
+    await report.getByRole('button', {name:'Limpiar filtros',exact:true}).click();
+    assert.equal(await report.locator('tbody tr').count(), 3);
+    await page.close();
   }
 } finally { await browser.close(); }
 console.log('PASS aging report: actual Excel downloads preserve combined filters, ascending/descending and grouped order, checks, numeric rent-only balances, native dates and totals; empty exports disabled; desktop/mobile table regression checks pass. No database writes.');
