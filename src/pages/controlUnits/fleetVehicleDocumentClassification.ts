@@ -1,0 +1,12 @@
+export type FleetVehicleDocumentKind = "registro" | "revisado" | "seguro" | "panapass";
+
+export function classifyFleetVehicleDocumentContent(value: string): FleetVehicleDocumentKind | null {
+  const text = value.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase().replace(/[^A-Z0-9\s]/g, " ").replace(/\s+/g, " ");
+  const registration = text.match(/REG[1I]STRO\s*UN[1I]C[O0]?\b(.{0,80})/);
+  if (registration && !/^\s*(?:DE\s+)?CONTRIBUYENTE/.test(registration[1]) && /PROP[1I]|VEH[1I]/.test(registration[1])) return "registro";
+  if (/CERTIFICADO.{0,45}INSPECCION|INSPECCION\s+VEHICULAR|ANO\s+REVISADO/.test(text)) return "revisado";
+  if (/PANA\s*PASS\b|PANA\s*PAS\b/.test(text)) return "panapass";
+  if (/POLIZA\s+(?:DE\s+)?(?:SEGURO\s+(?:DE\s+)?)?(?:AUTOMOVILES|VEHICULOS)|CONDICIONES\s+PARTICULARES.{0,80}SEGURO/.test(text)) return "seguro";
+  return null;
+}

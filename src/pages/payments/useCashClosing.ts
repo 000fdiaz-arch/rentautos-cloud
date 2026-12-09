@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { getBusinessDateKey, isBeforeFirstChargeDate, isChargeDay, parseDateKey, resolveInstallmentIssuance, toDateKey } from "../../billing";
+import { getBusinessDateKey, hasRemainingRentInstallments, isBeforeFirstChargeDate, isChargeDay, parseDateKey, resolveInstallmentIssuance, toDateKey } from "../../billing";
 import { getCashClosingDateError, getLastClosableDateKey } from "../../cashClosingRules";
 import {
   loadCloudClients,
@@ -129,9 +129,9 @@ export default function useCashClosing({
     setChargeRuns(normalizedRuns);
     setCashLedgerClosedDates(normalizedLedgerClosedDates);
     if (!isSupabaseOnlyMode) {
-      saveCashClosings(normalizedClosings);
-      saveCashClosingAudit(normalizedAudit);
-      saveChargeRuns(normalizedRuns);
+      await saveCashClosings(normalizedClosings);
+      await saveCashClosingAudit(normalizedAudit);
+      await saveChargeRuns(normalizedRuns);
     }
   }
 
@@ -190,7 +190,7 @@ export default function useCashClosing({
   async function persistCashClosings(next: CashClosing[]): Promise<void> {
     const normalized = dedupeCashClosings(next);
     setCashClosings(normalized);
-    if (!isSupabaseOnlyMode) saveCashClosings(normalized);
+    if (!isSupabaseOnlyMode) await saveCashClosings(normalized);
     if (dataOwnerUserId) {
       await saveCloudCashClosings(dataOwnerUserId, normalized);
     }
@@ -198,7 +198,7 @@ export default function useCashClosing({
 
   async function persistCashClosingAudit(next: CashClosingAuditEvent[]): Promise<void> {
     setCashClosingAudit(next);
-    if (!isSupabaseOnlyMode) saveCashClosingAudit(next);
+    if (!isSupabaseOnlyMode) await saveCashClosingAudit(next);
     if (dataOwnerUserId) {
       await saveCloudCashClosingAudit(dataOwnerUserId, next);
     }
@@ -206,7 +206,7 @@ export default function useCashClosing({
 
   async function persistChargeRuns(next: ChargeRun[]): Promise<void> {
     setChargeRuns(next);
-    if (!isSupabaseOnlyMode) saveChargeRuns(next);
+    if (!isSupabaseOnlyMode) await saveChargeRuns(next);
     if (dataOwnerUserId) {
       await saveCloudChargeRuns(dataOwnerUserId, next);
     }
@@ -421,7 +421,7 @@ function applyNextDayChargesFromClosing(
     const isBeforeFirstCharge = isBeforeFirstChargeDate(client, targetDate);
     const canCharge = Number.isFinite(client.rentAmount) && client.rentAmount > 0;
     const issuance = resolveInstallmentIssuance(client);
-    const hasContractInstallmentsToIssue = issuance.issued < Math.max(0, Math.floor(client.installmentsAgreed));
+    const hasContractInstallmentsToIssue = hasRemainingRentInstallments(client);
     const isScheduledChargeDay = canCharge && !isBeforeFirstCharge && isChargeDay(client, targetDate);
     const shouldChargeByRule = isScheduledChargeDay && hasContractInstallmentsToIssue;
     if (shouldChargeByRule) expectedClients += 1;
@@ -453,7 +453,7 @@ function applyNextDayChargesFromClosing(
         : isBeforeFirstCharge
           ? "Sin cobro: antes de fecha primer cobro"
           : isScheduledChargeDay && !hasContractInstallmentsToIssue
-            ? "Sin cobro: todas las cuotas pactadas fueron emitidas"
+            ? "Sin cobro: no quedan cuotas restantes por pagar"
           : shouldChargeByRule
           ? "Sin cobro por estado de fecha"
           : "No corresponde por regla";

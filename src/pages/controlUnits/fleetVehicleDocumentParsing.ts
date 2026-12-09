@@ -71,6 +71,16 @@ function normalizePanapassNumber(value: string): string {
   return digits.length >= 8 && digits.length <= 14 ? digits : "";
 }
 
+function normalizeChassis(value: string, allowLegacySerial = false): string {
+  const code = cleanCode(value);
+  if (code.length === 17) {
+    // Correct O/0 only in a complete, labeled VIN; leave other ambiguities unset.
+    const vin = code.replace(/O/g, "0");
+    return /^[A-HJ-NPR-Z0-9]{17}$/.test(vin) ? vin : "";
+  }
+  return allowLegacySerial && /^[A-HJ-NPR-Z0-9]{12,24}$/.test(code) ? code : "";
+}
+
 export function extractFleetVehicleDataFromText(rawText: string): FleetExtractedVehicleData {
   const text = normalizeOcrText(rawText);
   const brand = cleanWords(firstMatch(text, [/(?:^|\n)\s*MARCA\s*:\s*([^\n]{2,30})/m]));
@@ -79,10 +89,14 @@ export function extractFleetVehicleDataFromText(rawText: string): FleetExtracted
     /(?:^|\n)\s*PLACA(?:\s+UNICA)?\s*:\s*([A-Z]{1,3}\s*-?\s*\d{3,6})\b/m,
     /(?:^|\n)\s*(?:NO\.?\s+DE\s+)?PLACA\s*:\s*([A-Z]{1,3}\s*-?\s*\d{3,6})\b/m
   ]));
-  const chassis = cleanCode(firstMatch(text, [
-    /(?:NUMERO|NO\.?)\s+DE\s+CHASIS\s*:\s*([A-HJ-NPR-Z0-9 -]{12,24})/,
-    /\bVIN(?:\s*\([^)]*\))?\s*:\s*([A-HJ-NPR-Z0-9 -]{12,24})/
+  const vin = normalizeChassis(firstMatch(text, [
+    /\bVIN\s*\)?\s*[:;]\s*([A-Z0-9][A-Z0-9 -]{11,35})/,
+    /\bVIN\s*\([^)]*\)\s*[:;]\s*([A-Z0-9][A-Z0-9 -]{11,35})/
   ]));
+  const chassis = vin || normalizeChassis(firstMatch(text, [
+    /(?:NUMERO|NO\.?)\s+(?:DE\s+)?CHASIS\s*[:;]\s*([A-Z0-9][A-Z0-9 -]{11,35})/,
+    /(?:^|\n)\s*CHASIS\s*[:;]\s*([A-Z0-9][A-Z0-9 -]{11,35})/
+  ]), true);
   const engine = cleanCode(firstMatch(text, [
     /(?:NUMERO|NO\.?)\s+DE\s+MOTOR\s*:\s*([A-Z0-9 -]{5,24})/
   ]));
@@ -99,8 +113,11 @@ export function extractFleetVehicleDataFromText(rawText: string): FleetExtracted
     /NO\.?\s+DE\s+PANAPASS\s*:?\s*([0-9 OIL|.-]{8,30})/m,
     /PANAPASS(?:\s+NO\.?)?\s*:?\s*([0-9 OIL|.-]{8,30})/m
   ]);
+  const panapassAccount = /PANAPASS|DATOS DE LA CUENTA/.test(text) ? firstMatch(text, [
+    /(?:NUMERO|NO\.?)\s+DE\s+CUENTA\s*:?\s*([0-9][0-9 .-]{7,24})/m
+  ]) : "";
   const panapassNumber = normalizePanapassNumber(
-    panapassText || (text.length <= 80 ? text : "")
+    panapassText || panapassAccount || (text.length <= 80 && /^[0-9\s.OIL|\-]+$/.test(text) ? text : "")
   );
 
   const result: FleetExtractedVehicleData = {};

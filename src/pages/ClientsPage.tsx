@@ -113,15 +113,13 @@ export default function ClientsPage({ clients, payments = [], bankRules = [], on
     return planError;
   }, [editingClient, form]);
   const issuanceNeedsReview = Boolean(editingClient && (
-    editingClient.installmentsIssuedEstimateNeedsReview ||
-    (editingClient.installmentsIssued ?? 0) > editingClient.installmentsAgreed
+    editingClient.installmentsIssuedEstimateNeedsReview
   ));
   const contractDecisionRequired = Boolean(editingClient && (contractTermsChanged || issuanceNeedsReview));
   const recalculatedInstallmentsIssued = calculateIssuedInstallmentsForContract(form);
   const issuanceReviewClients = useMemo(
     () => clients.filter((client) =>
-      client.installmentsIssuedEstimateNeedsReview ||
-      (client.installmentsIssued ?? 0) > client.installmentsAgreed
+      client.installmentsIssuedEstimateNeedsReview
     ),
     [clients]
   );
@@ -603,8 +601,7 @@ export default function ClientsPage({ clients, payments = [], bankRules = [], on
       const existing = clients.find((client) => client.id === editingClientId);
       if (!existing) { setErrors(["No se encontro el cliente a editar."]); return; }
       const changedContractTerms = hasContractTermsChanged(existing, normalizedForm);
-      const needsIssuanceRepair = existing.installmentsIssuedEstimateNeedsReview === true ||
-        (existing.installmentsIssued ?? 0) > existing.installmentsAgreed;
+      const needsIssuanceRepair = existing.installmentsIssuedEstimateNeedsReview === true;
       if ((changedContractTerms || needsIssuanceRepair) && contractChangeDecision === null) {
         setErrors(["Debes indicar si conservaras el contrato actual o recalcularas las cuotas emitidas."]);
         setErrorFields(new Set(["installmentsIssued"]));
@@ -623,15 +620,6 @@ export default function ClientsPage({ clients, payments = [], bankRules = [], on
         return;
       }
       const nextClient = buildClient(normalizedForm, existing, { resetInstallmentsIssued });
-      if ((nextClient.installmentsIssued ?? 0) > nextClient.installmentsAgreed) {
-        setErrors([
-          `No se puede guardar: hay ${nextClient.installmentsIssued ?? 0} cuotas emitidas y solo ${nextClient.installmentsAgreed} pactadas. ` +
-          "Selecciona recalcular las cuotas emitidas o corrige las cuotas pactadas."
-        ]);
-        setErrorFields(new Set(["installmentsIssued", "installmentsAgreed"]));
-        setEditClientTab("plan");
-        return;
-      }
       try {
         await persist(clients.map((client) => client.id === editingClientId ? nextClient : client));
       } catch (error) {

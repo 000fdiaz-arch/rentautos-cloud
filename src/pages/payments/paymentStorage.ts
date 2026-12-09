@@ -1,3 +1,4 @@
+import { readStorageValue, writeStorageValue } from "../../storage/mirrorStorage";
 import {
   CASH_CLOSING_AUDIT_KEY,
   CASH_CLOSINGS_KEY,
@@ -17,7 +18,7 @@ import type {
 
 export function parseCollectionStatusesFromStorage(rawValue?: string | null): Record<string, CollectionStatusRecord> {
   try {
-    const raw = rawValue ?? localStorage.getItem(COLLECTION_STATUS_KEY);
+    const raw = rawValue ?? readStorageValue(COLLECTION_STATUS_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
@@ -68,7 +69,7 @@ export function parseCollectionStatusesFromStorage(rawValue?: string | null): Re
 
 export function loadCollectionClosuresFromStorage(): CollectionClosuresByDate {
   try {
-    const raw = localStorage.getItem(COLLECTION_CLOSURES_KEY);
+    const raw = readStorageValue(COLLECTION_CLOSURES_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
@@ -113,7 +114,7 @@ export function parseNotifiedPayments(value: unknown): NotifiedPayment[] {
 }
 
 export function loadNotifiedPayments(): NotifiedPayment[] {
-  const raw = localStorage.getItem(NOTIFIED_PAYMENTS_KEY);
+  const raw = readStorageValue(NOTIFIED_PAYMENTS_KEY);
   if (!raw) return [];
   try {
     return parseNotifiedPayments(JSON.parse(raw));
@@ -123,11 +124,11 @@ export function loadNotifiedPayments(): NotifiedPayment[] {
 }
 
 export function saveNotifiedPayments(rows: NotifiedPayment[]): void {
-  localStorage.setItem(NOTIFIED_PAYMENTS_KEY, JSON.stringify(rows));
+  writeStorageValue(NOTIFIED_PAYMENTS_KEY, JSON.stringify(rows));
 }
 
 export function loadCashClosings(): CashClosing[] {
-  const raw = localStorage.getItem(CASH_CLOSINGS_KEY);
+  const raw = readStorageValue(CASH_CLOSINGS_KEY);
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as unknown[];
@@ -142,12 +143,12 @@ export function loadCashClosings(): CashClosing[] {
   }
 }
 
-export function saveCashClosings(rows: CashClosing[]): void {
-  localStorage.setItem(CASH_CLOSINGS_KEY, JSON.stringify(rows));
+export function saveCashClosings(rows: CashClosing[]): Promise<void> {
+  return writeStorageValue(CASH_CLOSINGS_KEY, JSON.stringify(rows));
 }
 
 export function loadCashClosingAudit(): CashClosingAuditEvent[] {
-  const raw = localStorage.getItem(CASH_CLOSING_AUDIT_KEY);
+  const raw = readStorageValue(CASH_CLOSING_AUDIT_KEY);
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as unknown[];
@@ -169,12 +170,12 @@ export function loadCashClosingAudit(): CashClosingAuditEvent[] {
   }
 }
 
-export function saveCashClosingAudit(rows: CashClosingAuditEvent[]): void {
-  localStorage.setItem(CASH_CLOSING_AUDIT_KEY, JSON.stringify(rows));
+export function saveCashClosingAudit(rows: CashClosingAuditEvent[]): Promise<void> {
+  return writeStorageValue(CASH_CLOSING_AUDIT_KEY, JSON.stringify(rows));
 }
 
 export function loadChargeRuns(): ChargeRun[] {
-  const raw = localStorage.getItem(CHARGE_RUNS_KEY);
+  const raw = readStorageValue(CHARGE_RUNS_KEY);
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as unknown[];
@@ -220,6 +221,6 @@ export function loadChargeRuns(): ChargeRun[] {
   }
 }
 
-export function saveChargeRuns(rows: ChargeRun[]): void {
-  localStorage.setItem(CHARGE_RUNS_KEY, JSON.stringify(rows));
+export function saveChargeRuns(rows: ChargeRun[]): Promise<void> {
+  return writeStorageValue(CHARGE_RUNS_KEY, JSON.stringify(rows));
 }

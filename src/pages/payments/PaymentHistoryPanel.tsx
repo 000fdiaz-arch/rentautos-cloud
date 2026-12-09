@@ -13,6 +13,8 @@ import { formatCurrency, formatDate } from "../../format";
 import type { Client, Payment } from "../../types";
 import { EMPTY_HISTORY_COLUMN_FILTERS } from "./paymentConstants";
 import { compareReceiptSequence, isBankPaymentWithoutCentsOnDate, PAYMENT_HISTORY_LIMIT } from "./paymentHistory";
+import { useCloudPaymentHistory } from "./useCloudPaymentHistory";
+import { loadCloudHistoryPayment } from "../../cloud/paymentHistoryCloudData";
 import { getInstallmentsTotalInPayment } from "./paymentRules";
 import type {
   HistoryColumnFilters,
@@ -154,6 +156,17 @@ export default function PaymentHistoryPanel({
   const historyTopInnerRef = useRef<HTMLDivElement>(null);
   const historyBottomScrollRef = useRef<HTMLDivElement>(null);
   const historyShareSavePromiseRef = useRef<Promise<void> | null>(null);
+  const usesCloudHistory = Boolean(dataOwnerUserId);
+  const historyRevision = useMemo(() => ({ payments, dailyAttentionPaymentIds }), [payments, dailyAttentionPaymentIds]);
+  const cloudHistory = useCloudPaymentHistory(dataOwnerUserId, isHistoryOpen, operationalDateKey, {
+    clientId: historyClientId, search: historyMobileClientQuery, group: historyGroupFilter,
+    delivery: historyDeliveryFilter, dateFrom: historyDateFrom, dateTo: historyDateTo,
+    columns: historyColumnFilters, sort: historySortField, direction: historySortDirection,
+    noCents: historyNoCentsTodayOnly, attention: historyAttentionView
+  }, historyRevision);
+  const historyPayments = usesCloudHistory ? cloudHistory.payments : payments;
+  const historyBusy = isHistoryRefreshing || (usesCloudHistory && cloudHistory.loading);
+  const historySummaryLoading = usesCloudHistory && !cloudHistory.summary;
 
   useEffect(() => {
     if (!historyCopyFeedback || historyCopyFeedback.tone === "info") return;
@@ -185,9 +198,9 @@ export default function PaymentHistoryPanel({
   }, [focusRequest]);
 
   useEffect(() => {
-    if (!isHistoryOpen || isPaymentHistoryLoaded || !onRefreshPayments) return;
+    if (usesCloudHistory || !isHistoryOpen || isPaymentHistoryLoaded || !onRefreshPayments) return;
     void handleRefreshHistory();
-  }, [isHistoryOpen, isPaymentHistoryLoaded, onRefreshPayments]);
+  }, [usesCloudHistory, isHistoryOpen, isPaymentHistoryLoaded, onRefreshPayments]);
 
   useEffect(() => {
     if (!isHistoryOpen) return;
@@ -225,12 +238,17 @@ export default function PaymentHistoryPanel({
 
   useEffect(() => {
     if (readOnly) return;
-    const finishInterruptedShare = () => {
+    let cancelled = false;
+    const finishInterruptedShare = async () => {
       if (document.visibilityState === "hidden") return;
       const intent = readHistoryShareIntent();
       if (!intent) return;
-      const payment = payments.find((row) => row.id === intent.paymentId);
-      if (!payment) return;
+      let payment = payments.find((row) => row.id === intent.paymentId) ?? historyPayments.find((row) => row.id === intent.paymentId);
+      if (!payment && dataOwnerUserId) {
+        try { payment = await loadCloudHistoryPayment(dataOwnerUserId, intent.paymentId) ?? undefined; }
+        catch { return; }
+      }
+      if (!payment || cancelled) return;
       if (payment.receiptDeliveryStatus !== "pending") {
         clearHistoryShareIntent(payment.id);
         return;
@@ -258,10 +276,11 @@ export default function PaymentHistoryPanel({
     window.addEventListener("pageshow", finishInterruptedShare);
     finishInterruptedShare();
     return () => {
+      cancelled = true;
       document.removeEventListener("visibilitychange", finishInterruptedShare);
       window.removeEventListener("pageshow", finishInterruptedShare);
     };
-  }, [payments, readOnly]);
+  }, [payments, historyPayments, dataOwnerUserId, readOnly]);
 
 function handleSortHistory(field: HistorySortField): void {
   if (historySortField === field) {
@@ -308,12 +327,13 @@ function filterHistoryToday(): void {
 }
 
 const historyAvailableGroups = useMemo(() => {
+  if (usesCloudHistory) return cloudHistory.summary?.groups ?? [...VALID_HISTORY_GROUPS];
   return [...new Set(
     payments
       .map((p) => getValidHistoryGroupCode(p.clientUnit, getGroupCode))
       .filter((group) => group.length > 0)
   )].sort((a, b) => a.localeCompare(b));
-}, [payments, getGroupCode]);
+}, [payments, getGroupCode, usesCloudHistory, cloudHistory.summary]);
 
 const historyDateRangeError = useMemo(() => {
   if (historyDateFrom && historyDateTo && historyDateFrom > historyDateTo) {
@@ -344,13 +364,17 @@ const todayNoCentsPayments = useMemo(
   () => payments.filter((payment) => isBankPaymentWithoutCentsOnDate(payment, operationalDateKey)),
   [operationalDateKey, payments]
 );
-const todayNoCentsAttendedCount = useMemo(
+const localTodayNoCentsAttendedCount = useMemo(
   () => todayNoCentsPayments.filter((payment) => dailyAttentionPaymentIds.has(payment.id)).length,
   [dailyAttentionPaymentIds, todayNoCentsPayments]
 );
-const todayNoCentsPendingCount = todayNoCentsPayments.length - todayNoCentsAttendedCount;
+const todayNoCentsAttendedCount = usesCloudHistory ? (cloudHistory.summary?.noCentsCalled ?? 0) : localTodayNoCentsAttendedCount;
+const todayNoCentsPendingCount = usesCloudHistory
+  ? (cloudHistory.summary ? cloudHistory.summary.noCentsTotal - cloudHistory.summary.noCentsCalled : 0)
+  : todayNoCentsPayments.length - todayNoCentsAttendedCount;
 
 const historyDeliveryCounts = useMemo(() => {
+  if (usesCloudHistory) return cloudHistory.summary ?? { pending: 0, sent: 0 };
   return payments.reduce(
     (counts, payment) => {
       const isSent = payment.receiptDeliveryStatus !== "pending" || historyCopiedPaymentIds.has(payment.id);
@@ -360,10 +384,11 @@ const historyDeliveryCounts = useMemo(() => {
     },
     { pending: 0, sent: 0 }
   );
-}, [historyCopiedPaymentIds, payments]);
+}, [historyCopiedPaymentIds, payments, usesCloudHistory, cloudHistory.summary]);
 
 const filteredHistoryRows = useMemo(() => {
   if (historyDateRangeError) return [];
+  if (usesCloudHistory) return historyPayments;
 
   const byNoCents = historyNoCentsTodayOnly
     ? payments.filter((payment) => (
@@ -400,11 +425,11 @@ const filteredHistoryRows = useMemo(() => {
     if (!query) return true;
     return normalize(target).includes(query);
   };
-  const filtered = filteredByDate.filter((p) => {
+  const filtered = !hasHistoryColumnFilters ? filteredByDate : filteredByDate.filter((p) => {
     const installments = getInstallmentsTotalInPayment(p);
-    const amountLabel = `${p.amountReceived.toFixed(2)} ${formatCurrency(p.amountReceived)}`;
-    const appliedLabel = `${p.appliedToRent.toFixed(2)} ${formatCurrency(p.appliedToRent)}`;
-    const savingsLabel = `${p.centavosAhorro.toFixed(2)} ${formatCurrency(p.centavosAhorro)}`;
+    const amountLabel = historyColumnFilters.amount.trim() ? `${p.amountReceived.toFixed(2)} ${formatCurrency(p.amountReceived)}` : "";
+    const appliedLabel = historyColumnFilters.applied.trim() ? `${p.appliedToRent.toFixed(2)} ${formatCurrency(p.appliedToRent)}` : "";
+    const savingsLabel = historyColumnFilters.savings.trim() ? `${p.centavosAhorro.toFixed(2)} ${formatCurrency(p.centavosAhorro)}` : "";
     const installmentsLabel = installments > 0 ? `-${installments}` : "-";
     return (
       includesFilter(p.receiptNumber, historyColumnFilters.receipt) &&
@@ -440,13 +465,14 @@ const filteredHistoryRows = useMemo(() => {
     return compareReceiptSequence(a, b);
   });
   return sorted;
-}, [payments, operationalDateKey, historyNoCentsTodayOnly, historyAttentionView, dailyAttentionPaymentIds, historyClientId, historyMobileClientQuery, historyGroupFilter, historyDeliveryFilter, historyDateFrom, historyDateTo, historySortDirection, historySortField, historyDateRangeError, historyColumnFilters]);
+}, [usesCloudHistory, historyPayments, hasHistoryColumnFilters, getGroupCode, payments, operationalDateKey, historyNoCentsTodayOnly, historyAttentionView, dailyAttentionPaymentIds, historyClientId, historyMobileClientQuery, historyGroupFilter, historyDeliveryFilter, historyDateFrom, historyDateTo, historySortDirection, historySortField, historyDateRangeError, historyColumnFilters]);
 
 const historyRows = useMemo(
-  () => filteredHistoryRows.slice(0, historyVisibleLimit),
-  [filteredHistoryRows, historyVisibleLimit]
+  () => usesCloudHistory ? filteredHistoryRows : filteredHistoryRows.slice(0, historyVisibleLimit),
+  [usesCloudHistory, filteredHistoryRows, historyVisibleLimit]
 );
-const hasMoreHistoryRows = historyRows.length < filteredHistoryRows.length;
+const historyTotal = usesCloudHistory ? cloudHistory.total : filteredHistoryRows.length;
+const hasMoreHistoryRows = historyRows.length < historyTotal;
 
 useEffect(() => {
   if (!isHistoryOpen) return;
@@ -553,6 +579,7 @@ async function handleToggleDailyAttention(payment: Payment): Promise<void> {
   setDailyAttentionSavingIds((previous) => new Set(previous).add(payment.id));
   try {
     await setCloudDailyPaymentAttention(dataOwnerUserId, operationalDateKey, payment.id, !wasChecked);
+    cloudHistory.refresh();
   } catch {
     setDailyAttentionPaymentIds((previous) => {
       const next = new Set(previous);
@@ -577,13 +604,14 @@ function findAccountClient(payment: Payment): Client | undefined {
 
 async function saveHistoryReceiptAsSent(payment: Payment): Promise<void> {
   if (payment.receiptDeliveryStatus === "pending") {
-    await onPaymentsChange(
-      payments.map((row) =>
-        row.id === payment.id
-          ? { ...row, receiptDeliveryStatus: "sent" }
-          : row
-      )
-    );
+    // Keep every core cache row; an old receipt may be absent from the recent cache.
+    const currentPayment = payments.find(row => row.id === payment.id) ?? payment;
+    const updatedPayment = { ...currentPayment, receiptDeliveryStatus: "sent" as const };
+    const nextPayments = payments.some(row => row.id === payment.id)
+      ? payments.map(row => row.id === payment.id ? updatedPayment : row)
+      : [...payments, updatedPayment];
+    await onPaymentsChange(nextPayments);
+    if (usesCloudHistory) cloudHistory.refresh();
   }
   setHistoryCopiedPaymentIds((previous) => {
     if (previous.has(payment.id)) return previous;
@@ -707,6 +735,7 @@ function handleKeepHistoryReceiptPending(payment: Payment): void {
 }
 
 async function handleRefreshHistory(): Promise<void> {
+  if (usesCloudHistory) { cloudHistory.refresh(); return; }
   if (isHistoryRefreshing || !onRefreshPayments) return;
   setIsHistoryRefreshing(true);
   setHistoryRefreshFeedback(null);
@@ -735,11 +764,11 @@ async function handleRefreshHistory(): Promise<void> {
                 type="button"
                 className="button ghost small history-refresh-button"
                 onClick={() => void handleRefreshHistory()}
-                disabled={isHistoryRefreshing || !onRefreshPayments}
+                disabled={historyBusy || (!usesCloudHistory && !onRefreshPayments)}
                 title="Recargar los pagos desde la fuente de datos"
               >
-                <span className={isHistoryRefreshing ? "history-refresh-icon history-refresh-icon--spinning" : "history-refresh-icon"} aria-hidden="true">↻</span>
-                {isHistoryRefreshing ? "Actualizando..." : "Actualizar"}
+                <span className={historyBusy ? "history-refresh-icon history-refresh-icon--spinning" : "history-refresh-icon"} aria-hidden="true">↻</span>
+                {historyBusy ? "Actualizando..." : "Actualizar"}
               </button>
             </div>
             {isHistoryOpen && (
@@ -863,7 +892,7 @@ async function handleRefreshHistory(): Promise<void> {
                   setHistorySelectedPaymentIds([]);
                 }}
               >
-                Sin centavos pendientes hoy <strong>{todayNoCentsPendingCount}</strong>
+                Sin centavos pendientes hoy <strong>{historySummaryLoading ? "…" : todayNoCentsPendingCount}</strong>
               </button>
               <button
                 type="button"
@@ -875,7 +904,7 @@ async function handleRefreshHistory(): Promise<void> {
                   setHistorySelectedPaymentIds([]);
                 }}
               >
-                Ver llamados <strong>{todayNoCentsAttendedCount}</strong>
+                Ver llamados <strong>{historySummaryLoading ? "…" : todayNoCentsAttendedCount}</strong>
               </button>
               <button
                 type="button"
@@ -885,7 +914,7 @@ async function handleRefreshHistory(): Promise<void> {
                   setHistoryVisibleLimit(PAYMENT_HISTORY_LIMIT);
                 }}
               >
-                Por enviar <strong>{historyDeliveryCounts.pending}</strong>
+                Por enviar <strong>{historySummaryLoading ? "…" : historyDeliveryCounts.pending}</strong>
               </button>
               <button
                 type="button"
@@ -895,7 +924,7 @@ async function handleRefreshHistory(): Promise<void> {
                   setHistoryVisibleLimit(PAYMENT_HISTORY_LIMIT);
                 }}
               >
-                Enviado <strong>{historyDeliveryCounts.sent}</strong>
+                Enviado <strong>{historySummaryLoading ? "…" : historyDeliveryCounts.sent}</strong>
               </button>
             </div>
 
@@ -926,16 +955,16 @@ async function handleRefreshHistory(): Promise<void> {
                 {historyRefreshFeedback.message}
               </div>
             )}
-            {!isPaymentHistoryLoaded && (
+            {!usesCloudHistory && !isPaymentHistoryLoaded && (
               <div className="warning-banner history-partial-banner" role="status" aria-live="polite">
                 <strong>Historial parcial.</strong> Se cargaron los pagos recientes para acelerar el inicio. Actualiza el historial antes de exportar o revisar pagos antiguos.
                 <button
                   type="button"
                   className="button primary small"
                   onClick={() => void handleRefreshHistory()}
-                  disabled={isHistoryRefreshing || !onRefreshPayments}
+                  disabled={historyBusy || (!usesCloudHistory && !onRefreshPayments)}
                 >
-                  {isHistoryRefreshing ? "Actualizando..." : "Cargar historial completo"}
+                  {historyBusy ? "Actualizando..." : "Cargar historial completo"}
                 </button>
               </div>
             )}
@@ -949,10 +978,12 @@ async function handleRefreshHistory(): Promise<void> {
               </div>
             )}
 
-            {historyRows.length === 0 ? (
+            {usesCloudHistory && cloudHistory.loading && <p className="hint" role="status">Cargando historial de pagos...</p>}
+            {usesCloudHistory && cloudHistory.error && <p className="hint error-text" role="alert">{cloudHistory.error}</p>}
+            {usesCloudHistory && (cloudHistory.loading || cloudHistory.error) && historyRows.length === 0 ? null : historyRows.length === 0 ? (
               <div className="empty history-empty-state">
                 <p>
-                  {payments.length === 0
+                  {(!usesCloudHistory && payments.length === 0)
                     ? "No hay pagos registrados aun."
                     : "No hay recibos que coincidan con los filtros actuales."}
                 </p>
@@ -971,11 +1002,11 @@ async function handleRefreshHistory(): Promise<void> {
                 <div className="history-bulk-summary">
                   {historyNoCentsTodayOnly
                     ? historyAttentionView === "called"
-                      ? `${filteredHistoryRows.length} ${filteredHistoryRows.length === 1 ? "pago llamado" : "pagos llamados"} de hoy`
-                      : `${filteredHistoryRows.length} ${filteredHistoryRows.length === 1 ? "pago pendiente" : "pagos pendientes"} de llamado`
+                      ? `${historyTotal} ${historyTotal === 1 ? "pago llamado" : "pagos llamados"} de hoy`
+                      : `${historyTotal} ${historyTotal === 1 ? "pago pendiente" : "pagos pendientes"} de llamado`
                     : historySelectedRows.length > 0
                     ? `${historySelectedRows.length} seleccionados de ${historyRows.length}`
-                    : `${historyRows.length} visibles de ${filteredHistoryRows.length} filtrados`}
+                    : `${historyRows.length} visibles de ${historyTotal} filtrados`}
                 </div>
                 <div className="history-bulk-actions">
                   {!historyNoCentsTodayOnly && <button
@@ -1163,9 +1194,10 @@ async function handleRefreshHistory(): Promise<void> {
                   <button
                     type="button"
                     className="button ghost"
-                    onClick={() => setHistoryVisibleLimit((current) => current + PAYMENT_HISTORY_LIMIT)}
+                    disabled={historyBusy}
+                    onClick={() => usesCloudHistory ? cloudHistory.loadMore() : setHistoryVisibleLimit((current) => current + PAYMENT_HISTORY_LIMIT)}
                   >
-                    Cargar {Math.min(PAYMENT_HISTORY_LIMIT, filteredHistoryRows.length - historyRows.length)} recibos más
+                    Cargar {Math.min(PAYMENT_HISTORY_LIMIT, historyTotal - historyRows.length)} recibos más
                   </button>
                 </div>
               )}
@@ -1173,7 +1205,7 @@ async function handleRefreshHistory(): Promise<void> {
             )}
             {historyRows.length > 0 && (
               <p className="hint">
-                Mostrando {historyRows.length} de {filteredHistoryRows.length} pagos que coinciden con los filtros.
+                Mostrando {historyRows.length} de {historyTotal} pagos que coinciden con los filtros.
               </p>
             )}
             </>

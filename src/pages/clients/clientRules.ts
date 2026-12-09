@@ -1,3 +1,4 @@
+import { readStorageValue } from "../../storage/mirrorStorage";
 import { parseDateKey, startOfDay, toDateKey } from "../../billing";
 import type { Client, OtherCharge } from "../../types";
 import { CASH_CLOSINGS_KEY } from "./clientConstants";
@@ -51,7 +52,7 @@ export function operationalToneClass(value: Client["status"]): string {
 export function getOperationalReferenceDate(now: Date): Date {
   const today = startOfDay(now);
   try {
-    const raw = window.localStorage.getItem(CASH_CLOSINGS_KEY);
+    const raw = readStorageValue(CASH_CLOSINGS_KEY);
     if (!raw) return today;
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return today;
@@ -231,7 +232,7 @@ export function buildClient(
     savings: existing?.savings ?? 0,
     installmentsAgreed,
     installmentsIssued,
-    installmentsIssuedEstimateNeedsReview: installmentsIssued > installmentsAgreed,
+    installmentsIssuedEstimateNeedsReview: false,
     installmentsRemaining: Number(form.installmentsRemaining),
     installmentsPaid: Number(form.installmentsPaid),
     otherCharges,

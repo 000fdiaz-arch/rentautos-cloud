@@ -110,10 +110,11 @@ export type Client = {
   weeklyChargeDay?: WeeklyChargeDay;
   monthlyChargeDay?: number;
   installmentsAgreed: number;
-  /** Contract installments already generated as rent charges. */
+  /** Historical rent charges generated; informational, never a billing limit. */
   installmentsIssued?: number;
   /** True when installmentsIssued was inferred from incomplete legacy data. */
   installmentsIssuedEstimateNeedsReview?: boolean;
+  /** Installments still to be paid. Rent charges do not decrement this value. */
   installmentsRemaining: number;
   installmentsPaid: number;
   otherCharges: OtherCharge[];

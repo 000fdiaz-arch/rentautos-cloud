@@ -1,10 +1,11 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import type { ControlUnitRow } from "../../cloudData";
 import { findFleetIdentityDuplicate, type UnitFormState } from "./controlUnitsRules";
 import { FleetDocumentIntake, type FleetExtractedVehicleData } from "./FleetDocumentIntake";
 import { FleetDocumentsPanel } from "./FleetDocumentsPanel";
 import { CatalogPhotoEditor } from "./CatalogPhotoEditor";
 import { FleetVehicleFields } from "./FleetVehicleFields";
+import type { FleetDocumentDrafts } from "../../cloud/fleetDocuments";
 
 function previewMoney(value: string): string {
   const amount = Number(value);
@@ -34,6 +35,7 @@ type Props = {
   onPhotoFileChange: (file: File | null) => void;
   onCancel: () => void;
   onSave: () => void;
+  onDocumentsChange?: (documents: FleetDocumentDrafts) => void;
 };
 
 export const UnitFormModal = memo(function UnitFormModal({
@@ -50,11 +52,21 @@ export const UnitFormModal = memo(function UnitFormModal({
   onUnitIdChange,
   onPhotoFileChange,
   onCancel,
-  onSave
+  onSave,
+  onDocumentsChange
 }: Props) {
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string>("");
   const [detailsTab, setDetailsTab] = useState<"vehicle" | "documents" | "catalog">(catalogOnly ? "catalog" : "vehicle");
   const [documentDuplicateError, setDocumentDuplicateError] = useState("");
+  const detectedUnitIdRef = useRef("");
+
+  function applyDetectedUnitId(unitId: string): boolean {
+    if (editTarget) return false;
+    if (form.unit_id && form.unit_id !== unitId && form.unit_id !== unitId[0] && form.unit_id !== detectedUnitIdRef.current) return false;
+    detectedUnitIdRef.current = unitId;
+    onUnitIdChange(unitId);
+    return true;
+  }
 
   useEffect(() => {
     if (!photoFile) {
@@ -89,12 +101,13 @@ export const UnitFormModal = memo(function UnitFormModal({
       <div className="modal fleet-create-modal">
         <div className="modal-header">
           <h2>{catalogOnly && editTarget ? `Ficha del catálogo · ${editTarget.unit_id}` : editTarget ? `Editar auto ${editTarget.unit_id}` : "Nuevo auto"}</h2>
-          <button type="button" className="modal-close" onClick={onCancel}>X</button>
+          <button type="button" className="modal-close" disabled={saving} onClick={onCancel}>X</button>
         </div>
         <div className="modal-body">
           {!editTarget ? (
             <FleetDocumentIntake
               error={documentDuplicateError}
+              saveError={error}
               saving={saving}
               vehicleFields={(
                 <FleetVehicleFields
@@ -106,6 +119,8 @@ export const UnitFormModal = memo(function UnitFormModal({
                 />
               )}
               onDetectedData={applyExtractedVehicleData}
+              onDetectedUnitId={applyDetectedUnitId}
+              onDocumentsChange={onDocumentsChange}
               onCancel={onCancel}
               onSave={onSave}
             />
@@ -153,7 +168,7 @@ export const UnitFormModal = memo(function UnitFormModal({
           )}
 
           {!catalogOnly && detailsTab === "documents" && editTarget && (
-            <FleetDocumentsPanel unitId={editTarget.unit_id} />
+            <FleetDocumentsPanel unitId={editTarget.unit_id} ownerId={editTarget.user_id} fleetId={editTarget.fleet_id} />
           )}
 
           {(catalogOnly || detailsTab === "catalog") && (
@@ -215,7 +230,7 @@ export const UnitFormModal = memo(function UnitFormModal({
           {error && <p className="error-text" role="alert" style={{ marginTop: 12 }}>{error}</p>}
 
           <div className="modal-actions" style={{ marginTop: 14 }}>
-            <button type="button" className="button ghost" onClick={onCancel}>
+            <button type="button" className="button ghost" disabled={saving} onClick={onCancel}>
               Cancelar
             </button>
             <button type="button" className="button primary" disabled={saving} onClick={onSave}>

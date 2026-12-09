@@ -1,5 +1,6 @@
 import { supabase } from "./lib/supabase";
 import { readIndexedDb, writeIndexedDb } from "./storage/indexedDbStorage";
+import { flushMirrorStorage, initializeMirrorStorage, onMirrorStorageWrite, writeStorageValue } from "./storage/mirrorStorage";
 
 type ArrayKey =
   | "cobrapp.module1.clients.v1"
@@ -59,11 +60,10 @@ const SYNCED_KEYS = new Set<string>([
 ]);
 
 let currentUserId: string | null = null;
-let isHydrating = false;
-let patchInstalled = false;
+let storageSyncInstalled = false;
 const pendingTimers = new Map<string, number>();
 const cachedValues = new Map<string, string>();
-let nativeLocalStorageSetItem: ((key: string, value: string) => void) | null = null;
+const dirtyKeys = new Set<string>();
 const PAGE_SIZE = 1000;
 const BASE_SYNC_DEBOUNCE_MS = 1000;
 const HEAVY_SYNC_DEBOUNCE_MS = 1800;
@@ -96,17 +96,19 @@ function parseArrayValue(raw: string | null): unknown[] {
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (Array.isArray(parsed)) return parsed;
   } catch {
-    return [];
+    // Never translate an unreadable local payload into a cloud-wide deletion.
   }
+  throw new Error("La copia local no contiene una lista valida. Se cancelo la sincronizacion para conservar los datos de nube.");
 }
 
 async function parseArrayValueForKey(key: ArrayKey, raw: string | null): Promise<unknown[]> {
   const indexedDbKey = INDEXED_DB_ARRAY_KEY_MAP[key];
   if (raw === INDEXED_DB_SENTINEL && indexedDbKey) {
     const value = await readIndexedDb(indexedDbKey);
-    return Array.isArray(value) ? value : [];
+    if (!Array.isArray(value)) throw new Error(`Falta la copia local de ${key}. Se cancelo la sincronizacion para conservar los datos de nube.`);
+    return value;
   }
   return parseArrayValue(raw);
 }
@@ -267,20 +269,28 @@ async function hydrateMirrorSnapshot(userId: string, keys: string[]): Promise<bo
   await Promise.all(keys.map(async key => {
     const arrayKey = asArrayKey(key);
     if (arrayKey) await storeHydratedArrayKey(arrayKey, values[key] as unknown[]);
-    else storeHydratedSingletonKey(key as SingletonKey, values[key]);
+    else await storeHydratedSingletonKey(key as SingletonKey, values[key]);
   }));
   return true;
 }
 
 async function saveKeyToCloud(key: string, raw: string | null): Promise<void> {
-  if (!currentUserId) return;
+  const userId = currentUserId;
+  await flushMirrorStorage();
+  if (!userId || userId !== currentUserId) return;
   const arrayKey = asArrayKey(key);
   if (arrayKey) {
-    await saveArrayKey(currentUserId, arrayKey, raw);
+    await saveArrayKey(userId, arrayKey, raw);
     return;
   }
   const singletonKey = asSingletonKey(key);
-  if (singletonKey) await saveSingletonKey(currentUserId, singletonKey, raw);
+  if (singletonKey) await saveSingletonKey(userId, singletonKey, raw);
+}
+
+async function syncDirtyKey(key: string): Promise<void> {
+  const value = cachedValues.get(key) ?? null;
+  await saveKeyToCloud(key, value);
+  if (cachedValues.get(key) === value) dirtyKeys.delete(key);
 }
 
 function scheduleSync(key: string, raw: string | null): void {
@@ -289,8 +299,9 @@ function scheduleSync(key: string, raw: string | null): void {
   if (raw === INDEXED_DB_SENTINEL && !isIndexedDbArraySentinel) return;
   const nextValue = raw ?? "";
   const previousValue = cachedValues.get(key);
-  if (!isIndexedDbArraySentinel && previousValue === nextValue && !pendingTimers.has(key)) return;
+  if (!isIndexedDbArraySentinel && previousValue === nextValue && !dirtyKeys.has(key)) return;
   cachedValues.set(key, nextValue);
+  dirtyKeys.add(key);
   const existing = pendingTimers.get(key);
   if (existing) window.clearTimeout(existing);
   const debounceMs = key.startsWith("cobrapp.clients.daily_collection")
@@ -298,7 +309,7 @@ function scheduleSync(key: string, raw: string | null): void {
     : BASE_SYNC_DEBOUNCE_MS;
   const timer = window.setTimeout(() => {
     pendingTimers.delete(key);
-    void saveKeyToCloud(key, cachedValues.get(key) ?? null).catch((error) => {
+    void syncDirtyKey(key).catch((error) => {
       console.error(`Cloud mirror sync failed for key "${key}"`, error);
     });
   }, debounceMs);
@@ -306,8 +317,9 @@ function scheduleSync(key: string, raw: string | null): void {
 }
 
 export async function flushCloudMirror(): Promise<void> {
-  if (!currentUserId || pendingTimers.size === 0) return;
-  const keys = Array.from(pendingTimers.keys());
+  await flushMirrorStorage();
+  if (!currentUserId || dirtyKeys.size === 0) return;
+  const keys = Array.from(dirtyKeys);
   for (const key of keys) {
     const timer = pendingTimers.get(key);
     if (timer) window.clearTimeout(timer);
@@ -315,7 +327,7 @@ export async function flushCloudMirror(): Promise<void> {
   }
   for (const key of keys) {
     try {
-      await saveKeyToCloud(key, cachedValues.get(key) ?? null);
+      await syncDirtyKey(key);
     } catch (error) {
       console.error(`Cloud mirror flush failed for key "${key}"`, error);
       throw error;
@@ -323,33 +335,10 @@ export async function flushCloudMirror(): Promise<void> {
   }
 }
 
-function patchLocalStorage(): void {
-  if (patchInstalled) return;
-  patchInstalled = true;
-  const originalSetItem = window.localStorage.setItem.bind(window.localStorage);
-  const originalRemoveItem = window.localStorage.removeItem.bind(window.localStorage);
-  nativeLocalStorageSetItem = originalSetItem;
-
-  window.localStorage.setItem = (key: string, value: string) => {
-    const indexedDbKey = INDEXED_DB_ARRAY_KEY_MAP[key as ArrayKey];
-    if (indexedDbKey && value !== INDEXED_DB_SENTINEL) {
-      const rows = parseArrayValue(value);
-      void writeIndexedDb(indexedDbKey, rows)
-        .then(() => originalSetItem(key, INDEXED_DB_SENTINEL))
-        .catch((error) => {
-          console.error(`No se pudo guardar "${key}" en IndexedDB.`, error);
-        });
-      if (!isHydrating) scheduleSync(key, INDEXED_DB_SENTINEL);
-      return;
-    }
-    originalSetItem(key, value);
-    if (!isHydrating) scheduleSync(key, value);
-  };
-
-  window.localStorage.removeItem = (key: string) => {
-    originalRemoveItem(key);
-    if (!isHydrating) scheduleSync(key, null);
-  };
+function installStorageSync(): void {
+  if (storageSyncInstalled) return;
+  storageSyncInstalled = true;
+  onMirrorStorageWrite((key, value) => scheduleSync(key, value));
 }
 
 async function hydrateArrayKey(userId: string, key: ArrayKey): Promise<void> {
@@ -377,10 +366,10 @@ async function storeHydratedArrayKey(key: ArrayKey, rows: unknown[]): Promise<vo
   const indexedDbKey = INDEXED_DB_ARRAY_KEY_MAP[key];
   if (indexedDbKey) {
     await writeIndexedDb(indexedDbKey, rows);
-    (nativeLocalStorageSetItem ?? window.localStorage.setItem.bind(window.localStorage))(key, INDEXED_DB_SENTINEL);
+    await writeStorageValue(key, INDEXED_DB_SENTINEL, false);
     return;
   }
-  window.localStorage.setItem(key, JSON.stringify(rows));
+  await writeStorageValue(key, JSON.stringify(rows), false);
 }
 
 async function hydrateSingletonKey(userId: string, key: SingletonKey): Promise<void> {
@@ -392,49 +381,45 @@ async function hydrateSingletonKey(userId: string, key: SingletonKey): Promise<v
     .eq("user_id", userId)
     .maybeSingle();
   if (error) throw error;
-  storeHydratedSingletonKey(key, data);
+  await storeHydratedSingletonKey(key, data);
 }
 
-function storeHydratedSingletonKey(key: SingletonKey, data: unknown): void {
+async function storeHydratedSingletonKey(key: SingletonKey, data: unknown): Promise<void> {
   if (!data) return;
 
   if (key === "cobrapp.payments.seq.v1") {
     const seq = Number((data as { seq?: unknown }).seq ?? 0);
-    window.localStorage.setItem(key, String(Number.isFinite(seq) ? seq : 0));
+    await writeStorageValue(key, String(Number.isFinite(seq) ? seq : 0), false);
     return;
   }
   if (key === "cobrapp.clients.status_filter.v1") {
     const status = (data as { status_filter?: unknown }).status_filter;
-    if (typeof status === "string") window.localStorage.setItem(key, status);
+    if (typeof status === "string") await writeStorageValue(key, status, false);
     return;
   }
   const payload = (data as { data?: unknown }).data;
   if (payload && typeof payload === "object" && !Array.isArray(payload)) {
-    window.localStorage.setItem(key, JSON.stringify(payload));
+    await writeStorageValue(key, JSON.stringify(payload), false);
   }
 }
 
 export async function initializeCloudMirror(userId: string, options?: InitializeCloudMirrorOptions): Promise<void> {
+  await initializeMirrorStorage();
   currentUserId = userId;
-  patchLocalStorage();
+  installStorageSync();
   const skipKeys = new Set(options?.skipKeys ?? []);
   const hydrateKeys = options?.hydrateKeys ? new Set(options.hydrateKeys) : null;
   const shouldHydrate = (key: string): boolean => !skipKeys.has(key) && (!hydrateKeys || hydrateKeys.has(key));
-  isHydrating = true;
-  try {
-    const keys = [...Object.keys(ARRAY_TABLE_MAP), ...Object.keys(SINGLETON_TABLE_MAP)].filter(shouldHydrate);
-    if (await hydrateMirrorSnapshot(userId, keys)) return;
-    await Promise.all([
-      ...Object.keys(ARRAY_TABLE_MAP)
-        .filter(shouldHydrate)
-        .map((key) => hydrateArrayKey(userId, key as ArrayKey)),
-      ...Object.keys(SINGLETON_TABLE_MAP)
-        .filter(shouldHydrate)
-        .map((key) => hydrateSingletonKey(userId, key as SingletonKey))
-    ]);
-  } finally {
-    isHydrating = false;
-  }
+  const keys = [...Object.keys(ARRAY_TABLE_MAP), ...Object.keys(SINGLETON_TABLE_MAP)].filter(shouldHydrate);
+  if (await hydrateMirrorSnapshot(userId, keys)) return;
+  await Promise.all([
+    ...Object.keys(ARRAY_TABLE_MAP)
+      .filter(shouldHydrate)
+      .map((key) => hydrateArrayKey(userId, key as ArrayKey)),
+    ...Object.keys(SINGLETON_TABLE_MAP)
+      .filter(shouldHydrate)
+      .map((key) => hydrateSingletonKey(userId, key as SingletonKey))
+  ]);
 }
 
 function newerIso(left?: unknown, right?: unknown): string {
@@ -521,23 +506,15 @@ function mergeSingletonPayload(key: SingletonKey, current: Record<string, unknow
   return incoming;
 }
 
-export function writeLocalStorageFromCloud(key: string, value: string): void {
-  patchLocalStorage();
-  isHydrating = true;
-  try {
-    const indexedDbKey = INDEXED_DB_ARRAY_KEY_MAP[key as ArrayKey];
-    if (indexedDbKey && value !== INDEXED_DB_SENTINEL) {
-      void writeIndexedDb(indexedDbKey, parseArrayValue(value))
-        .then(() => (nativeLocalStorageSetItem ?? window.localStorage.setItem.bind(window.localStorage))(key, INDEXED_DB_SENTINEL))
-        .catch((error) => {
-          console.error(`No se pudo guardar "${key}" desde cloud en IndexedDB.`, error);
-        });
-      return;
-    }
-    (nativeLocalStorageSetItem ?? window.localStorage.setItem.bind(window.localStorage))(key, value);
-  } finally {
-    isHydrating = false;
+export async function writeLocalStorageFromCloud(key: string, value: string): Promise<void> {
+  installStorageSync();
+  const indexedDbKey = INDEXED_DB_ARRAY_KEY_MAP[key as ArrayKey];
+  if (indexedDbKey && value !== INDEXED_DB_SENTINEL) {
+    await writeIndexedDb(indexedDbKey, parseArrayValue(value));
+    await writeStorageValue(key, INDEXED_DB_SENTINEL, false);
+    return;
   }
+  await writeStorageValue(key, value, false);
 }
 
 export function disableCloudMirror(): void {
@@ -545,5 +522,7 @@ export function disableCloudMirror(): void {
     window.clearTimeout(timer);
   }
   pendingTimers.clear();
+  dirtyKeys.clear();
+  cachedValues.clear();
   currentUserId = null;
 }

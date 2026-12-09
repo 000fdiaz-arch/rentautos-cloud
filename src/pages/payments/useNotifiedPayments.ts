@@ -70,17 +70,14 @@ export default function useNotifiedPayments(clients: Client[], activeClients: Cl
     let active = true;
     let reloadSequence = 0;
 
-    const replaceFromCloud = (rows: NotifiedPayment[]): void => {
-      setNotifiedPayments(rows);
-      writeLocalStorageFromCloud(NOTIFIED_PAYMENTS_KEY, JSON.stringify(rows));
-    };
-
     const reloadFromCloud = async (): Promise<void> => {
       const requestSequence = ++reloadSequence;
       try {
         const rows = parseNotifiedPayments(await loadCloudNotifiedPayments(ownerUserId));
         if (!active || requestSequence !== reloadSequence) return;
-        replaceFromCloud(rows);
+        await writeLocalStorageFromCloud(NOTIFIED_PAYMENTS_KEY, JSON.stringify(rows));
+        if (!active || requestSequence !== reloadSequence) return;
+        setNotifiedPayments(rows);
       } catch (cause) {
         if (!active || requestSequence !== reloadSequence) return;
         console.warn("No se pudieron actualizar los pagos notificados desde la nube.", cause);

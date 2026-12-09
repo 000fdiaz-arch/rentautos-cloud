@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import type { AgendaTarget } from "./incidents/incidentAgendaRules";
 import {
   loadCollisionCases,
   loadControlUnits,
@@ -28,6 +29,10 @@ type Props = {
   refreshKey: number;
   onOpen: (destination: IncidentDestination, target: { id: string; search: string; section?: "follow_up"; action?: IncidentManagementAction }) => void;
   onAlertCountChange?: (count: number) => void;
+  agendaContent?: ReactNode;
+  agendaPendingCount?: number;
+  agendaRequestKey?: number;
+  onSchedule?: (target: AgendaTarget) => void;
 };
 
 export type IncidentManagementAction = "finalize_claim";
@@ -751,7 +756,7 @@ export function countIncidentAlerts(
   return countImmediateIncidentActions(incidents);
 }
 
-export default function UnifiedIncidentsFollowUp({ dataOwnerUserId, canViewJudicial, canViewInsurance, canEditIncidents, refreshKey, onOpen, onAlertCountChange }: Props) {
+export default function UnifiedIncidentsFollowUp({ dataOwnerUserId, canViewJudicial, canViewInsurance, canEditIncidents, refreshKey, onOpen, onAlertCountChange, agendaContent, agendaPendingCount, agendaRequestKey, onSchedule }: Props) {
   const [collisions, setCollisions] = useState<CollisionCaseRecord[]>([]);
   const [claims, setClaims] = useState<InsuranceClaimRecord[]>([]);
   const [pendingDestinations, setPendingDestinations] = useState<PendingIncidentRecord[]>([]);
@@ -771,6 +776,7 @@ export default function UnifiedIncidentsFollowUp({ dataOwnerUserId, canViewJudic
   const [actionFiltersExpanded, setActionFiltersExpanded] = useState(false);
   const [actionOptionsExpanded, setActionOptionsExpanded] = useState(false);
   const [workspaceView, setWorkspaceView] = useState<IncidentsWorkspaceView>("incidents");
+  useEffect(() => { if (agendaRequestKey) setWorkspaceView("agenda"); }, [agendaRequestKey]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -1039,7 +1045,7 @@ export default function UnifiedIncidentsFollowUp({ dataOwnerUserId, canViewJudic
       })()}
       {!loading && !loadError && canViewJudicial && <div className="incident-workspace-tabs" role="tablist" aria-label="Vistas de control de siniestros">
         <button type="button" role="tab" aria-selected={workspaceView === "incidents"} className={workspaceView === "incidents" ? "active" : ""} onClick={() => setWorkspaceView("incidents")}>Expedientes <b>{filterCounts.pending}</b></button>
-        <button type="button" role="tab" aria-selected={workspaceView === "agenda"} className={workspaceView === "agenda" ? "active" : ""} onClick={() => setWorkspaceView("agenda")}>Agenda judicial <b>{trialOverview.upcomingCount}</b></button>
+        <button type="button" role="tab" aria-selected={workspaceView === "agenda"} className={workspaceView === "agenda" ? "active" : ""} onClick={() => setWorkspaceView("agenda")}>{agendaContent ? "Agenda" : "Agenda judicial"} <b>{agendaPendingCount ?? trialOverview.upcomingCount}</b></button>
       </div>}
       {!loading && !loadError && workspaceView === "incidents" && (trialOverview.next || trialOverview.missingDate.length > 0) && (() => {
         const nextTrial = trialOverview.next;
@@ -1051,7 +1057,8 @@ export default function UnifiedIncidentsFollowUp({ dataOwnerUserId, canViewJudic
           <i>Ver agenda →</i>
         </button>;
       })()}
-      {!loading && !loadError && workspaceView === "agenda" && <section className="incident-trial-agenda" aria-labelledby="incident-trial-agenda-title" role="tabpanel">
+      {agendaContent && <div hidden={workspaceView !== "agenda"}>{agendaContent}</div>}
+      {!agendaContent && !loading && !loadError && workspaceView === "agenda" && <section className="incident-trial-agenda" aria-labelledby="incident-trial-agenda-title" role="tabpanel">
         <div className="incident-trial-agenda-head">
           <div><small>Seguimiento preventivo</small><h3 id="incident-trial-agenda-title">Agenda judicial</h3><span>Los próximos cinco juicios, ordenados por fecha.</span></div>
           <div className="incident-next-trial-actions">
@@ -1254,6 +1261,7 @@ export default function UnifiedIncidentsFollowUp({ dataOwnerUserId, canViewJudic
                   {!latestIncidentNote.completedAt && <button type="button" className="unified-incident-note-complete-button" aria-label="Marcar esta nota como realizada" title="Marcar como realizada" disabled={!canEditIncidents || noteCompletionSavingId === latestIncidentNote.id} onClick={(event) => { event.stopPropagation(); void markNoteCompleted(latestIncidentNote); }}>{noteCompletionSavingId === latestIncidentNote.id ? "Guardando…" : "Pendiente"}</button>}
                 </div>}
                 <div className="unified-incident-action-buttons">
+                  {canEditIncidents && onSchedule && <button type="button" className="button ghost" onClick={(event) => { event.stopPropagation(); const target: AgendaTarget | null = incident.pendingDestination ? { kind: "pending", id: incident.pendingDestination.id } : incident.claim ? { kind: "insurance", id: incident.claim.id } : incident.collision ? { kind: "judicial", id: incident.collision.id } : null; if (target) onSchedule(target); }}>+ Agendar</button>}
                   {!incident.finalized && <button type="button" className="button primary" onClick={(event) => { event.stopPropagation(); openNextAction(incident); }}>{nextActionButtonLabel(incident)}</button>}
                   <button type="button" className="button ghost" onClick={(event) => { event.stopPropagation(); if (incident.pendingDestination) onOpen("pending", { id: incident.pendingDestination.id, search: incident.unit }); else if (incident.collision) onOpen("judicial", { id: incident.collision.id, search: incident.unit }); else if (incident.claim) onOpen("insurance", { id: incident.claim.id, search: incident.unit }); }}>Ver expediente</button>
                 </div>

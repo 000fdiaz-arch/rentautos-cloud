@@ -30,6 +30,7 @@ type Props = {
   currentActor: string;
   readOnly?: boolean;
   isPaymentHistoryLoaded?: boolean;
+  onRefreshPayments?: () => Promise<void>;
   routeDeltaByReportId?: Record<string, CollectionDelta>;
 };
 
@@ -118,8 +119,19 @@ export default function DailyIncomePanel({
   currentActor,
   readOnly = false,
   isPaymentHistoryLoaded = true,
+  onRefreshPayments,
   routeDeltaByReportId = {}
 }: Props) {
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [historyLoadError, setHistoryLoadError] = useState("");
+  async function loadIncomeHistory(): Promise<void> {
+    if (!onRefreshPayments || isLoadingHistory) return;
+    setIsLoadingHistory(true);
+    setHistoryLoadError("");
+    try { await onRefreshPayments(); }
+    catch { setHistoryLoadError("No se pudo cargar el historial completo. Vuelve a intentar."); }
+    finally { setIsLoadingHistory(false); }
+  }
   const [dateKey, setDateKey] = useState(getBusinessDateKey());
   const [incomeView, setIncomeView] = useState<"other" | "cash">("cash");
   const [cashStatus, setCashStatus] = useState<"pending" | "delivered">("pending");
@@ -768,7 +780,13 @@ export default function DailyIncomePanel({
         </div>
       </div>
 
-      {!isPaymentHistoryLoaded && <p className="hint">El historial completo todavía está cargando; los totales pueden cambiar.</p>}
+      {!isPaymentHistoryLoaded && <div className="hint" role="status">
+        Los totales pueden cambiar hasta cargar el historial completo.
+        {onRefreshPayments && <button type="button" className="button ghost small" disabled={isLoadingHistory} onClick={() => void loadIncomeHistory()}>
+          {isLoadingHistory ? "Cargando historial..." : "Cargar historial para los totales"}
+        </button>}
+        {historyLoadError && <p className="error-text" role="alert">{historyLoadError}</p>}
+      </div>}
       <div className="income-view-tabs" role="tablist" aria-label="Tipo de ingreso">
         {(["cash", "other"] as const).map((view, index) => <button key={view} type="button" role="tab"
           id={`income-view-${view}`} aria-controls="income-view-panel" aria-selected={incomeView === view}

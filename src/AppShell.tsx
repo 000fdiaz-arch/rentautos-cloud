@@ -1,3 +1,4 @@
+import { flushMirrorStorage, readStorageValue, writeStorageValue } from "./storage/mirrorStorage";
 import { registerCloudRouteBankNotice as registerV2RouteBankNotice, loadCloudActiveRouteItem as loadV2ActiveRouteItem } from "./cloud/operationsCloudDataV2";
 
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
@@ -66,6 +67,7 @@ import { usePaymentAuditHydration } from "./app/usePaymentAuditHydration";
 import { useControlUnitsRows } from "./pages/controlUnits/useControlUnitsRows";
 import { useLeadCloudData } from "./app/useLeadCloudData";
 import { usePendingLeadReviewCount } from "./app/usePendingLeadReviewCount";
+import { useIncidentAgendaRecords } from "./pages/incidents/useIncidentAgenda";
 import { useOtherChargesRetentionCheckpoints } from "./app/useOtherChargesRetentionCheckpoints";
 import { getBusinessDateKey, withResolvedInstallmentIssuance } from "./billing";
 import { supabase } from "./lib/supabase";
@@ -337,6 +339,7 @@ export default function AppShell({
   });
   const paymentAudit = usePaymentAuditHydration(cloudDataUserId, canViewPayments && cloudReady);
   const pendingLeadReviewCount = usePendingLeadReviewCount(cloudDataUserId, canViewLeads && cloudReady);
+  const incidentAgendaNotices = useIncidentAgendaRecords(cloudDataUserId, canViewIncidents && cloudReady);
 
 
   useEffect(() => {
@@ -529,7 +532,7 @@ export default function AppShell({
       }
     }
     return {
-      seq: Number(localStorage.getItem("cobrapp.payments.seq.v1") ?? "0") || 0,
+      seq: Number(readStorageValue("cobrapp.payments.seq.v1") ?? "0") || 0,
       pendingBankItems: indexedPendingBankItems.length > 0 ? indexedPendingBankItems : loadPendingBankItems(),
       pendingCardItems: parseLocalJson("cobrapp.module2.pending_card.v1", []) as unknown[],
       bankRules: parseLocalJson("cobrapp.settings.bank_rules.v1", []) as unknown[],
@@ -551,7 +554,7 @@ export default function AppShell({
           })
         : leadEvaluations,
       fleetUnits,
-      statusFilter: String(localStorage.getItem("cobrapp.clients.status_filter.v1") ?? "active")
+      statusFilter: String(readStorageValue("cobrapp.clients.status_filter.v1") ?? "active")
     };
   }
 
@@ -825,11 +828,11 @@ export default function AppShell({
     return confirmRouteBankReport(input.reportId);
   }
 
-  async function persistDeletedPayments(nextClients: Client[], nextPayments: Payment[], deletedPaymentIds: string[]): Promise<boolean> {
+  async function persistDeletedPayments(nextClients: Client[], nextPayments: Payment[], deletedPaymentIds: string[], historyPayments: Payment[] = []): Promise<boolean> {
     if (!canEditPayments) return false;
     if (userId && !cloudReady) return false;
     const previousClients = clients;
-    const previousPayments = payments;
+    const previousPayments = [...new Map([...historyPayments, ...payments].map(payment => [payment.id, payment])).values()];
     const normalizedNextClients = nextClients.map(withResolvedInstallmentIssuance);
     let committedNextClients = normalizedNextClients;
 
@@ -871,8 +874,8 @@ export default function AppShell({
     return true;
   }
 
-  async function persistDeletedPayment(nextClients: Client[], nextPayments: Payment[], deletedPaymentId: string): Promise<boolean> {
-    return persistDeletedPayments(nextClients, nextPayments, [deletedPaymentId]);
+  async function persistDeletedPayment(nextClients: Client[], nextPayments: Payment[], deletedPaymentId: string, historyPayments: Payment[] = []): Promise<boolean> {
+    return persistDeletedPayments(nextClients, nextPayments, [deletedPaymentId], historyPayments);
   }
 
   function reloadSettingsFromLocalCache(): void {
@@ -1021,18 +1024,18 @@ export default function AppShell({
       saveManualBankAssignmentAudit(Array.isArray(report.normalizedData["cobrapp.module2.manual_assignment_audit.v1"]) ? report.normalizedData["cobrapp.module2.manual_assignment_audit.v1"] as never[] : []);
       saveLateFeeLedger(Array.isArray(report.normalizedData["cobrapp.module2.late_fee_ledger.v1"]) ? report.normalizedData["cobrapp.module2.late_fee_ledger.v1"] as never[] : []);
 
-      localStorage.setItem("cobrapp.module2.notified.v1", JSON.stringify(report.normalizedData["cobrapp.module2.notified.v1"] ?? []));
-      localStorage.setItem("cobrapp.module2.cash_closings.v1", JSON.stringify(report.normalizedData["cobrapp.module2.cash_closings.v1"] ?? []));
-      localStorage.setItem("cobrapp.module2.cash_closing_audit.v1", JSON.stringify(report.normalizedData["cobrapp.module2.cash_closing_audit.v1"] ?? []));
+      await writeStorageValue("cobrapp.module2.notified.v1", JSON.stringify(report.normalizedData["cobrapp.module2.notified.v1"] ?? []));
+      await writeStorageValue("cobrapp.module2.cash_closings.v1", JSON.stringify(report.normalizedData["cobrapp.module2.cash_closings.v1"] ?? []));
+      await writeStorageValue("cobrapp.module2.cash_closing_audit.v1", JSON.stringify(report.normalizedData["cobrapp.module2.cash_closing_audit.v1"] ?? []));
       const importedChargeRuns = Array.isArray(report.normalizedData["cobrapp.module2.charge_runs.v1"])
         ? report.normalizedData["cobrapp.module2.charge_runs.v1"] as never[]
         : [];
       if (cloudDataUserId && isSupabaseOnlyMode) {
         await saveCloudChargeRuns(cloudDataUserId, importedChargeRuns);
       } else {
-        localStorage.setItem("cobrapp.module2.charge_runs.v1", JSON.stringify(importedChargeRuns));
+        await writeStorageValue("cobrapp.module2.charge_runs.v1", JSON.stringify(importedChargeRuns));
       }
-      localStorage.setItem("cobrapp.module3.street_management.v1", JSON.stringify(report.normalizedData["cobrapp.module3.street_management.v1"] ?? {}));
+      await writeStorageValue("cobrapp.module3.street_management.v1", JSON.stringify(report.normalizedData["cobrapp.module3.street_management.v1"] ?? {}));
       await persistLeadEvaluations(Array.isArray(report.normalizedData["cobrapp.module4.leads.v1"]) ? report.normalizedData["cobrapp.module4.leads.v1"] as LeadEvaluation[] : []);
       if (cloudDataUserId) {
         const fleetUnitsRaw = report.normalizedData["cobrapp.module5.fleet_units.v1"];
@@ -1058,8 +1061,9 @@ export default function AppShell({
             })
         );
       }
-      localStorage.setItem("cobrapp.payments.seq.v1", String(Number(report.normalizedData["cobrapp.payments.seq.v1"] ?? 0) || 0));
-      localStorage.setItem("cobrapp.clients.status_filter.v1", String(report.normalizedData["cobrapp.clients.status_filter.v1"] ?? ""));
+      await writeStorageValue("cobrapp.payments.seq.v1", String(Number(report.normalizedData["cobrapp.payments.seq.v1"] ?? 0) || 0));
+      await writeStorageValue("cobrapp.clients.status_filter.v1", String(report.normalizedData["cobrapp.clients.status_filter.v1"] ?? ""));
+      await flushMirrorStorage();
       setHasPendingChanges(true);
 
       return { ok: true, message: "Respaldo importado correctamente. Ya puedes continuar con la migracion cloud." };
@@ -1114,7 +1118,7 @@ export default function AppShell({
         canViewIncidents={canViewIncidents}
         canViewControlUnits={canViewControlUnits}
         canViewSettings={canViewSettingsPage}
-        incidentAlertCount={incidentAlertCount}
+        incidentAlertCount={incidentAlertCount + incidentAgendaNotices.noticeCount}
         pendingLeadReviewCount={pendingLeadReviewCount}
         routeAlertCount={routeMenuAlertCount}
         showCoreSyncStatus={shouldSyncCoreData}
@@ -1224,7 +1228,7 @@ export default function AppShell({
               initialRouteFilter: operatorRouteFilter,
               readOnly: !canEditRouteSearch, canRemoveFromRoute: canEditRouteSearch, onRegisterPayment: registerRoutePayment }}
             onStreetManagementPersist={async (value) => {
-              localStorage.setItem("cobrapp.module3.street_management.v1", JSON.stringify(value));
+              writeStorageValue("cobrapp.module3.street_management.v1", JSON.stringify(value));
               setHasPendingChanges(true);
               return true;
             }}
@@ -1275,7 +1279,7 @@ export default function AppShell({
                     initialRouteFilter: operatorRouteFilter,
                     readOnly: !canEditRouteSearch, canRemoveFromRoute: canRemoveRouteItems, onRegisterPayment: (input) => registerRoutePayment(input) }}
                   onStreetManagementPersist={async (value) => {
-                    localStorage.setItem("cobrapp.cxc-v2.street_management.v1", JSON.stringify(value));
+                    writeStorageValue("cobrapp.cxc-v2.street_management.v1", JSON.stringify(value));
                     return true;
                   }}
                 />

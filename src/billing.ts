@@ -109,12 +109,11 @@ export type InstallmentIssuance = {
 };
 
 /**
- * Resolves the immutable issuance counter used to cap contractual rent charges.
+ * Resolves the historical issuance counter for reporting, not charge eligibility.
  * The financial estimate uses paid installments plus installments represented by
  * the outstanding rent balance. It never reduces a counter already persisted.
  */
 export function resolveInstallmentIssuance(client: Client): InstallmentIssuance {
-  const agreed = Math.max(0, Math.floor(client.installmentsAgreed ?? 0));
   const paid = Math.max(0, Math.floor(client.installmentsPaid ?? 0));
   const debtCycles = client.rentAmount > 0
     ? Math.ceil(Math.max(0, client.balance) / client.rentAmount)
@@ -125,8 +124,13 @@ export function resolveInstallmentIssuance(client: Client): InstallmentIssuance 
   const issued = Math.max(persisted, paid + debtCycles);
   return {
     issued,
-    needsReview: client.installmentsIssuedEstimateNeedsReview === true || issued > agreed
+    needsReview: client.installmentsIssuedEstimateNeedsReview === true
   };
+}
+
+/** Remaining installments change on payment; generating rent never consumes them. */
+export function hasRemainingRentInstallments(client: Pick<Client, "installmentsRemaining">): boolean {
+  return Number.isFinite(client.installmentsRemaining) && client.installmentsRemaining > 0;
 }
 
 export function withResolvedInstallmentIssuance(client: Client): Client {
@@ -217,8 +221,7 @@ export function applyAutomaticCharges(currentClients: Client[], now: Date): { cl
     }
 
     changed = true;
-    const remainingIssuable = Math.max(0, Math.floor(client.installmentsAgreed) - issuance.issued);
-    pendingCharges = Math.min(pendingCharges, remainingIssuable);
+    if (!hasRemainingRentInstallments(client)) pendingCharges = 0;
     if (pendingCharges === 0) return { ...client, lastChargeDate: todayKey };
 
     const chargeTotal = roundMoney(client.rentAmount * pendingCharges);
@@ -240,15 +243,12 @@ export function applyAutomaticCharges(currentClients: Client[], now: Date): { cl
 }
 
 export function findNextChargeDay(client: Client, fromDate: Date): Date | null {
-  const issuance = resolveInstallmentIssuance(client);
-  const agreed = Math.max(0, Math.floor(client.installmentsAgreed));
-  if (issuance.issued >= agreed) return null;
+  if (!hasRemainingRentInstallments(client)) return null;
   // Only a monetary advance can cover future installments. Historical issuance
   // differences do not prove that any future charge has been paid.
   const coveredCharges = Number.isFinite(client.advanceBalance) && client.rentAmount > 0
     ? Math.floor((client.advanceBalance ?? 0) / client.rentAmount)
     : 0;
-  if (issuance.issued + coveredCharges >= agreed) return null;
   let remainingSkips = Math.max(0, coveredCharges);
   const firstChargeDate = client.firstChargeDate ? parseDateKey(client.firstChargeDate) : null;
   const searchStart = firstChargeDate && firstChargeDate > startOfDay(fromDate)

@@ -6,6 +6,9 @@ import InsuranceWorkflowPage from "./InsuranceWorkflowPage";
 import PendingIncidentDestinationPage from "./PendingIncidentDestinationPage";
 import UnifiedIncidentsFollowUp, { type IncidentManagementAction } from "./UnifiedIncidentsFollowUp";
 import InsuranceBankPaymentsPanel from "./incidents/InsuranceBankPaymentsPanel";
+import IncidentAgendaPanel from "./incidents/IncidentAgendaPanel";
+import { useIncidentAgenda } from "./incidents/useIncidentAgenda";
+import type { AgendaTarget } from "./incidents/incidentAgendaRules";
 
 type Props = {
   clients: Client[];
@@ -35,6 +38,19 @@ export default function IncidentsControlPage({
   const [pageMessage, setPageMessage] = useState("");
   const [workspaceTab, setWorkspaceTab] = useState<IncidentWorkspaceTab>("cases");
   const [bankingPendingCount, setBankingPendingCount] = useState(0);
+  const [caseAlertCount, setCaseAlertCount] = useState(0);
+  const [agendaRequest, setAgendaRequest] = useState<{ key: number; target?: AgendaTarget; create: boolean }>();
+  const agenda = useIncidentAgenda(canViewIncidents ? dataOwnerUserId : null, refreshKey);
+  function requestAgenda(target?: AgendaTarget) {
+    setWorkspaceTab("cases");
+    setAgendaRequest((current) => ({ key: (current?.key ?? 0) + 1, target, create: true }));
+  }
+  function openAgendaCase(target: AgendaTarget) {
+    const routed = target.kind === "pending" ? agenda.options.find((item) => item.kind === target.kind && item.id === target.id)?.related : undefined;
+    const destination = routed ?? target;
+    setManagementTarget({ destination: destination.kind, id: destination.id, search: "" });
+  }
+  useEffect(() => { onAlertCountChange?.(caseAlertCount + bankingPendingCount); }, [caseAlertCount, bankingPendingCount, onAlertCountChange]);
 
   function handleIncidentSaved(destination: IncidentDestination, missingDocumentation: string[] = []): void {
     setRefreshKey((current) => current + 1);
@@ -99,9 +115,10 @@ export default function IncidentsControlPage({
           <h1>Control de siniestros</h1>
           <p className="hint">Registra una colisión, define si continúa por juicio o reclamo al seguro y da seguimiento al expediente.</p>
         </div>
-        <button type="button" className="button primary" onClick={() => setRegistrationOpen(true)}>+ Registrar colisión</button>
+        <div className="incident-agenda-actions">{canEditIncidents && <button type="button" className="button" onClick={() => requestAgenda()}>+ Agendar</button>}<button type="button" className="button primary" onClick={() => setRegistrationOpen(true)}>+ Registrar colisión</button></div>
       </header>
       {pageMessage && <div className="workflow-message incident-save-confirmation" role="status"><span>{pageMessage}</span><button type="button" className="button ghost small" onClick={() => setPageMessage("")}>Cerrar</button></div>}
+      {agenda.noticeCount > 0 && <div className="incident-agenda-notice incident-agenda-global-notice" role="status"><span><strong>{agenda.noticeCount} {agenda.noticeCount === 1 ? "recordatorio requiere atención" : "recordatorios requieren atención"}</strong> · Hoy, vencidos o con aviso anticipado.</span><button type="button" className="button" onClick={() => { setWorkspaceTab("cases"); setAgendaRequest((current) => ({ key: (current?.key ?? 0) + 1, create: false })); }}>Ver agenda</button></div>}
 
       <nav className="incidents-control-tabs" role="tablist" aria-label="Áreas de Control de siniestros">
         <button
@@ -157,7 +174,11 @@ export default function IncidentsControlPage({
           canViewInsurance={canViewIncidents}
           canEditIncidents={canEditIncidents}
           refreshKey={refreshKey}
-          onAlertCountChange={onAlertCountChange}
+          onAlertCountChange={setCaseAlertCount}
+          agendaContent={<IncidentAgendaPanel agenda={agenda} readOnly={!canEditIncidents} onOpen={openAgendaCase} createRequest={agendaRequest?.create ? agendaRequest : undefined} openRequestKey={agendaRequest?.key} />}
+          agendaPendingCount={agenda.entries.filter((entry) => entry.status === "pending").length}
+          agendaRequestKey={agendaRequest?.key}
+          onSchedule={requestAgenda}
           onOpen={(destination, target) => setManagementTarget({ destination, ...target })}
         />
       </div>
@@ -231,6 +252,7 @@ export default function IncidentsControlPage({
                 initialAction={managementTarget.action}
               />
             )}
+            <IncidentAgendaPanel key={`agenda-${managementTarget.destination}-${managementTarget.id}`} agenda={agenda} readOnly={!canEditIncidents} onOpen={openAgendaCase} scope={{ kind: managementTarget.destination, id: managementTarget.id }} />
           </section>
         </div>
       )}

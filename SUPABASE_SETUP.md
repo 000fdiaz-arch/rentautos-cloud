@@ -30,6 +30,8 @@ VITE_SUPABASE_ANON_KEY=TU_SUPABASE_ANON_KEY
 
 Para instalaciones existentes que ya ejecutaron las migraciones de cuentas por cobrar, ejecuta tambien:
 
+- `supabase/146-incident-agenda.sql` (agenda compartida de citas y recordatorios de siniestros, con permisos de lectura/edición de `incidents`, historial creado en el servidor y control de versiones para evitar sobrescrituras; equivalente a `20261205000100_incident_agenda.sql`). Ejecutar antes de publicar la nueva agenda. Los juicios se consultan desde sus expedientes y no se duplican en esta tabla. Los avisos se muestran dentro del sistema, con fechas y horas de Panamá.
+
 - `supabase/54-cash-closing-client-sync-timeout.sql` (evita recalcular el ultimo pago durante actualizaciones financieras masivas del cierre de caja)
 - `supabase/57-active-route-zones.sql` (habilita las zonas temporales editables en Ruta en calle)
 - `supabase/62-route-operator-actions.sql` (habilita comentarios y decisiones para usuarios con permiso de editar Ruta en calle)

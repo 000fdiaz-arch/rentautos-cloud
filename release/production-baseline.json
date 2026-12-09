@@ -1,0 +1,3786 @@
+{
+  "deployment": "dpl_5wYQ1jQdE5unWbZ4DpVJKhKXqUE8",
+  "verifiedAt": "2026-12-09T20:19:50.720Z",
+  "files": [
+    {
+      "file": ".vercelignore",
+      "hash": "5d45770d106b4f206c9ea8e84e5a8052443aef34"
+    },
+    {
+      "file": "README.md",
+      "hash": "6a26e5319922f4fe331c22594f5ac131b061e57b"
+    },
+    {
+      "file": "README_HANDOFF_GESTION_DIARIA.md",
+      "hash": "13f8fe7bd3e6bc05bfd5c4582e89e86810af2f40"
+    },
+    {
+      "file": "SECURITY_ROTATION_CHECKLIST.md",
+      "hash": "78d11f93055eb34d4da15f90365048529611155f"
+    },
+    {
+      "file": "SUPABASE_SETUP.md",
+      "hash": "1916028ae07ca6eae3fd0a9e20a356e66b057b19"
+    },
+    {
+      "file": "docs-cash-closing-checklist.md",
+      "hash": "ad25a09f6f56ca075f8d4a76a250c4aca565d988"
+    },
+    {
+      "file": "docs/cash-team-required.md",
+      "hash": "2c0231a5ae8f7a42147833e1e471306e127ddf19"
+    },
+    {
+      "file": "docs/daily-income-cash.md",
+      "hash": "c53a8b046de1f321ffeac1857a8fd38ba20b3a56"
+    },
+    {
+      "file": "docs/leads-read-performance.md",
+      "hash": "8e7a713a43a70a277349d1984cbd9d0cc297a7ce"
+    },
+    {
+      "file": "docs/route-capture-control.md",
+      "hash": "fbb7bbf7df2cbaf63076e794bd68b5016464a4e2"
+    },
+    {
+      "file": "docs/route-payment-reports.md",
+      "hash": "fe0633342cbefbec42a72d6ba1f1503552b4f473"
+    },
+    {
+      "file": "index.html",
+      "hash": "aa3729355341313dc9412129e2f013a9e54ed2c6"
+    },
+    {
+      "file": "package-lock.json",
+      "hash": "5eec677c6a94f7b06a5a0da3dbbe2e001ef3a821"
+    },
+    {
+      "file": "package.json",
+      "hash": "40c9561a16bf61fd2aeb5fd9b0aac5a02a419a43"
+    },
+    {
+      "file": "public/catalog-demo/kia-picanto-cutout.png",
+      "hash": "1e43011d982e597b0e873ec2756c8924ea658fc3"
+    },
+    {
+      "file": "public/catalog-demo/kia-picanto-original.png",
+      "hash": "068aabfbe60bbb873604e4e6fb84a6f25dfd22f6"
+    },
+    {
+      "file": "public/images/panapass.png",
+      "hash": "4cba41a65a3250c789269d9c59f7782fe12d108b"
+    },
+    {
+      "file": "scripts/audit-supabase-db.mjs",
+      "hash": "97f00caf03fdd1f0f7facbcdcf4a1368ee7649e5"
+    },
+    {
+      "file": "scripts/import-bank-csv.mjs",
+      "hash": "290f254f6a774b507fabe372ad499fde42627419"
+    },
+    {
+      "file": "scripts/import-clients-sheet.mjs",
+      "hash": "36a19b52c23310d370fa7d75df743106a7a5b99b"
+    },
+    {
+      "file": "scripts/measure-leads-read.mjs",
+      "hash": "7bb3c86e9ad4579b6d8b50f866a4c40dcbfcda09"
+    },
+    {
+      "file": "scripts/migrate-export.mjs",
+      "hash": "bdb3528b110832f0e1be049fb4aa54f7cd802ba3"
+    },
+    {
+      "file": "scripts/migrate-import.mjs",
+      "hash": "dd2fc8359fb51f1b9b30a8422d53dc335122cf04"
+    },
+    {
+      "file": "scripts/migrate-lead-documents-phase-one.mjs",
+      "hash": "276a1e3db3846f4424af0c8c8b82fcf9de3b8e4d"
+    },
+    {
+      "file": "scripts/migrate-reconcile.mjs",
+      "hash": "6b9f039c3e41c642fa5a73573b0f4491543e6a1f"
+    },
+    {
+      "file": "scripts/migration-common.mjs",
+      "hash": "d324c5d3273a00cddc47300ac85ee03952f14c58"
+    },
+    {
+      "file": "scripts/release-check.cjs",
+      "hash": "2c2b90d28ae3cae410b769756b75b7382f6d260b"
+    },
+    {
+      "file": "scripts/verify-rls-roles.mjs",
+      "hash": "e7328bd9a987ea692e4c33a6588afbe046aa1653"
+    },
+    {
+      "file": "src/App.tsx",
+      "hash": "92d63a44ecea930234d2e6440788754bbe80e902"
+    },
+    {
+      "file": "src/AppShell.tsx",
+      "hash": "74431c2b1c41585b9cd56ca8141a1f38ccbca5d2"
+    },
+    {
+      "file": "src/activeRouteOrdering.ts",
+      "hash": "d1e9d3c20737b3b9e11034381493fe1697c78c81"
+    },
+    {
+      "file": "src/app/AppNavigation.tsx",
+      "hash": "7b5efeb9690cdd900979243f3f6961c29fb00b00"
+    },
+    {
+      "file": "src/app/NavigationIcon.tsx",
+      "hash": "e01c2888320c70f3dc551067d694ea43c3cc5303"
+    },
+    {
+      "file": "src/app/appRoutes.ts",
+      "hash": "38780f24346833db1118f515c2a1f79829e30153"
+    },
+    {
+      "file": "src/app/appShellRules.ts",
+      "hash": "2cffb8609dddbb5bf3328cc6f06824399a7eb396"
+    },
+    {
+      "file": "src/app/pageLoaders.ts",
+      "hash": "487ac7e28cfad9d15b207e70f7726d689bee7df5"
+    },
+    {
+      "file": "src/app/pendingCoreSyncStorage.ts",
+      "hash": "41d7f7d9e08c7185df2e3e536d295d7b5c5e3e26"
+    },
+    {
+      "file": "src/app/useBackupManager.ts",
+      "hash": "3d2aa9563c0422350ec2ffb13caf96741edb6a83"
+    },
+    {
+      "file": "src/app/useCoreCloudSync.ts",
+      "hash": "be8f8bb20a133dc67f14dd84020646a7fb1d0308"
+    },
+    {
+      "file": "src/app/useLeadCloudData.ts",
+      "hash": "145972015e21e3529bb33676325668778e05b717"
+    },
+    {
+      "file": "src/app/useOtherChargesRetentionCheckpoints.ts",
+      "hash": "4ec26b5607746f29f9b5186a977fddd15f69327b"
+    },
+    {
+      "file": "src/app/usePaymentAuditHydration.ts",
+      "hash": "4720b6f35db86d0c88184c241f9d12ce69771e65"
+    },
+    {
+      "file": "src/app/usePendingLeadReviewCount.ts",
+      "hash": "b0085020f809ec7515968fd85ec23e92bc441004"
+    },
+    {
+      "file": "src/auth/permissions.ts",
+      "hash": "0b8ec5ca53a4058981a59d870117e1dda9c5b05e"
+    },
+    {
+      "file": "src/auth/useAuthProfile.ts",
+      "hash": "d7661b917fdd5f8274cb8388da53b15434cdbbe4"
+    },
+    {
+      "file": "src/autobackup.ts",
+      "hash": "2612cb542f4ec448fa1d8fc25db4da66ffc8407e"
+    },
+    {
+      "file": "src/backupImport.ts",
+      "hash": "65fb1a74b169a02a984d9fa5d93fcf030ecdaaad"
+    },
+    {
+      "file": "src/billing.ts",
+      "hash": "d6465350a17f932e4e3b9088e84b59d2d2806fc1"
+    },
+    {
+      "file": "src/canvasExportStyles.ts",
+      "hash": "04e8fc89cb16bc9d6ead3b95d7e165bbd9b27e75"
+    },
+    {
+      "file": "src/cashClosingRules.ts",
+      "hash": "764b075b8e5c00d4926c767f36db723b912dd12d"
+    },
+    {
+      "file": "src/cashLedger.ts",
+      "hash": "ee6bc8589b0665d8abbc5d054ed02443f1304149"
+    },
+    {
+      "file": "src/cashTeamRules.ts",
+      "hash": "a5a3d91437610d7d400c77b19a13f96ae3ba8fbe"
+    },
+    {
+      "file": "src/clientPortalReceiptOcr.ts",
+      "hash": "eecec10778a6e3cb4a9ac90e9881c240899aa41b"
+    },
+    {
+      "file": "src/cloud/clientCloudData.ts",
+      "hash": "1441f55aaf53390af1844a3b6595abc1d7987afb"
+    },
+    {
+      "file": "src/cloud/clientPortalCloudData.ts",
+      "hash": "7b85cb2b5be271ba3c336e8f278dbfe3d9dc178c"
+    },
+    {
+      "file": "src/cloud/cloudClient.ts",
+      "hash": "1655c2952991174d52733c11d6f6d01ff68f7bde"
+    },
+    {
+      "file": "src/cloud/controlUnitsSnapshot.ts",
+      "hash": "3bcee4def9a8a325bc55bcc22dba7e1863466d76"
+    },
+    {
+      "file": "src/cloud/fleetDocuments.ts",
+      "hash": "ee3c88dd9a6d76224c422d0718bd6a9605038421"
+    },
+    {
+      "file": "src/cloud/incidentAgendaCloudData.ts",
+      "hash": "2ed8dc08f92da74870c65e730cc09860a68ffd0d"
+    },
+    {
+      "file": "src/cloud/insuranceBankPaymentCloudData.ts",
+      "hash": "ccda94694688091072322c0e682a81422b038e8e"
+    },
+    {
+      "file": "src/cloud/leadDocumentStorage.ts",
+      "hash": "e01e6c7aa5be9bd2939aa8e1833b0b3694b7347a"
+    },
+    {
+      "file": "src/cloud/leadReadCloudData.ts",
+      "hash": "f22c6ebf4e364084557397c1cdfc41f89a36b4f1"
+    },
+    {
+      "file": "src/cloud/localClientPortal.ts",
+      "hash": "82cdfc00295a21180058f6785a52cd499d7b2063"
+    },
+    {
+      "file": "src/cloud/operationsCloudData.ts",
+      "hash": "f579e7635b3b887cccf8840bea5f5ea2cb4dd8c3"
+    },
+    {
+      "file": "src/cloud/operationsCloudDataV2.ts",
+      "hash": "1619ba79362378e55854b78b009a85229d1ae6d2"
+    },
+    {
+      "file": "src/cloud/paymentCloudData.ts",
+      "hash": "7a6fe7f14133128e461077b004378485ef75f56e"
+    },
+    {
+      "file": "src/cloud/paymentHistoryCloudData.ts",
+      "hash": "c70aa9598e4d6102c23abe16edb947593d973bb1"
+    },
+    {
+      "file": "src/cloud/routeAdminCloudData.ts",
+      "hash": "55d2b133d9a07af424908fd62987422fb0b18f15"
+    },
+    {
+      "file": "src/cloud/routeCaptureCloudData.ts",
+      "hash": "60a71ef36655cda6e5d2fea75a1b35173f8a597d"
+    },
+    {
+      "file": "src/cloud/routeCaptureCloudDataV2.ts",
+      "hash": "aafae06d4883a98bdbf9b533c45b25e91bbc6126"
+    },
+    {
+      "file": "src/cloud/routeReportCloudData.ts",
+      "hash": "a3fd3fd562624fa140de2569931d1073d2f54787"
+    },
+    {
+      "file": "src/cloud/routeReportCloudDataV2.ts",
+      "hash": "9fd719539cbd213dd50a4aa26ff6a1bee112be73"
+    },
+    {
+      "file": "src/cloud/routeVehicleCloudData.ts",
+      "hash": "b7632e9def57c424405fc41acf219afe3996e8fb"
+    },
+    {
+      "file": "src/cloud/sellerLeadRequestCloudData.ts",
+      "hash": "f69c9bcb7393eb1430d6cef2def409b241899504"
+    },
+    {
+      "file": "src/cloud/userProfileCloudData.ts",
+      "hash": "4ad108ef9aca4816e4dc6acb92d68bbabbbf0aaa"
+    },
+    {
+      "file": "src/cloud/validatedClientsSnapshot.ts",
+      "hash": "6a72030d645b614c8ebba72ed8aa202fe088043d"
+    },
+    {
+      "file": "src/cloud/validatedPaymentsSnapshot.ts",
+      "hash": "a72aac0b99b2bfd376cc161954750d1eb6173916"
+    },
+    {
+      "file": "src/cloudData.ts",
+      "hash": "f81047fd77d18b0e6d561af45ce75bec56a388c6"
+    },
+    {
+      "file": "src/cloudDataV2.ts",
+      "hash": "6ba6999736d0cf4027bb56a141dbcd572c5acb89"
+    },
+    {
+      "file": "src/cloudMirror.ts",
+      "hash": "3474ff6d6529290eacb6a6877e0b58d12675c26d"
+    },
+    {
+      "file": "src/collisionDocumentation.ts",
+      "hash": "436328a10037d33bacee85b9af9b12c592bcc84b"
+    },
+    {
+      "file": "src/components/AuthPanel.tsx",
+      "hash": "8da3abf7f72259eba78102b8ef06d70362357058"
+    },
+    {
+      "file": "src/components/ForcePasswordChangePanel.tsx",
+      "hash": "41f7b095a5fafcce7100eb6061f6c040e09cc72f"
+    },
+    {
+      "file": "src/components/LeadDocumentPreview.tsx",
+      "hash": "b16388165819c54b3c898af374dcd6b1421de432"
+    },
+    {
+      "file": "src/components/LeadPdfPreview.tsx",
+      "hash": "ffef5142addc8918b0bd724826600fae6b6cb0c2"
+    },
+    {
+      "file": "src/components/PaymentReceipt.tsx",
+      "hash": "238aa62fd1da2f96d7a7c9466fa5c88f60047fd4"
+    },
+    {
+      "file": "src/components/paymentReceiptRules.ts",
+      "hash": "58328304ce59c2c5c99c993f138948d37e66ca55"
+    },
+    {
+      "file": "src/courtNames.ts",
+      "hash": "73b56fe9626077ca04873cded3081a121a65908f"
+    },
+    {
+      "file": "src/exporters.ts",
+      "hash": "94e39afb815ea7d13697cf6dba5e26fbf6d33313"
+    },
+    {
+      "file": "src/format.ts",
+      "hash": "c30b6afb263ce15b3cba38ee3a5f806f1fad1420"
+    },
+    {
+      "file": "src/lateFees.ts",
+      "hash": "db4d653e97cdb1981be288e07afc1882db8060e6"
+    },
+    {
+      "file": "src/leadAgeRules.ts",
+      "hash": "0d4b0800af2bca2d270b25d61e0b9feee2c5d068"
+    },
+    {
+      "file": "src/leadIdentityDocumentOcr.ts",
+      "hash": "1eeb17bcc9e91fb6b0693f987af925517f1f38bc"
+    },
+    {
+      "file": "src/leadIdentityDocumentParsing.ts",
+      "hash": "7ace01bc337a1c229147644b625f52f3ce495737"
+    },
+    {
+      "file": "src/lib/startupDiagnostics.ts",
+      "hash": "2d22fe001031b92a65bb0c879d02b99ab7274eb7"
+    },
+    {
+      "file": "src/lib/supabase.ts",
+      "hash": "54cc0047dd1e2cc28c6c1d1e973c807953906f29"
+    },
+    {
+      "file": "src/lib/supabaseReadQueue.ts",
+      "hash": "020d9dae1170934e2d7688d27ece5d7f519f64fb"
+    },
+    {
+      "file": "src/main.tsx",
+      "hash": "47a739ddb07c99684c3f9543f7bd21658028a2ae"
+    },
+    {
+      "file": "src/otherCharges.ts",
+      "hash": "e4998693e6a6ab4f6bf86beaf8aba91e3bb85a78"
+    },
+    {
+      "file": "src/otherChargesRetention.ts",
+      "hash": "c849f0ee94e95fcb56f64ca4612ae13de9f21e4e"
+    },
+    {
+      "file": "src/pages/CashClosingPage.tsx",
+      "hash": "9855e5d1e9d89bdbed61240d6e96aca04c145a0b"
+    },
+    {
+      "file": "src/pages/CatalogWorkflowDemoPage.tsx",
+      "hash": "dad9036013837f833015fa1d6326cb79c7120b3f"
+    },
+    {
+      "file": "src/pages/ClientPortalPage.tsx",
+      "hash": "f117f206b8a1d66560d19e2d046b607824614d4d"
+    },
+    {
+      "file": "src/pages/Clients20Page.tsx",
+      "hash": "f650dc696350e5a9cf8a4ed894d048c08690ac1b"
+    },
+    {
+      "file": "src/pages/ClientsPage.tsx",
+      "hash": "5653da018a2881875d1cad88dd17bc371793d876"
+    },
+    {
+      "file": "src/pages/CollisionsPage.tsx",
+      "hash": "fd140cb56a1b4a804599cb551bcd90bd3fea80ed"
+    },
+    {
+      "file": "src/pages/ControlUnitsPage.tsx",
+      "hash": "0faac924db1fd4ed58ebd7bbebbeba8e35e4aed0"
+    },
+    {
+      "file": "src/pages/IncidentIntakeForm.tsx",
+      "hash": "699d7ad3a886135b0c1f903402d7e1b81652227a"
+    },
+    {
+      "file": "src/pages/IncidentPhotoGalleryModal.tsx",
+      "hash": "03fb1620d2489e6b2ae5fcb6d8be6b95e444f9fb"
+    },
+    {
+      "file": "src/pages/IncidentsControlPage.tsx",
+      "hash": "5e611b94360ebdda5ae70334f468b42e0a583501"
+    },
+    {
+      "file": "src/pages/InsuranceWorkflowPage.tsx",
+      "hash": "48a293073014bd08a70b18674d4816d0c24c213c"
+    },
+    {
+      "file": "src/pages/LeadsPage.tsx",
+      "hash": "929c0280000eb7178cd76cebfbdde46b83848ab2"
+    },
+    {
+      "file": "src/pages/OutsideRouteCashDialog.tsx",
+      "hash": "d933f3d811db1987a52d232f8966ff53f819c8db"
+    },
+    {
+      "file": "src/pages/PaymentsPage.tsx",
+      "hash": "67150c806c9596c0dcc0554151fa5c66ca978495"
+    },
+    {
+      "file": "src/pages/PendingIncidentDestinationPage.tsx",
+      "hash": "17fe3a2f5abfa79493bea0edc05154ac55c49317"
+    },
+    {
+      "file": "src/pages/PublicFleetCatalogPage.tsx",
+      "hash": "08103a48d4514604fcc27258900f4c509725c480"
+    },
+    {
+      "file": "src/pages/ReceivablesPage.tsx",
+      "hash": "13e6d5de71562fdb6fb80fdf9765aefa0b0edb53"
+    },
+    {
+      "file": "src/pages/ReceivablesV2Page.tsx",
+      "hash": "358ce19382ecbb284c87400068af7ef68fb9ec79"
+    },
+    {
+      "file": "src/pages/RouteCaptureSummary.tsx",
+      "hash": "60c33cb3c8f76eac03e4082e59955c8e7910c2d6"
+    },
+    {
+      "file": "src/pages/RouteCollectionCard.tsx",
+      "hash": "66d2fd63afd7f64f2872feae3de1053cadf62e3b"
+    },
+    {
+      "file": "src/pages/RouteManagedCompactList.tsx",
+      "hash": "6c0b8ad8c7a160013619c35173c3bb16339b2a9f"
+    },
+    {
+      "file": "src/pages/RouteManagedList.tsx",
+      "hash": "11625392ab537001cda6c08b8c3edafa285e250f"
+    },
+    {
+      "file": "src/pages/RoutePaymentDeclarationActions.tsx",
+      "hash": "fc135a45cfc0e11251cb71996ae8d1c6c54d71c4"
+    },
+    {
+      "file": "src/pages/RoutePendingCashPanel.tsx",
+      "hash": "539c27a170936648663c1bfb096e8abfdd214045"
+    },
+    {
+      "file": "src/pages/RouteSearchLegacyPage.tsx",
+      "hash": "fa0dafdd54804a94844dcc920d31908b06474c67"
+    },
+    {
+      "file": "src/pages/RouteSearchPage.tsx",
+      "hash": "08842dc6af7b7b6ec787332c148af800ff1dd001"
+    },
+    {
+      "file": "src/pages/RouteSearchV2Page.tsx",
+      "hash": "fc4fbf6f34bdbb180a0d5d2a638deacb438fb214"
+    },
+    {
+      "file": "src/pages/RouteTeamSummary.tsx",
+      "hash": "04a42560183a0772e8bba75265b05553dc04e088"
+    },
+    {
+      "file": "src/pages/RouteVehicleDetails.tsx",
+      "hash": "1aff40918257701a187eff101866ccd34855d78e"
+    },
+    {
+      "file": "src/pages/SellerLeadPortalPage.tsx",
+      "hash": "33b8cfa9458256c65f5ea8e6a71b3b35bdcf750b"
+    },
+    {
+      "file": "src/pages/SettingsPage.tsx",
+      "hash": "5807a88156ec0b62344ea9ee973d429070e9e3fb"
+    },
+    {
+      "file": "src/pages/UnifiedIncidentsFollowUp.tsx",
+      "hash": "721f7d81f4d9daf452dc5c22a42733db6c985f16"
+    },
+    {
+      "file": "src/pages/cashClosing/CashDayHeader.tsx",
+      "hash": "b81a382bca2fb2552cbb2cec6d70acfd0748bde6"
+    },
+    {
+      "file": "src/pages/cashClosing/CashReportsPanels.tsx",
+      "hash": "4fb622556dea26fcde42d26a0b213ad141f06d9b"
+    },
+    {
+      "file": "src/pages/clientPortal.css",
+      "hash": "53cd21af314134d6682f47ecd844ecf8171978f9"
+    },
+    {
+      "file": "src/pages/clients/ClientFormDialogs.tsx",
+      "hash": "47ab69e8a7fbe4753c1585b3a51c8b2b0c2a2505"
+    },
+    {
+      "file": "src/pages/clients/ClientPortalAccessPanel.tsx",
+      "hash": "0dad20b6821fe02238f1c82147163e7381805607"
+    },
+    {
+      "file": "src/pages/clients/ClientsDialogs.tsx",
+      "hash": "e521f4097eecb7468f812f13b0e37dbd0ee7b88e"
+    },
+    {
+      "file": "src/pages/clients/ClientsDirectoryCards.tsx",
+      "hash": "319de76bc13779a4ec746562ac26008ed05bf537"
+    },
+    {
+      "file": "src/pages/clients/ClientsDirectoryPanel.tsx",
+      "hash": "12713ae8ab67705741d018bb2594af804b77fcf1"
+    },
+    {
+      "file": "src/pages/clients/FirstChargeDatePicker.css",
+      "hash": "76ea779189b5c2dd0c31ca5958e57373aed5a68a"
+    },
+    {
+      "file": "src/pages/clients/FirstChargeDatePicker.tsx",
+      "hash": "95e48dbe86bb6e032f082ba31bdb606efeeca46c"
+    },
+    {
+      "file": "src/pages/clients/ProvisionalRentalDialog.tsx",
+      "hash": "f566544a1d290790949b10d0b73bfbcff79cd4b6"
+    },
+    {
+      "file": "src/pages/clients/clientConstants.ts",
+      "hash": "6e8f618ecb0cf93f0dd8f6e705138589d36935ff"
+    },
+    {
+      "file": "src/pages/clients/clientRules.ts",
+      "hash": "98909413aa9491389c2b020e5f6b5dd5d299ff30"
+    },
+    {
+      "file": "src/pages/clients/clientTypes.ts",
+      "hash": "6a26034e0a6fc89979daa6b9223732d1bbad6430"
+    },
+    {
+      "file": "src/pages/clients/useClientDirectory.ts",
+      "hash": "1e0766691bb8133c89a4db347be7b69f723d3fbc"
+    },
+    {
+      "file": "src/pages/controlUnits/CatalogPhotoEditor.tsx",
+      "hash": "c1217c7166c0fa14cce44915fddc1303fedfcdac"
+    },
+    {
+      "file": "src/pages/controlUnits/FleetCatalog.tsx",
+      "hash": "65090e6a800835a37b7b9fd261be45e9114cd374"
+    },
+    {
+      "file": "src/pages/controlUnits/FleetDashboard.tsx",
+      "hash": "d83f7ca837cafef9b3fcab995aded24311d2128a"
+    },
+    {
+      "file": "src/pages/controlUnits/FleetDocumentIntake.css",
+      "hash": "b717cf9f7170b3ebba1f36c978abd9e32df343f0"
+    },
+    {
+      "file": "src/pages/controlUnits/FleetDocumentIntake.tsx",
+      "hash": "be2f5681bef0ed8a933fcdcb396d558ef90813ca"
+    },
+    {
+      "file": "src/pages/controlUnits/FleetDocumentPreview.css",
+      "hash": "7a30f63525cea10ec8e110c85563d2ca1b99c76f"
+    },
+    {
+      "file": "src/pages/controlUnits/FleetDocumentPreview.tsx",
+      "hash": "06a4268ebc52595a67b93f01e8dccdea601fa101"
+    },
+    {
+      "file": "src/pages/controlUnits/FleetDocumentsPanel.css",
+      "hash": "512e4cd2c79120dfed96aa6ec5bff0f01042956c"
+    },
+    {
+      "file": "src/pages/controlUnits/FleetDocumentsPanel.tsx",
+      "hash": "fe77052bc42307fea4c64af60602a8dab5b94e15"
+    },
+    {
+      "file": "src/pages/controlUnits/FleetFilters.tsx",
+      "hash": "e99b8f181a692a691a6d92e2192ad99a3dc66053"
+    },
+    {
+      "file": "src/pages/controlUnits/FleetIncompleteList.tsx",
+      "hash": "b79d0ac49faf6d5903f57f6238acbaf9869ad71f"
+    },
+    {
+      "file": "src/pages/controlUnits/FleetLifecycleModals.tsx",
+      "hash": "2e478cdd459eff20ec6ce66ad152df63be6c03c1"
+    },
+    {
+      "file": "src/pages/controlUnits/FleetMobileList.tsx",
+      "hash": "b9379c4a2bfb0de9bdf8fe6469909161483b8af7"
+    },
+    {
+      "file": "src/pages/controlUnits/FleetMobileToolbar.tsx",
+      "hash": "ecfe5a09e99acc3770fafaf9e63b91f0ae282cb3"
+    },
+    {
+      "file": "src/pages/controlUnits/FleetStatusControl.tsx",
+      "hash": "8b3662931922568f5d69e9235d8dd2b7950ccec3"
+    },
+    {
+      "file": "src/pages/controlUnits/FleetStatusModal.tsx",
+      "hash": "974135e9a419bab41c3af505fe0e817248fb3aca"
+    },
+    {
+      "file": "src/pages/controlUnits/FleetTable.tsx",
+      "hash": "2da521835e761769ff42cc27dee1f73a4931b59b"
+    },
+    {
+      "file": "src/pages/controlUnits/FleetVehicleFields.tsx",
+      "hash": "a11e97a5fb72c438c2314094ebf9356cd0d81437"
+    },
+    {
+      "file": "src/pages/controlUnits/RetiredFleetList.tsx",
+      "hash": "e07259204b8bea067a9e7bfa4234fa937fd447ce"
+    },
+    {
+      "file": "src/pages/controlUnits/UnitFormModal.tsx",
+      "hash": "ceded86013f8ed2b1d1b90d5395d132da34a377f"
+    },
+    {
+      "file": "src/pages/controlUnits/controlUnitsRules.ts",
+      "hash": "00e89bd014ba2702ed29aad5d104cb75d863c6fe"
+    },
+    {
+      "file": "src/pages/controlUnits/fleetVehicleDocumentClassification.ts",
+      "hash": "f8bcc6114e73816f2d69bf9c1710e2d465e1daec"
+    },
+    {
+      "file": "src/pages/controlUnits/fleetVehicleDocumentOcr.ts",
+      "hash": "75d24f736f0cf00e631832abbda5bac9fd515c97"
+    },
+    {
+      "file": "src/pages/controlUnits/fleetVehicleDocumentParsing.ts",
+      "hash": "42f4aafc9c6e46c8e7e188c2a66296f63422382f"
+    },
+    {
+      "file": "src/pages/controlUnits/fleetVehicleFileNames.ts",
+      "hash": "9ce7f19d486625c09b8f507dc738e123ab7fac06"
+    },
+    {
+      "file": "src/pages/controlUnits/useControlUnitsRows.ts",
+      "hash": "c6656250474ef55a9cf1dcc1589c6f3f9cdc2b13"
+    },
+    {
+      "file": "src/pages/incidents/IncidentAgendaCalendar.tsx",
+      "hash": "ab8dc82a10f661a68857efe918b9726f0fd6e2e7"
+    },
+    {
+      "file": "src/pages/incidents/IncidentAgendaDay.tsx",
+      "hash": "10327c6d0280689b51fd2f23154460d6efd080ea"
+    },
+    {
+      "file": "src/pages/incidents/IncidentAgendaPanel.tsx",
+      "hash": "5ac756bc38430e0edabb4281ab0600d9aa30d7c2"
+    },
+    {
+      "file": "src/pages/incidents/IncidentAgendaWeek.tsx",
+      "hash": "cf0b8a43037fdd8cd6b2ba1e652f4cf5b7bccede"
+    },
+    {
+      "file": "src/pages/incidents/InsuranceBankPaymentsPanel.tsx",
+      "hash": "2b05d119830dafe3d7bb24a27dcab4ecdee6f3ba"
+    },
+    {
+      "file": "src/pages/incidents/collisionBalanceRules.ts",
+      "hash": "8654156f053830919a42305add79ba39eec0c9a6"
+    },
+    {
+      "file": "src/pages/incidents/incidentAgenda.css",
+      "hash": "23e754044df49d210d63feab97819cd234f19895"
+    },
+    {
+      "file": "src/pages/incidents/incidentAgendaCalendarRules.ts",
+      "hash": "798d3bc5c7bc525930c2bc039929d59e2477c1aa"
+    },
+    {
+      "file": "src/pages/incidents/incidentAgendaDayRules.ts",
+      "hash": "95d5615c73ccb6aacc5a5b728826a14842541e76"
+    },
+    {
+      "file": "src/pages/incidents/incidentAgendaRules.ts",
+      "hash": "e1f45b6f32b8457dedf15f1c5c91b081964da610"
+    },
+    {
+      "file": "src/pages/incidents/incidentAgendaWeekRules.ts",
+      "hash": "97ade254eac2b5523117c6064aa753f24a26360b"
+    },
+    {
+      "file": "src/pages/incidents/incidentDocumentation.ts",
+      "hash": "0ef6f55635c348faa7e4500b0639f22a52c8c30c"
+    },
+    {
+      "file": "src/pages/incidents/incidentFilterRules.ts",
+      "hash": "4e183c35edeff8160268726deb143bda5b401962"
+    },
+    {
+      "file": "src/pages/incidents/incidentFilters.css",
+      "hash": "78366aa59139b8367c6669bf0f1a589103f6bdc4"
+    },
+    {
+      "file": "src/pages/incidents/incidentIntakeRules.ts",
+      "hash": "de84011e7bd344dadda999bf4e5b84a28b1afabd"
+    },
+    {
+      "file": "src/pages/incidents/insurancePaymentMatching.ts",
+      "hash": "12d250610d26e28a5e1afae84143855c3d47cd57"
+    },
+    {
+      "file": "src/pages/incidents/judicialCaseNavigation.ts",
+      "hash": "e31c3bf994714487c22bf8d5707453ff73c02566"
+    },
+    {
+      "file": "src/pages/incidents/judicialCaseTimeline.ts",
+      "hash": "aeddc0e977b824019e192fd9857c1b2bb25723ba"
+    },
+    {
+      "file": "src/pages/incidents/pendingDestinationRules.ts",
+      "hash": "eca450b0d111b042aa6f9d22022817b62919e3be"
+    },
+    {
+      "file": "src/pages/incidents/useIncidentAgenda.ts",
+      "hash": "5e7710cdc77e16941cae4de16b27695a7f8b8585"
+    },
+    {
+      "file": "src/pages/payments/CashClosingPanel.tsx",
+      "hash": "092e4e25519ca76d4d8a6bcf05d54c363bd99372"
+    },
+    {
+      "file": "src/pages/payments/DailyIncomePanel.tsx",
+      "hash": "004f374c30bb2ddac2123e280650e45b3e9e3a15"
+    },
+    {
+      "file": "src/pages/payments/NotifiedPaymentsPanel.tsx",
+      "hash": "4d156d18fe5c81cb8afba444297e4052d68026cd"
+    },
+    {
+      "file": "src/pages/payments/PaymentDialogs.tsx",
+      "hash": "2bc9b563688c67a01d577c158ed23d32fca00f42"
+    },
+    {
+      "file": "src/pages/payments/PaymentHistoryPanel.tsx",
+      "hash": "f45d7e1a00cf424cdbeab1be94306ce8d9c646e9"
+    },
+    {
+      "file": "src/pages/payments/PaymentsTabs.tsx",
+      "hash": "35c44d32e9f23c9ed7e0deee85e81d4b59e24c94"
+    },
+    {
+      "file": "src/pages/payments/PendingBankPanel.tsx",
+      "hash": "cf190e4463254183d31dcc807003ae12f4e2fe27"
+    },
+    {
+      "file": "src/pages/payments/PendingBankReview.tsx",
+      "hash": "7ecc9cdc155518591d2e3b5052a0d76806a86df1"
+    },
+    {
+      "file": "src/pages/payments/PendingCardsPanel.tsx",
+      "hash": "b73b34090dc8077fec6bd44b7d81ad27c8c58629"
+    },
+    {
+      "file": "src/pages/payments/RegisterPaymentPanel.tsx",
+      "hash": "076244e7ab2249107ea9d5cbc6548a5d91ccc6f7"
+    },
+    {
+      "file": "src/pages/payments/bankCsvImport.ts",
+      "hash": "b859745adb7979d2d768505027cb5dcffde0912a"
+    },
+    {
+      "file": "src/pages/payments/bankPaymentRules.ts",
+      "hash": "d441fe4312f3542fcf067f744e8e704d014b2005"
+    },
+    {
+      "file": "src/pages/payments/chargeCloseReport.ts",
+      "hash": "6771a51bda50a721d8f38ea085dfaca815c6328f"
+    },
+    {
+      "file": "src/pages/payments/dailyIncomeRules.ts",
+      "hash": "46019d14cd3bffa579911e9a9f7cb15bb481b7d7"
+    },
+    {
+      "file": "src/pages/payments/manualPaymentWorkflow.ts",
+      "hash": "88fc518156d11ae9c9684497d7432bac8c1434ba"
+    },
+    {
+      "file": "src/pages/payments/paymentConstants.ts",
+      "hash": "f38ecd0a934e6812a326c7bb104cfba3042fc3d1"
+    },
+    {
+      "file": "src/pages/payments/paymentHistory.ts",
+      "hash": "f1404814d72c158628416bbc49419af7ea58caf4"
+    },
+    {
+      "file": "src/pages/payments/paymentPersistenceErrors.ts",
+      "hash": "6f635b5b0d13b9d6ef0349a05ad4624793be8ee2"
+    },
+    {
+      "file": "src/pages/payments/paymentRules.ts",
+      "hash": "1b24e3e19a4422740855c068f1b0db23facc21a4"
+    },
+    {
+      "file": "src/pages/payments/paymentStorage.ts",
+      "hash": "c7b76121264a6b29f9e36bf15a915ca08263ab48"
+    },
+    {
+      "file": "src/pages/payments/paymentTypes.ts",
+      "hash": "20b4503dc3eddebfdc7e0f542ceec2c1f44ca028"
+    },
+    {
+      "file": "src/pages/payments/pendingBankRules.ts",
+      "hash": "8f7459efef8c172d75058ba29243710825a0e929"
+    },
+    {
+      "file": "src/pages/payments/useCashClosing.ts",
+      "hash": "cf0ec163b358a46f3f4b1346f33d0cefb998e3f5"
+    },
+    {
+      "file": "src/pages/payments/useCloudPaymentHistory.ts",
+      "hash": "37e761380e3d642382a9003cb43753a3dda4b689"
+    },
+    {
+      "file": "src/pages/payments/useNotifiedPayments.ts",
+      "hash": "02d7f6741bf7c28a83e2e6c8ccc6c5d45eddb4fb"
+    },
+    {
+      "file": "src/pages/payments/usePaymentPersistence.ts",
+      "hash": "7f174dcdb46cd50e5e9e8ae6469b6ace50df9720"
+    },
+    {
+      "file": "src/pages/payments/usePaymentsNavigation.ts",
+      "hash": "fb3c124b05da2356e08b5fd1b16cf5968a216de8"
+    },
+    {
+      "file": "src/pages/payments/usePendingBankWorkflow.ts",
+      "hash": "d99bd536d60bcd07a143b7dbf64af64581a88c6c"
+    },
+    {
+      "file": "src/pages/payments/usePendingCards.ts",
+      "hash": "53e61b17a4416dc8463a990871b50d5a7185cf30"
+    },
+    {
+      "file": "src/pages/payments/useRouteReviewNotifications.ts",
+      "hash": "ff7c8a3cda6d688b13f8b1d9526ba9d101388252"
+    },
+    {
+      "file": "src/pages/receivables/ReceivableDetailModal.tsx",
+      "hash": "7738c1922a807bde862b8e0bf2eb6083f08cff6b"
+    },
+    {
+      "file": "src/pages/receivables/ReceivableTableRow.tsx",
+      "hash": "f5c584a078a26e5f397210986d5f2d68b2a1a544"
+    },
+    {
+      "file": "src/pages/receivables/ReceivablesAgingReport.tsx",
+      "hash": "15c9fd6427269372eb21f16ed2ba8d990cddb0e1"
+    },
+    {
+      "file": "src/pages/receivables/ReceivablesCutProgressPanel.tsx",
+      "hash": "7dde293a486d8c836f4268375bc2c87e49fca853"
+    },
+    {
+      "file": "src/pages/receivables/ReceivablesFiltersPanel.tsx",
+      "hash": "c2dcbdee28591facfbec2a36d646c2e94283e89d"
+    },
+    {
+      "file": "src/pages/receivables/ReceivablesLedgerTable.tsx",
+      "hash": "4f9dfcdab2e86d51cdecf8a805d5d1be42f4a7f4"
+    },
+    {
+      "file": "src/pages/receivables/ReceivablesPriorityList.tsx",
+      "hash": "f4549a68d80689200e792ad85d9ceaa1d10f007b"
+    },
+    {
+      "file": "src/pages/receivables/WhatsAppPhoneModal.tsx",
+      "hash": "15c00375cd27a4c841626d106d04adf6b85f77c6"
+    },
+    {
+      "file": "src/pages/receivables/incidentReceivableActions.ts",
+      "hash": "1eaa63b7a099216710ccfd580515734d4249c170"
+    },
+    {
+      "file": "src/pages/receivables/productionSnapshot.css",
+      "hash": "d61672348856f4a8fbc89e07c0e46fc93adc914f"
+    },
+    {
+      "file": "src/pages/receivables/receivablePaymentAlerts.ts",
+      "hash": "a3136df2f26771759b567e4771b9666a5963cf51"
+    },
+    {
+      "file": "src/pages/receivables/receivableRiskSignals.ts",
+      "hash": "c5183f8a12e6013ab4b1059e49ed9dd0ce50dd5b"
+    },
+    {
+      "file": "src/pages/receivables/receivablesAging.css",
+      "hash": "9094db8d85c3f9721314f29a386c03a594dca89f"
+    },
+    {
+      "file": "src/pages/receivables/receivablesAging.ts",
+      "hash": "931627c147595de02ace8ff7d6a7431e437ad065"
+    },
+    {
+      "file": "src/pages/receivables/receivablesAgingExport.ts",
+      "hash": "26f888e2c53300741919ab074642638a41de4e91"
+    },
+    {
+      "file": "src/pages/receivables/receivablesPageRules.ts",
+      "hash": "6299a2f6fafa98fea16261ce850f995082041e68"
+    },
+    {
+      "file": "src/pages/receivables/receivablesPriority.css",
+      "hash": "ee3b5c1f5e54457c45c1a5190fddaf7b635d3dd8"
+    },
+    {
+      "file": "src/pages/receivables/receivablesPriority.ts",
+      "hash": "91c379c7c134431c7efc90b92a657814cef48e8d"
+    },
+    {
+      "file": "src/pages/receivables/receivablesResponsive.css",
+      "hash": "c0be3274005abf55ded6a1f691c7a03b7e32ff8c"
+    },
+    {
+      "file": "src/pages/receivables/receivablesTypes.ts",
+      "hash": "af5a62fcbc2b5be9dfbe5481cd4797d2baace5ae"
+    },
+    {
+      "file": "src/pages/receivables/routeCollectionExport.ts",
+      "hash": "e6c2592bb44e8ddbaf9d3a3732485fbc68c8539c"
+    },
+    {
+      "file": "src/pages/receivablesV2/ReceivablesCutProgressPanel.tsx",
+      "hash": "7dde293a486d8c836f4268375bc2c87e49fca853"
+    },
+    {
+      "file": "src/pages/receivablesV2/receivablesPriority.css",
+      "hash": "ee3b5c1f5e54457c45c1a5190fddaf7b635d3dd8"
+    },
+    {
+      "file": "src/pages/receivablesV2/AdminCollectionOverview.tsx",
+      "hash": "0ea21cba786ea610f809d2fcdc5530ab8ad71d52"
+    },
+    {
+      "file": "src/pages/receivablesV2/ClientTenureBanner.tsx",
+      "hash": "b24ce4e56f6785f3f48ca4befda2b576f6bba60e"
+    },
+    {
+      "file": "src/pages/receivablesV2/CollectionRoundSummary.tsx",
+      "hash": "4621c0fce4b40bd39baf728779215bc68ab5b0be"
+    },
+    {
+      "file": "src/pages/receivablesV2/DayMonthYearInput.tsx",
+      "hash": "baa25750776b918b0722d0a460afded502f3ba82"
+    },
+    {
+      "file": "src/pages/receivablesV2/EditPendingPromise.tsx",
+      "hash": "41d0b87f6adab9579b72f11f3cb729968c952f23"
+    },
+    {
+      "file": "src/pages/receivablesV2/FirstContactSummary.tsx",
+      "hash": "5a8068a2bc3dd797fb9836ead34f8b8c18841d17"
+    },
+    {
+      "file": "src/pages/receivablesV2/FixedHourField.tsx",
+      "hash": "6092da380cbc78e63861b34ad29bf9c83c2e5feb"
+    },
+    {
+      "file": "src/pages/receivablesV2/ImportantClientNote.tsx",
+      "hash": "fa5aebf27976f3533f01cdda34c92adaac47d42b"
+    },
+    {
+      "file": "src/pages/receivablesV2/ManagementComment.tsx",
+      "hash": "aec8abf3afdbb04954936536de796ffb68d60865"
+    },
+    {
+      "file": "src/pages/receivablesV2/OperationalReviewForm.tsx",
+      "hash": "df10a4b6398642d8b977fe9347ea19c3d7072243"
+    },
+    {
+      "file": "src/pages/receivablesV2/PaidUpNotice.tsx",
+      "hash": "c565d7308b6e59fb5307663be5cb8766b30163da"
+    },
+    {
+      "file": "src/pages/receivablesV2/PaymentReviewForm.tsx",
+      "hash": "af1b277d19a6f7ca671d5fa1c98a47ee59046252"
+    },
+    {
+      "file": "src/pages/receivablesV2/PendingPromises.tsx",
+      "hash": "29e03a9c2cf73cb76a0fa9558ed672d6f99ce830"
+    },
+    {
+      "file": "src/pages/receivablesV2/PortfolioAgreement.tsx",
+      "hash": "f03aaadf9860c84c4d2fa7373da938e0537cd3dd"
+    },
+    {
+      "file": "src/pages/receivablesV2/PreviousUnitReview.tsx",
+      "hash": "830763641e1779244ea43e8a3e53e662f8d866c5"
+    },
+    {
+      "file": "src/pages/receivablesV2/PromiseFollowupForm.tsx",
+      "hash": "a582ed19a8a72004cec0cb1a1d9938b182fe30fb"
+    },
+    {
+      "file": "src/pages/receivablesV2/ReceivableDetailModal.tsx",
+      "hash": "d6a4ec844c964ed1b4faba20fba876cd8a5b2ab8"
+    },
+    {
+      "file": "src/pages/receivablesV2/ReceivableTableRow.tsx",
+      "hash": "78bdaaa7775d4f12fcd0e974653bfae2b8baa812"
+    },
+    {
+      "file": "src/pages/receivablesV2/ReceivablesCollectorAccess.tsx",
+      "hash": "80743df72699059a09b3e6e752d7b7d099a078a5"
+    },
+    {
+      "file": "src/pages/receivablesV2/ReceivablesDemo.tsx",
+      "hash": "879f2fe61925d116487182e9b10550b797b054b5"
+    },
+    {
+      "file": "src/pages/receivablesV2/ReceivablesFiltersPanel.tsx",
+      "hash": "136ae2cce05ce444b8a52db747e3b6941326fc64"
+    },
+    {
+      "file": "src/pages/receivablesV2/ReceivablesLedgerTable.tsx",
+      "hash": "a9e0a307d1859a39b0c0bccb5a04d38925d53b01"
+    },
+    {
+      "file": "src/pages/receivablesV2/ReceivablesPriorityList.tsx",
+      "hash": "e36365926691a7b87237c74c78a70689151499cf"
+    },
+    {
+      "file": "src/pages/receivablesV2/ReceivablesRoundTrial.tsx",
+      "hash": "0a00bc5449debf66ff304d8f87d68081ee12a0ed"
+    },
+    {
+      "file": "src/pages/receivablesV2/ReminderForm.tsx",
+      "hash": "6e12403013f46a0a50cb33fd44f201208efbe25c"
+    },
+    {
+      "file": "src/pages/receivablesV2/UnansweredActionForm.tsx",
+      "hash": "55345971d9d6f8302931a4edad4b51f2d8de9eaa"
+    },
+    {
+      "file": "src/pages/receivablesV2/UnansweredUnits.tsx",
+      "hash": "cd8de420ff20230fe86dc6370912cc54e9d1160a"
+    },
+    {
+      "file": "src/pages/receivablesV2/VerifiedPaymentReview.tsx",
+      "hash": "21b210a81690e124c1559028f7016a4e575a6c7b"
+    },
+    {
+      "file": "src/pages/receivablesV2/WhatsAppPhoneModal.tsx",
+      "hash": "5a79bf596ca49eb6fdee6dcd7d0e68f5aa47a0bb"
+    },
+    {
+      "file": "src/pages/receivablesV2/adminCollectionOverview.css",
+      "hash": "f7235a137ba34cee88e838e2eb07cb9709a86a28"
+    },
+    {
+      "file": "src/pages/receivablesV2/collectionAction.ts",
+      "hash": "83f29197f7be843e00bdda0e5cf2ae5b48fbb3d0"
+    },
+    {
+      "file": "src/pages/receivablesV2/collectionAmountDue.ts",
+      "hash": "8f0ab6d4d882768e76229da59b5e3bedd2352e64"
+    },
+    {
+      "file": "src/pages/receivablesV2/collectionRoundSummary.css",
+      "hash": "ad8ba711195c5349a7af2c9d2178c0598f6fe59b"
+    },
+    {
+      "file": "src/pages/receivablesV2/firstContactSummary.css",
+      "hash": "9ee7a9760b571e795235df9a66db1240b720ab8c"
+    },
+    {
+      "file": "src/pages/receivablesV2/incidentReceivableActions.ts",
+      "hash": "2cf5d9c4897a16ad4084e34c296b6ba55d42beaa"
+    },
+    {
+      "file": "src/pages/receivablesV2/operationalReview.css",
+      "hash": "ea3ec23c7aaa8e37199e6e60c438e5889ce2db02"
+    },
+    {
+      "file": "src/pages/receivablesV2/operationalReview.ts",
+      "hash": "353ad90ebdbe1292d5972e67ea8170a061c7f468"
+    },
+    {
+      "file": "src/pages/receivablesV2/paidUpNotice.css",
+      "hash": "41bea041a8069c98ca273f417a43943e383af007"
+    },
+    {
+      "file": "src/pages/receivablesV2/paymentReview.ts",
+      "hash": "45e0a412eed0e4c8b7d9e6c7fc02d8f6881e4d87"
+    },
+    {
+      "file": "src/pages/receivablesV2/paymentReviewLayout.css",
+      "hash": "0406b7948ba62dfde65f1d2d6b17c59f982e33ff"
+    },
+    {
+      "file": "src/pages/receivablesV2/pendingPromises.css",
+      "hash": "d26c89499a8b92ccb494a3e3653f49b5c0f2ac95"
+    },
+    {
+      "file": "src/pages/receivablesV2/promiseFollowup.ts",
+      "hash": "63131b9d4fb9de5818345e3c46781b9a8b21df5c"
+    },
+    {
+      "file": "src/pages/receivablesV2/receivablePaymentAlerts.ts",
+      "hash": "66d27f499ff0a6e6ea90c9145822ce6bacaf8c53"
+    },
+    {
+      "file": "src/pages/receivablesV2/receivableRiskSignals.ts",
+      "hash": "ed9bfb0879618a5823ba0d1893728246b62c1c6c"
+    },
+    {
+      "file": "src/pages/receivablesV2/receivablesCollectorAccess.css",
+      "hash": "197e24bb686f435107df49e5123a13caad915b72"
+    },
+    {
+      "file": "src/pages/receivablesV2/receivablesPageRules.ts",
+      "hash": "dba05fb91efe1d02d1f3a1b499933f46bf7416e8"
+    },
+    {
+      "file": "src/pages/receivablesV2/receivablesPriority.ts",
+      "hash": "4132929a6e06d905f61c01bfdcbad4d84304001e"
+    },
+    {
+      "file": "src/pages/receivablesV2/receivablesResponsive.css",
+      "hash": "0705d7d945745426266a151202526c1deb37967d"
+    },
+    {
+      "file": "src/pages/receivablesV2/receivablesTypes.ts",
+      "hash": "69c08bfd14a354fbd08be66319ccbc002348af77"
+    },
+    {
+      "file": "src/pages/receivablesV2/rentLetters.ts",
+      "hash": "0aba8e455142bdcd743de6b08669dd64ef434b1e"
+    },
+    {
+      "file": "src/pages/receivablesV2/routeCollectionExport.ts",
+      "hash": "bf1ea76a6571236750874a740a7512e05874ffd1"
+    },
+    {
+      "file": "src/pages/receivablesV2/usePromiseSchedule.ts",
+      "hash": "a650d98be34d206c8140b5ca09b2c3c880cfd03a"
+    },
+    {
+      "file": "src/pages/receivablesV2/workdayClock.ts",
+      "hash": "17e14a4f484f752ebc40c3744bee7f8bde1bdadf"
+    },
+    {
+      "file": "src/pages/receivablesV2/workdayProgress.ts",
+      "hash": "22ffe5d1a0f5588a8bf9047bf68148ecd4198bae"
+    },
+    {
+      "file": "src/pages/routeManagedCompactList.css",
+      "hash": "a118c35247c3993ffa9b9767e42e1d0db6547f4b"
+    },
+    {
+      "file": "src/pages/routeSearchLayout.css",
+      "hash": "13b8e1da92bc4d188ba04d90fd00aeaa9012a61a"
+    },
+    {
+      "file": "src/pages/routeTimeUrgency.css",
+      "hash": "84efdaac79e27c9e81e2c8c4f51f9c4d92a6d433"
+    },
+    {
+      "file": "src/pages/settings/BackupSettingsPanels.tsx",
+      "hash": "1467bb49b0deb0a0e565d830afa5c0830f1d2486"
+    },
+    {
+      "file": "src/pages/settings/BankRulesSettingsPanel.tsx",
+      "hash": "b698d7e68fdd171baeed59b2dd30f3dbdd27a84d"
+    },
+    {
+      "file": "src/pages/settings/FinesSettingsPanel.tsx",
+      "hash": "cf61a92d89073df70e162008d6aecbba88c9a590"
+    },
+    {
+      "file": "src/pages/settings/LateFeeSettingsPanel.tsx",
+      "hash": "aff9768d997c774f687d48c3f49fbe9461253a6c"
+    },
+    {
+      "file": "src/pages/settings/OtherChargesSettingsPanel.tsx",
+      "hash": "742d5d5738fd35c2e872312083a1ec4dfd400345"
+    },
+    {
+      "file": "src/pages/settings/ReceivablesCollectorPinsSettingsPanel.css",
+      "hash": "284c3f30ac616d6656f142f12d1aa27fc154dba8"
+    },
+    {
+      "file": "src/pages/settings/ReceivablesCollectorPinsSettingsPanel.tsx",
+      "hash": "ba62f39225c84b8ac1a63e2cfd0863a255302eb9"
+    },
+    {
+      "file": "src/pages/settings/TicketsSettingsPanel.tsx",
+      "hash": "063972a4e90b52851a10f9a18ba65ba2a7a9b554"
+    },
+    {
+      "file": "src/pages/settings/UserPermissionsSettingsPanel.tsx",
+      "hash": "d56824b762260048a43c1d8735e937a379c0c991"
+    },
+    {
+      "file": "src/pages/settings/userSettingsRules.ts",
+      "hash": "332b08e6fc7f13076878eb52abbd787f2fe172aa"
+    },
+    {
+      "file": "src/paymentPromises.ts",
+      "hash": "207ff3d5181d57a1d32e035cc44fe5fa86b198f3"
+    },
+    {
+      "file": "src/persistenceMode.ts",
+      "hash": "da075612943a8e710d197a5c219b60b0d2b5e9a9"
+    },
+    {
+      "file": "src/provisionalRentals.ts",
+      "hash": "b41af07aa1d595a62b920599f7d1148659eb106f"
+    },
+    {
+      "file": "src/receiptAmountDetection.ts",
+      "hash": "d3147c5cb0c629bf988af7f3002ad8fc2b05953f"
+    },
+    {
+      "file": "src/receivables.ts",
+      "hash": "9c36a81eace53c924a7686570e6da3ab854b6248"
+    },
+    {
+      "file": "src/receivablesCollectorAccess.ts",
+      "hash": "9f60ad793d958cd3b2c47124018beac7039fb238"
+    },
+    {
+      "file": "src/receivablesLegacy.ts",
+      "hash": "4f5f9a970256b119f156ef52791084e6d591b4e9"
+    },
+    {
+      "file": "src/receivablesV2.ts",
+      "hash": "9f62756813ef4987a161bdd44d5f16f395bc425f"
+    },
+    {
+      "file": "src/receivablesV2CollectorAccess.ts",
+      "hash": "0944905e6ca8482158adff15da904f5e42751b80"
+    },
+    {
+      "file": "src/routeDeltaTracking.ts",
+      "hash": "255e6cc9d9c60b053232465e55c736c968ab809e"
+    },
+    {
+      "file": "src/routeFeatures.ts",
+      "hash": "f9cd533449fc1eda56998255c4f09123ea6b0bb1"
+    },
+    {
+      "file": "src/routeOperatorScope.ts",
+      "hash": "edfff56f0781fa389f6f8ec2e8d7f492c40c1f73"
+    },
+    {
+      "file": "src/routeReviewRules.ts",
+      "hash": "4a39ea140cb30530d750f5c99024c47a72f20b21"
+    },
+    {
+      "file": "src/routeTimeUrgency.ts",
+      "hash": "792251dce2fb5a563ace1bc86541ce5023421db6"
+    },
+    {
+      "file": "src/sellerConsultationLocalDemo.ts",
+      "hash": "c19b9f246b00e1c3d3c6caedc46dd874c72ce37a"
+    },
+    {
+      "file": "src/sellerLeadDocument.ts",
+      "hash": "f1e6b5113c277087f392a63f3ce0907854be6e7e"
+    },
+    {
+      "file": "src/sellerLeadPortalRules.ts",
+      "hash": "f020e6e01f4ae08e8541731c382842b16399f6fd"
+    },
+    {
+      "file": "src/stableSerialize.ts",
+      "hash": "6fdb23cb686f5754b2d0d65c481281713f9c388a"
+    },
+    {
+      "file": "src/storage.ts",
+      "hash": "c7873f2ad781267219b81c079438edf7c214e2cb"
+    },
+    {
+      "file": "src/storage/coreStorage.ts",
+      "hash": "252dcb4c3da7465bc9029630d33c39d861ce35af"
+    },
+    {
+      "file": "src/storage/indexedDbStorage.ts",
+      "hash": "76ab90f35e6a39a48bfdcec10fee67547129f215"
+    },
+    {
+      "file": "src/storage/mirrorStorage.ts",
+      "hash": "0129c6b4e21ff48c7f25c2887796a235b43ef76a"
+    },
+    {
+      "file": "src/storage/operationalStorage.ts",
+      "hash": "ddca35cb9e2c18691c6862ced1a66f4922030a43"
+    },
+    {
+      "file": "src/styles.css",
+      "hash": "f40aef4e0c6585e7910f8c4852675d3343cfd247"
+    },
+    {
+      "file": "src/types.ts",
+      "hash": "702482e3627183e1a3a7e67a4035c66171a7e624"
+    },
+    {
+      "file": "src/vite-env.d.ts",
+      "hash": "7053f35360e376aabc5a5a99069272193dd7150a"
+    },
+    {
+      "file": "supabase/01-auth-roles.sql",
+      "hash": "daa531942da1573d547ca3ca62a7558c8c8f695f"
+    },
+    {
+      "file": "supabase/02-cloud-data.sql",
+      "hash": "6219b50215aec5092d299d9152aa18d1d21d468b"
+    },
+    {
+      "file": "supabase/03-cloud-extended.sql",
+      "hash": "7cf62c4b65124ca90343956ffde8f66ed2087e21"
+    },
+    {
+      "file": "supabase/03-street-management-cloud.sql",
+      "hash": "d567f57ab319eb0f0f13a09f39de7c58a299963f"
+    },
+    {
+      "file": "supabase/04-folio-guard.sql",
+      "hash": "97cfeed2d99b634a4ec477f34f4296c14ca40f27"
+    },
+    {
+      "file": "supabase/05-payment-promises-cloud.sql",
+      "hash": "cb740b307c03e8d0b17edc293745d4b9eeb5e0fe"
+    },
+    {
+      "file": "supabase/06-collection-closures-cloud.sql",
+      "hash": "7ff2f88fe3fcbfdf949d35476b88d222a70afddb"
+    },
+    {
+      "file": "supabase/07-shared-data-owner-rls.sql",
+      "hash": "d75907dd2127179e15771b7cdde911d48d33356a"
+    },
+    {
+      "file": "supabase/08-daily-cash-ledger.sql",
+      "hash": "c38cff8ff3d57210f7de4c3e0f3175bc66e8958b"
+    },
+    {
+      "file": "supabase/09-cash-day-counts.sql",
+      "hash": "65ff88946d1cf9621e57d61336c303d4ca768835"
+    },
+    {
+      "file": "supabase/10-assign-ambar-operator.sql",
+      "hash": "dbac9ef067ac8bbebb4611f38b6494d9fb19f0f4"
+    },
+    {
+      "file": "supabase/100-guarded-client-delta-sync.sql",
+      "hash": "f2cbd2be09df49af7ce13763c6a6613c1784d67b"
+    },
+    {
+      "file": "supabase/migrations/20261007000100_guarded_client_delta_sync.sql",
+      "hash": "f2cbd2be09df49af7ce13763c6a6613c1784d67b"
+    },
+    {
+      "file": "supabase/migrations/20261010000100_admin_route_bank_confirmation.sql",
+      "hash": "ae4e812c85121e090c990ef7e11022808e6cac9f"
+    },
+    {
+      "file": "supabase/migrations/20261007000300_lead_documents_storage_phase_one.sql",
+      "hash": "2c6676b02b567d8cf2194da6a52cbd11efdf695b"
+    },
+    {
+      "file": "supabase/migrations/20261008000100_lead_documents_storage_phase_two.sql",
+      "hash": "3caf2c41644cc1282ed491fcd5f2f8a989e3c96e"
+    },
+    {
+      "file": "supabase/migrations/20261009000100_route_custody_exit.sql",
+      "hash": "c5f05be419b54f16ae2331f4b79705d21130decb"
+    },
+    {
+      "file": "supabase/migrations/20261010000200_route_bank_receipt_upsert.sql",
+      "hash": "238c19ead44fa6739305326eb0edbfc5321a419f"
+    },
+    {
+      "file": "supabase/migrations/20261010000300_route_cash_report_link.sql",
+      "hash": "8ac08dcca29da4d3393016b590b1a8f15a97e216"
+    },
+    {
+      "file": "supabase/migrations/20261011000100_visual_route_bank_confirmation.sql",
+      "hash": "5034c48861e0dac7c6094807b7ae8c711686f886"
+    },
+    {
+      "file": "supabase/migrations/20261012000100_route_visual_bank_payment_settlement.sql",
+      "hash": "4b58ba7e279c0f6e7578d13102150e5da79241f1"
+    },
+    {
+      "file": "supabase/migrations/20261013000100_route_capture_control.sql",
+      "hash": "243f350a79ebdf416ea6a37d47342607ae85f520"
+    },
+    {
+      "file": "supabase/migrations/20261024000100_insurance_bank_payments.sql",
+      "hash": "38f7528f9a15330aa917f253decef7269b34a03a"
+    },
+    {
+      "file": "supabase/migrations/20261013000200_route_bank_confirmation_timeout_fast_path.sql",
+      "hash": "286e582ebddc775eb1f625bf3feb0451b611098d"
+    },
+    {
+      "file": "supabase/migrations/20261013000400_route_bank_savings_settlement.sql",
+      "hash": "6a60369b81e747f0c84ec373c9e7f71268d09199"
+    },
+    {
+      "file": "supabase/migrations/20261013000300_route_capture_auto_start.sql",
+      "hash": "ba45fd0c1a1e886d9b0901d43aa4b898fb3c5b74"
+    },
+    {
+      "file": "supabase/migrations/20261014000100_route_pty_delta_assignment.sql",
+      "hash": "0ae9178ef718273ed71ff4124cb0ada92d69aa3f"
+    },
+    {
+      "file": "supabase/migrations/20261019000100_other_charges_retention_checkpoints.sql",
+      "hash": "31f27892e4596782f8faf0c3bbcd52ea2d696798"
+    },
+    {
+      "file": "supabase/migrations/20261015000100_receivables_route_removal.sql",
+      "hash": "eb001ef83d31c500f54327c27c87470860a477c3"
+    },
+    {
+      "file": "supabase/migrations/20261014000400_seller_lead_portal_availability.sql",
+      "hash": "58a9f9b156203750e69c76c2d049889666e66d98"
+    },
+    {
+      "file": "supabase/migrations/20261015000200_route_delta_client_restrictions.sql",
+      "hash": "6b9bfb7eebe47c1e0f6b22159c3508482beabb06"
+    },
+    {
+      "file": "supabase/migrations/20261022000100_atomic_payment_deletion.sql",
+      "hash": "305425645944426f4b4974efbc74b05d214bd4e2"
+    },
+    {
+      "file": "supabase/migrations/20261022000200_payment_deletion_fast_paths.sql",
+      "hash": "d9262267ec0d91057adfbdc457341840aac5da8f"
+    },
+    {
+      "file": "supabase/migrations/20261024000200_client_portal.sql",
+      "hash": "3c1c1ce72ce586edb3d870e804e64a81cf1fd8b0"
+    },
+    {
+      "file": "supabase/migrations/20261024000150_insurance_bank_payments_forwarding_fix.sql",
+      "hash": "848ff51bee8f71091faa4b7bee5741765ae10c15"
+    },
+    {
+      "file": "supabase/migrations/20261024000300_route_other_charges_retention_read.sql",
+      "hash": "9ed8ccb6a6ef4306df7c2ff7a2c12dbbac9d7215"
+    },
+    {
+      "file": "supabase/migrations/20261026000100_active_route_delta_availability.sql",
+      "hash": "326791b69d3e9ab070f88e6a3bc4d69095334772"
+    },
+    {
+      "file": "supabase/migrations/20261028000400_fleet_identity_uniqueness.sql",
+      "hash": "9cd325d8acaaafbca2a31a42a7a932f9b6d26c64"
+    },
+    {
+      "file": "supabase/migrations/20261104000100_seller_lead_ocr_identity.sql",
+      "hash": "2b07c207b4fb63d8c9714f836c8f6b899476327a"
+    },
+    {
+      "file": "supabase/migrations/20261028000500_fleet_key_coded.sql",
+      "hash": "bb5cfdbf2f2cacf3b98128e161b112b15dc3b721"
+    },
+    {
+      "file": "supabase/migrations/20261104000200_seller_consultation_attribution.sql",
+      "hash": "069a4cb50570eceb1cb82ed9b1f42d6d44f36c91"
+    },
+    {
+      "file": "supabase/migrations/20261030000200_fleet_panapass_number.sql",
+      "hash": "34c6f7a366362004499b9fd17b6af17d16ee187d"
+    },
+    {
+      "file": "supabase/migrations/20261104000300_receivables_payment_history_fast_path.sql",
+      "hash": "443ac8c210e9f410663701a27b3e37f2edf94ec5"
+    },
+    {
+      "file": "supabase/migrations/20261104000400_receivables_latest_non_discount_fast_path.sql",
+      "hash": "7b9065ef9356cedaedfbc1f139582392417d58c0"
+    },
+    {
+      "file": "supabase/migrations/20261105000100_route_release_amount_after_confirmed_payment.sql",
+      "hash": "f3a01b96e235de7cf5558f94fe6f1cd5c8c48733"
+    },
+    {
+      "file": "supabase/migrations/20261112000100_route_delta_removal_guard.sql",
+      "hash": "77fe2f2394f68bedcd1ee470e06fe2c3bb193b6a"
+    },
+    {
+      "file": "supabase/migrations/20261112000200_sync_delta_with_standard_route.sql",
+      "hash": "0c7c7a63ceaf193c07138c7ce1c0fb9c4c76842d"
+    },
+    {
+      "file": "supabase/migrations/20261116000100_receivables_collector_workday.sql",
+      "hash": "3e9984910b4efbd1c7777786b32e2b2978cd5750"
+    },
+    {
+      "file": "supabase/migrations/20261116000200_remove_receivables_daily_fleet_review.sql",
+      "hash": "5b33094e11ba0336a7a5dc922306c92b9504f6b3"
+    },
+    {
+      "file": "supabase/migrations/20261118000100_payment_latest_rebuild_fast_path.sql",
+      "hash": "23763483bb03cae0cbf2b522df25932c6522e7a4"
+    },
+    {
+      "file": "supabase/migrations/20261124000100_allow_fleet_retirement_with_open_incidents.sql",
+      "hash": "46b97c287dd4d6b467c03a0b191e9570b7d468c7"
+    },
+    {
+      "file": "supabase/migrations/20261124000300_startup_read_rls_fast_path.sql",
+      "hash": "7276ea648bdc34560f0335217a644258cd01eb42"
+    },
+    {
+      "file": "supabase/migrations/20261124000400_startup_payment_read_rls_fast_path.sql",
+      "hash": "76270a507772e90dc62a87e3e9c2325974a2e9fd"
+    },
+    {
+      "file": "supabase/migrations/20261124000500_startup_mirror_read_rls_fast_path.sql",
+      "hash": "d765e6abfe04f8450624d65cffe0c216d8263cfd"
+    },
+    {
+      "file": "supabase/migrations/20261124000600_startup_audit_read_rls_fast_path.sql",
+      "hash": "275464bb943499b3cf43e8e447502c98ffc53073"
+    },
+    {
+      "file": "supabase/migrations/20261124000700_cloud_mirror_read_snapshot.sql",
+      "hash": "433f2767b47159880d536d0aea97a6771fae9e9c"
+    },
+    {
+      "file": "supabase/migrations/20261125000100_validated_clients_snapshot.sql",
+      "hash": "bebffc6a92323c62391585dc27104bdc26a6af38"
+    },
+    {
+      "file": "supabase/migrations/20261125000200_control_units_read_snapshot.sql",
+      "hash": "76274b06c638897af21ab5a03cc051efefc019b7"
+    },
+    {
+      "file": "supabase/migrations/20261125000300_initial_payments_read_snapshot.sql",
+      "hash": "d9a0edcebd0947f906acbf29d89aaf544b8f1b74"
+    },
+    {
+      "file": "supabase/migrations/20261205000100_incident_agenda.sql",
+      "hash": "7282598a7fac20615525cc05c4b1bf9282392177"
+    },
+    {
+      "file": "supabase/migrations/20260901000200_shared_seller_lead_portal.sql",
+      "hash": "caa3f0cb7ac89de0714179997cdd42f61e08f4f1"
+    },
+    {
+      "file": "supabase/migrations/20260901000300_seller_cedula_digits_only.sql",
+      "hash": "4d9a0d82ffbae04cd5db5d7d7b2d956b8ab887e6"
+    },
+    {
+      "file": "supabase/migrations/20260902000100_leads_fast_read.sql",
+      "hash": "dc353f4b46c999afa2e506e9dc7393345b28fc6c"
+    },
+    {
+      "file": "supabase/migrations/20260904000100_route_payment_reports.sql",
+      "hash": "f96731bb013c0e57e6460a5a1e40e62b08aba3ab"
+    },
+    {
+      "file": "supabase/migrations/20260904000200_route_mixed_payment_reports.sql",
+      "hash": "52a20278902b95c0d53dd71867df1f0885d9871d"
+    },
+    {
+      "file": "supabase/migrations/20260904000300_route_assignment_change.sql",
+      "hash": "802d6c2ed4e956cfc4824e8b70e2a81676b6d237"
+    },
+    {
+      "file": "supabase/migrations/20260905000100_route_vehicle_custody.sql",
+      "hash": "eb41c599e0d3d46f8e9d99db521953e802587e15"
+    },
+    {
+      "file": "supabase/migrations/20260905000200_route_followup_payment_reports.sql",
+      "hash": "2640b259be112cee24123ef797c7e54984293c47"
+    },
+    {
+      "file": "supabase/migrations/20260905000300_auto_publish_route.sql",
+      "hash": "e91ee77acb0476d764b29f3155443146aa736950"
+    },
+    {
+      "file": "supabase/migrations/20260905000400_shared_route_report_read.sql",
+      "hash": "f0ff886d7e6399f026fede40a3b76e1da4f73491"
+    },
+    {
+      "file": "supabase/migrations/20260906000100_route_inactive_status.sql",
+      "hash": "55139c44ed6130a8fbd1fb231d0be223cc38e557"
+    },
+    {
+      "file": "supabase/migrations/20260907000100_pending_cash_fast_path.sql",
+      "hash": "eee2fbac98f7a7b54e6ddfd61cc4a8949508ec65"
+    },
+    {
+      "file": "supabase/migrations/20260907000200_route_bank_savings_reconciliation.sql",
+      "hash": "84bbf95bd077194bc5b5fb818a22749c6ae2cc08"
+    },
+    {
+      "file": "supabase/migrations/20260909000100_collision_documentation_readiness.sql",
+      "hash": "bb60a826321e509c637c5b64d7454465d447bdbd"
+    },
+    {
+      "file": "supabase/migrations/20260909000300_remove_collision_location_requirement.sql",
+      "hash": "f802bde5967cecb2d1307498c5112ed5648361e4"
+    },
+    {
+      "file": "supabase/migrations/20260910000100_payment_delta_groups.sql",
+      "hash": "642b24bce88143485e9c0141fc938dec1bd8e8d0"
+    },
+    {
+      "file": "supabase/migrations/20260910000200_daily_payment_attention.sql",
+      "hash": "d8737f740cd03db4be0627c49642ecf5f3ca47af"
+    },
+    {
+      "file": "supabase/migrations/20260910000300_single_payment_with_receipt.sql",
+      "hash": "42b2ea5adadb59e33b62f2265a8602f087f386ef"
+    },
+    {
+      "file": "supabase/migrations/20260910000400_bulk_payments_with_receipts.sql",
+      "hash": "ca8b5252901e8a21387364e9759b23a11f65efc2"
+    },
+    {
+      "file": "supabase/migrations/20260924000100_fleet_status_timeout_fast_path.sql",
+      "hash": "515752f8ea6b966e3a0435abb00e49687b00e760"
+    },
+    {
+      "file": "supabase/migrations/20260924000200_payment_insert_latest_fast_path.sql",
+      "hash": "ad058c86c4b48910ff2191c5337294b01ed2092d"
+    },
+    {
+      "file": "supabase/migrations/20260926000100_provisional_rental_fleet_integrity.sql",
+      "hash": "e52d153f8e4f21b38f09aa6d2f88d1ce38adeca0"
+    },
+    {
+      "file": "supabase/migrations/20260926000200_payment_metadata_update_fast_path.sql",
+      "hash": "ae0b241ea355e4f89cb0738f6a320328f8c05468"
+    },
+    {
+      "file": "supabase/migrations/20260926000300_dynamic_route_assignment.sql",
+      "hash": "7edba9eec23753798fa4b2d2f57ab37accdb69e2"
+    },
+    {
+      "file": "supabase/migrations/20260926000400_notified_route_review_sync.sql",
+      "hash": "c2c942938b44e4bc2e789c7f258f928c14b62072"
+    },
+    {
+      "file": "supabase/migrations/20260926000500_notified_route_review_backfill.sql",
+      "hash": "734b30b8cdbb475955b93c535ce7072870aed66f"
+    },
+    {
+      "file": "supabase/migrations/20260926000600_route_cash_receipt_delete_cancels_report.sql",
+      "hash": "bbe8f967f13337dc32b9677431223cfdff384b14"
+    },
+    {
+      "file": "supabase/migrations/20260928000200_route_payment_whole_amount_matching.sql",
+      "hash": "be2cb69fa359136f4acfa175b9f8a950d5cb5bd0"
+    },
+    {
+      "file": "supabase/migrations/20261001000100_notified_payment_atomic_consumption.sql",
+      "hash": "807591a792fa7d12b830d83e40d82d6568c37646"
+    },
+    {
+      "file": "supabase/migrations/20261002000100_collision_completion_guard_after_upsert.sql",
+      "hash": "3e78acfed66551f8db71f49d31e6393e2d645e3f"
+    },
+    {
+      "file": "supabase/migrations/20260819000100_fleet_unit_bank_rule_mapping.sql",
+      "hash": "361f1d751e50f4c1c5000d6bd0f2cee85dd9ccc1"
+    },
+    {
+      "file": "supabase/migrations/20260828000100_user_profile_active_status.sql",
+      "hash": "91e56137b071e25b92fe7622cd1480972a449092"
+    },
+    {
+      "file": "supabase/migrations/20260831000100_fleet_unit_lifecycle.sql",
+      "hash": "d323690a23ef44e2c42c8a8e0e5999fe11db5655"
+    },
+    {
+      "file": "supabase/migrations/20260831000200_fix_optional_bank_rule_name.sql",
+      "hash": "74587b369116078d2f62fcf5a80ea7dbddf9a3df"
+    },
+    {
+      "file": "supabase/migrations/20260831000300_unify_incidents_permission.sql",
+      "hash": "0d080806de4fc57f1ac22d250d23811aed27cb1d"
+    },
+    {
+      "file": "supabase/migrations/20260901000100_seller_lead_requests.sql",
+      "hash": "c690ef6cd975c69a14f5cf94bf8a6794ab205d80"
+    },
+    {
+      "file": "supabase/migrations/20260909000200_pending_incident_destination.sql",
+      "hash": "2f7fcf3f873a096f848b42b7690f232845904c3f"
+    },
+    {
+      "file": "supabase/migrations/20260928000100_route_reporter_payment_scope.sql",
+      "hash": "685012fcef2611a8bb66dc7ca9bed5ffa4a34c6e"
+    },
+    {
+      "file": "supabase/migrations/20261014000200_route_pty_delta2_contingency.sql",
+      "hash": "7187e778fffa1d11d4eb051e4a9b9eeca2f97c55"
+    },
+    {
+      "file": "supabase/migrations/20261014000300_route_wc_fixed_delta2.sql",
+      "hash": "f53e1b4bad9106a7700170a36980296dd9067c3d"
+    },
+    {
+      "file": "supabase/migrations/20261028000100_fleet_catalog.sql",
+      "hash": "7f2b41c75f712dfc4ff141fa674538caaecdadb3"
+    },
+    {
+      "file": "supabase/migrations/20261028000200_fleet_catalog_legacy_unit_edit.sql",
+      "hash": "b628acf80777ff184a1d1dd891a228fe0318f5ef"
+    },
+    {
+      "file": "supabase/migrations/20261028000300_public_fleet_catalog.sql",
+      "hash": "0b17f044d797cb5f119016bc8b4211a0a8bc9fbf"
+    },
+    {
+      "file": "supabase/migrations/20261029000100_fleet_catalog_terms_management.sql",
+      "hash": "5d087494727e595a26aa266ab9f4c857ff751431"
+    },
+    {
+      "file": "supabase/migrations/20261030000100_route_release_amount_edit.sql",
+      "hash": "d0889103189bba2ba34820257e9d04f042f8d017"
+    },
+    {
+      "file": "supabase/migrations/20261103000100_allow_fleet_retirement_with_open_claims.sql",
+      "hash": "bff969f98a87717351c99d89930a6efd1aff6e52"
+    },
+    {
+      "file": "supabase/migrations/20261107000100_route_managed_report_visibility.sql",
+      "hash": "f0a6f5c4f9b10700472c250667859b3a065989f8"
+    },
+    {
+      "file": "supabase/migrations/20261107000200_route_managed_report_admin_only.sql",
+      "hash": "7f05070ea48e261f30675f8479300d4cb3dc526e"
+    },
+    {
+      "file": "supabase/migrations/20261107000300_route_management_outcome.sql",
+      "hash": "e4746df86be867d268d13a8bebb981a396e4495f"
+    },
+    {
+      "file": "supabase/migrations/20261107000400_preserve_route_delta_across_routes.sql",
+      "hash": "67ffd128de7d990a8186c6dc1ac3182a66b844b7"
+    },
+    {
+      "file": "supabase/migrations/20261107000500_route_management_outcome_admin_edit.sql",
+      "hash": "ec707b7f8dbb63bff66eb43ccf4b47507b51fe1b"
+    },
+    {
+      "file": "supabase/migrations/20261107000600_allow_admin_delta_reassignment.sql",
+      "hash": "28e0989309f182b15e89d0653a13331f0b89e33f"
+    },
+    {
+      "file": "supabase/migrations/20261118000200_receivables_operational_review.sql",
+      "hash": "43ab2f273f1d688f26d70b5c25ac7d768d52a2ef"
+    },
+    {
+      "file": "supabase/migrations/20261118000300_cxc_v2_isolated_management.sql",
+      "hash": "a6ceee345c8d8e41c274fd964248f5bc5ab3bdf8"
+    },
+    {
+      "file": "supabase/migrations/20261118000400_cxc_v2_payment_observer_isolation.sql",
+      "hash": "92978552b87ccbd01953dc05f16d69d210f2e06b"
+    },
+    {
+      "file": "supabase/migrations/20261123000100_route_vehicle_details.sql",
+      "hash": "0783a78c38e19c74ba3cb518fbd92bcbbefbf8dc"
+    },
+    {
+      "file": "supabase/migrations/20261123000200_route_admin_actions_and_declarations.sql",
+      "hash": "cbfc70fb3c5a8855383868171f77ed3dececec25"
+    },
+    {
+      "file": "supabase/migrations/20261123000300_route_delta_custody_declaration.sql",
+      "hash": "3148069aaf548c8ba725ed10313cbe66a56bec83"
+    },
+    {
+      "file": "supabase/migrations/20261123000400_route_panapass_reason.sql",
+      "hash": "d3c0219648e58c86511e4ded697540d94ab61d3c"
+    },
+    {
+      "file": "supabase/migrations/20261124000100_cxc_v2_shared_route.sql",
+      "hash": "8120502572aa0fba1289583fbbed2c19e99fa966"
+    },
+    {
+      "file": "supabase/migrations/20261124000200_cxc_v2_shared_route_guard.sql",
+      "hash": "6076b974cf774306fc93dd6e92517f94efd2a5c7"
+    },
+    {
+      "file": "supabase/migrations/20261126000100_fleet_private_documents.sql",
+      "hash": "7e7f1b2225c45a2b4605fc7c70f7f00c3e5a1a4e"
+    },
+    {
+      "file": "supabase/migrations/20261209000100_rent_charge_recoveries.sql",
+      "hash": "5f5c241cc48bf754d7fb9f7bac4b3d1b1f6e32ba"
+    },
+    {
+      "file": "supabase/101-admin-route-bank-confirmation.sql",
+      "hash": "ae4e812c85121e090c990ef7e11022808e6cac9f"
+    },
+    {
+      "file": "supabase/101-daily-contact-attempts-cloud.sql",
+      "hash": "c2d083a8693347d72d979f0685da623f0706f0f8"
+    },
+    {
+      "file": "supabase/102-lead-documents-storage-phase-one.sql",
+      "hash": "2c6676b02b567d8cf2194da6a52cbd11efdf695b"
+    },
+    {
+      "file": "supabase/103-lead-documents-storage-phase-two.sql",
+      "hash": "3caf2c41644cc1282ed491fcd5f2f8a989e3c96e"
+    },
+    {
+      "file": "supabase/104-route-custody-exit.sql",
+      "hash": "c5f05be419b54f16ae2331f4b79705d21130decb"
+    },
+    {
+      "file": "supabase/105-route-bank-receipt-upsert.sql",
+      "hash": "238c19ead44fa6739305326eb0edbfc5321a419f"
+    },
+    {
+      "file": "supabase/106-route-cash-report-link.sql",
+      "hash": "8ac08dcca29da4d3393016b590b1a8f15a97e216"
+    },
+    {
+      "file": "supabase/107-visual-route-bank-confirmation.sql",
+      "hash": "5034c48861e0dac7c6094807b7ae8c711686f886"
+    },
+    {
+      "file": "supabase/108-route-visual-bank-payment-settlement.sql",
+      "hash": "4b58ba7e279c0f6e7578d13102150e5da79241f1"
+    },
+    {
+      "file": "supabase/109-route-capture-control.sql",
+      "hash": "243f350a79ebdf416ea6a37d47342607ae85f520"
+    },
+    {
+      "file": "supabase/11-cash-counts-carry-over.sql",
+      "hash": "2f1d7ea4f882edd8481a4bcf3178f04e5ea8fb89"
+    },
+    {
+      "file": "supabase/11-daily-collection-cloud.sql",
+      "hash": "90327670cd0ea5b915c6dfd0b35b48c83ef1736b"
+    },
+    {
+      "file": "supabase/110-insurance-bank-payments.sql",
+      "hash": "38f7528f9a15330aa917f253decef7269b34a03a"
+    },
+    {
+      "file": "supabase/110-route-bank-confirmation-timeout-fast-path.sql",
+      "hash": "286e582ebddc775eb1f625bf3feb0451b611098d"
+    },
+    {
+      "file": "supabase/111-route-bank-savings-settlement.sql",
+      "hash": "6a60369b81e747f0c84ec373c9e7f71268d09199"
+    },
+    {
+      "file": "supabase/111-route-capture-auto-start.sql",
+      "hash": "ba45fd0c1a1e886d9b0901d43aa4b898fb3c5b74"
+    },
+    {
+      "file": "supabase/112-route-pty-delta-assignment.sql",
+      "hash": "0ae9178ef718273ed71ff4124cb0ada92d69aa3f"
+    },
+    {
+      "file": "supabase/113-other-charges-retention-checkpoints.sql",
+      "hash": "31f27892e4596782f8faf0c3bbcd52ea2d696798"
+    },
+    {
+      "file": "supabase/113-receivables-route-removal.sql",
+      "hash": "eb001ef83d31c500f54327c27c87470860a477c3"
+    },
+    {
+      "file": "supabase/113-seller-lead-portal-availability.sql",
+      "hash": "58a9f9b156203750e69c76c2d049889666e66d98"
+    },
+    {
+      "file": "supabase/114-route-delta-client-restrictions.sql",
+      "hash": "6b9bfb7eebe47c1e0f6b22159c3508482beabb06"
+    },
+    {
+      "file": "supabase/115-atomic-payment-deletion.sql",
+      "hash": "305425645944426f4b4974efbc74b05d214bd4e2"
+    },
+    {
+      "file": "supabase/116-payment-deletion-fast-paths.sql",
+      "hash": "d9262267ec0d91057adfbdc457341840aac5da8f"
+    },
+    {
+      "file": "supabase/117-client-portal.sql",
+      "hash": "3c1c1ce72ce586edb3d870e804e64a81cf1fd8b0"
+    },
+    {
+      "file": "supabase/118-insurance-bank-payments-forwarding-fix.sql",
+      "hash": "848ff51bee8f71091faa4b7bee5741765ae10c15"
+    },
+    {
+      "file": "supabase/118-route-other-charges-retention-read.sql",
+      "hash": "9ed8ccb6a6ef4306df7c2ff7a2c12dbbac9d7215"
+    },
+    {
+      "file": "supabase/119-active-route-delta-availability.sql",
+      "hash": "326791b69d3e9ab070f88e6a3bc4d69095334772"
+    },
+    {
+      "file": "supabase/119-fleet-identity-uniqueness.sql",
+      "hash": "9cd325d8acaaafbca2a31a42a7a932f9b6d26c64"
+    },
+    {
+      "file": "supabase/119-seller-lead-ocr-identity.sql",
+      "hash": "2b07c207b4fb63d8c9714f836c8f6b899476327a"
+    },
+    {
+      "file": "supabase/12-performance-optimization.sql",
+      "hash": "e1ab73d57f6d3279d12cf3d602261af0513a1cfd"
+    },
+    {
+      "file": "supabase/120-fleet-key-coded.sql",
+      "hash": "bb5cfdbf2f2cacf3b98128e161b112b15dc3b721"
+    },
+    {
+      "file": "supabase/120-seller-consultation-attribution.sql",
+      "hash": "069a4cb50570eceb1cb82ed9b1f42d6d44f36c91"
+    },
+    {
+      "file": "supabase/121-fleet-panapass-number.sql",
+      "hash": "34c6f7a366362004499b9fd17b6af17d16ee187d"
+    },
+    {
+      "file": "supabase/122-receivables-payment-history-fast-path.sql",
+      "hash": "443ac8c210e9f410663701a27b3e37f2edf94ec5"
+    },
+    {
+      "file": "supabase/123-receivables-latest-non-discount-fast-path.sql",
+      "hash": "7b9065ef9356cedaedfbc1f139582392417d58c0"
+    },
+    {
+      "file": "supabase/124-route-release-amount-after-confirmed-payment.sql",
+      "hash": "f3a01b96e235de7cf5558f94fe6f1cd5c8c48733"
+    },
+    {
+      "file": "supabase/127-route-delta-removal-guard.sql",
+      "hash": "77fe2f2394f68bedcd1ee470e06fe2c3bb193b6a"
+    },
+    {
+      "file": "supabase/128-route-delta-by-route.sql",
+      "hash": "0c7c7a63ceaf193c07138c7ce1c0fb9c4c76842d"
+    },
+    {
+      "file": "supabase/129-receivables-collector-workday.sql",
+      "hash": "3e9984910b4efbd1c7777786b32e2b2978cd5750"
+    },
+    {
+      "file": "supabase/13-payment-fast-paths.sql",
+      "hash": "c9374ab7298fc53812fb0929abb5d9b16243a789"
+    },
+    {
+      "file": "supabase/130-remove-receivables-daily-fleet-review.sql",
+      "hash": "5b33094e11ba0336a7a5dc922306c92b9504f6b3"
+    },
+    {
+      "file": "supabase/131-payment-latest-rebuild-fast-path.sql",
+      "hash": "23763483bb03cae0cbf2b522df25932c6522e7a4"
+    },
+    {
+      "file": "supabase/132-allow-fleet-retirement-with-open-incidents.sql",
+      "hash": "46b97c287dd4d6b467c03a0b191e9570b7d468c7"
+    },
+    {
+      "file": "supabase/133-startup-read-rls-fast-path.sql",
+      "hash": "7276ea648bdc34560f0335217a644258cd01eb42"
+    },
+    {
+      "file": "supabase/134-startup-payment-read-rls-fast-path.sql",
+      "hash": "76270a507772e90dc62a87e3e9c2325974a2e9fd"
+    },
+    {
+      "file": "supabase/135-startup-mirror-read-rls-fast-path.sql",
+      "hash": "d765e6abfe04f8450624d65cffe0c216d8263cfd"
+    },
+    {
+      "file": "supabase/136-startup-audit-read-rls-fast-path.sql",
+      "hash": "275464bb943499b3cf43e8e447502c98ffc53073"
+    },
+    {
+      "file": "supabase/137-cloud-mirror-read-snapshot.sql",
+      "hash": "433f2767b47159880d536d0aea97a6771fae9e9c"
+    },
+    {
+      "file": "supabase/138-validated-clients-snapshot.sql",
+      "hash": "bebffc6a92323c62391585dc27104bdc26a6af38"
+    },
+    {
+      "file": "supabase/139-control-units-read-snapshot.sql",
+      "hash": "76274b06c638897af21ab5a03cc051efefc019b7"
+    },
+    {
+      "file": "supabase/140-initial-payments-read-snapshot.sql",
+      "hash": "d9a0edcebd0947f906acbf29d89aaf544b8f1b74"
+    },
+    {
+      "file": "supabase/146-incident-agenda.sql",
+      "hash": "7282598a7fac20615525cc05c4b1bf9282392177"
+    },
+    {
+      "file": "supabase/15-receipt-sequence-resync.sql",
+      "hash": "5b3b568fe3ed4650cb462ec9e9d4d58fd77a74c1"
+    },
+    {
+      "file": "supabase/16-lead-evaluations-cloud.sql",
+      "hash": "9fef2b28091bbdc576d67266f6a4d723a2d3a48b"
+    },
+    {
+      "file": "supabase/17-fleet-units-cloud.sql",
+      "hash": "8b176e1c1dfb00354c2c52a022b87dc12706b00c"
+    },
+    {
+      "file": "supabase/18-secure-user-profiles-and-role-rls.sql",
+      "hash": "84e4eb9f2ad15905a10415a66b5c07449fc07823"
+    },
+    {
+      "file": "supabase/19-reset-role-rls-policies.sql",
+      "hash": "2e3cfa7ed78a57e0cf7c634dee5a863c138ea5e5"
+    },
+    {
+      "file": "supabase/20-screen-permissions.sql",
+      "hash": "3705c4e1b85632c4d5c1411a6ff87a0913fd286a"
+    },
+    {
+      "file": "supabase/21-user-admin-passwords.sql",
+      "hash": "5d69b988c96cb1fc8a8d02e3838fb684ea4f0ff5"
+    },
+    {
+      "file": "supabase/22-payment-deltas.sql",
+      "hash": "2f9f58603f116cc2a1dde823f2cd128e7e66b0ae"
+    },
+    {
+      "file": "supabase/23-admin-permissions-guard.sql",
+      "hash": "2d2e36e848a55aae5665211273caada9225e18be"
+    },
+    {
+      "file": "supabase/24-unique-receipt-number.sql",
+      "hash": "5e2de41673558b9db74a92a27bc59a2da3b7a513"
+    },
+    {
+      "file": "supabase/25-fleet-unit-status-rpc.sql",
+      "hash": "68b11beebf51c1939f8186c85ffae0e3e6089b4f"
+    },
+    {
+      "file": "supabase/26-modular-charge-runs.sql",
+      "hash": "623121b0e516da8402aacce5593d4da2b379969b"
+    },
+    {
+      "file": "supabase/27-cash-day-summary-performance.sql",
+      "hash": "62774b82515f7ad2f0797665d69c709a957db56b"
+    },
+    {
+      "file": "supabase/27-fleet-units-realtime-sync.sql",
+      "hash": "9fe7027a89e3d4449fffb22f73e5ada1b8ff70f0"
+    },
+    {
+      "file": "supabase/28-control-unidades-link-active-clients.sql",
+      "hash": "050ab29305dc6732348eb4bb1f144787bb13fb03"
+    },
+    {
+      "file": "supabase/29-fleet-status-rpc-no-partial-fallback.sql",
+      "hash": "079c75664db517d31f59cf434f94328b9b12db32"
+    },
+    {
+      "file": "supabase/30-core-data-realtime-publication.sql",
+      "hash": "172751acbc8a7dadd4356ea754b2883ba43de660"
+    },
+    {
+      "file": "supabase/31-save-fleet-unit-rpc.sql",
+      "hash": "d8d7adee704a5cdb60fd43221b54aa4eca9afc3f"
+    },
+    {
+      "file": "supabase/32-fleet-unit-range-100.sql",
+      "hash": "1abb07cb37148fe1ca5ca388b95347f6f16ddb9a"
+    },
+    {
+      "file": "supabase/33-fleet-unit-id-check-100.sql",
+      "hash": "3a8dc7efdefa49e18f054a2351f4669753135345"
+    },
+    {
+      "file": "supabase/34-control-unidades-security-invoker.sql",
+      "hash": "d46b7f0b2f9e453627116b3e86152c9d02931c3a"
+    },
+    {
+      "file": "supabase/35-receivables-screen-permissions.sql",
+      "hash": "a509923edf3d21baac45274a866624da3754639c"
+    },
+    {
+      "file": "supabase/36-receivables-realtime-publication.sql",
+      "hash": "5d10b9dec09a8ebb108fa614dfb5eaf7adfe6cd6"
+    },
+    {
+      "file": "supabase/37-remove-deprecated-client-statuses.sql",
+      "hash": "20ddf5e74f0731e1d81c9888a19d566b3beda150"
+    },
+    {
+      "file": "supabase/38-optimize-control-unidades-view.sql",
+      "hash": "cfbf90c69e6c52f9a9b6a926a6a17175087f2914"
+    },
+    {
+      "file": "supabase/39-receivables-core-read-and-settings-read.sql",
+      "hash": "e5e9be8d544ba4188b2de8681319f11ace355da8"
+    },
+    {
+      "file": "supabase/40-receivables-fleet-read.sql",
+      "hash": "6a08e71ebaf44c310bff1d96b8bc8896fc74547d"
+    },
+    {
+      "file": "supabase/41-receivables-client-phone-update.sql",
+      "hash": "479e6b6f9f66245c55f051bd5006e921330ecb45"
+    },
+    {
+      "file": "supabase/42-init-supabase-migration-metadata.sql",
+      "hash": "e0feec3eb44549f1063cb259ff6abea515e51af8"
+    },
+    {
+      "file": "supabase/43-receivables-client-upsert-insert-policy.sql",
+      "hash": "4df555263fd336e538db9bcc920745fcd6f657f0"
+    },
+    {
+      "file": "supabase/44-fleet-unit-client-change-status-sync.sql",
+      "hash": "5eeb8b1cc25713205285b260c0a9b69da07646f3"
+    },
+    {
+      "file": "supabase/45-street-management-items-cloud.sql",
+      "hash": "284b0d9523001afcbfc9c41c65086dfb99790b3b"
+    },
+    {
+      "file": "supabase/46-receivables-latest-payments-rpc.sql",
+      "hash": "49f5d6be6188e2d23b8d696604c33c17c7cfe1dc"
+    },
+    {
+      "file": "supabase/47-route-search-active-route.sql",
+      "hash": "60d162bae9156889a9aaa4204355869f2ce72a1f"
+    },
+    {
+      "file": "supabase/48-payments-cloud-latest-payment-indexes.sql",
+      "hash": "48aa9c7b7c8f26618e3c840d541660af1a380b93"
+    },
+    {
+      "file": "supabase/49-latest-payments-by-client-cloud.sql",
+      "hash": "9f7a4a002e211dc4b9afd8190be4e0c936cd377a"
+    },
+    {
+      "file": "supabase/50-payments-cloud-legacy-recent-order-index.sql",
+      "hash": "dabde88f518389b9385426cbf28c52fc626565cc"
+    },
+    {
+      "file": "supabase/51-insurance-claims-cloud.sql",
+      "hash": "4d960c4fb7e93efd19b0a129215db579a51bfe3f"
+    },
+    {
+      "file": "supabase/51-receivables-latest-payment-active-client.sql",
+      "hash": "2c2049239459342a77a4f6529eefd94f9871114b"
+    },
+    {
+      "file": "supabase/52-insurance-workflow-core-read.sql",
+      "hash": "58bb8cb9eb66d9fcdb7bd53aeb43e86db4ff2327"
+    },
+    {
+      "file": "supabase/52-receivables-latest-payments-read-rpc.sql",
+      "hash": "14d91bed9285dbadbb525453c3fc9c30bafba40a"
+    },
+    {
+      "file": "supabase/53-insurance-claim-number-unique.sql",
+      "hash": "f20af5242cdfd140e9ffe8bcdafe6036ce237590"
+    },
+    {
+      "file": "supabase/53-insurance-settlement-files.sql",
+      "hash": "85d26fe7b11816245e1fb9bf71cf616c117fdf8b"
+    },
+    {
+      "file": "supabase/54-cash-closing-client-sync-timeout.sql",
+      "hash": "ac4f429e070141af1d81b47d2cf67a07b70bbcdd"
+    },
+    {
+      "file": "supabase/55-collisions-workflow.sql",
+      "hash": "d138df32ff5f18a84c912672fff1f43650689325"
+    },
+    {
+      "file": "supabase/56-normalize-collision-courts.sql",
+      "hash": "6d9b3466d37ea3ad58eb995e89aa07625c123b17"
+    },
+    {
+      "file": "supabase/57-active-route-zones.sql",
+      "hash": "c67185fab810014aa0d664e55857557ee442b885"
+    },
+    {
+      "file": "supabase/58-route-payment-registration.sql",
+      "hash": "7c1b6bd7a45c45b8f4d1d30d8c47ad6af41f8a1f"
+    },
+    {
+      "file": "supabase/59-active-route-legacy-removal-guard.sql",
+      "hash": "39be9bc047b6b82fd9edf2f1145445e3f94a9fee"
+    },
+    {
+      "file": "supabase/59-seller-lead-requests.sql",
+      "hash": "d283235653e870f6616ec0ca0f093535711ef075"
+    },
+    {
+      "file": "supabase/60-route-payment-scope.sql",
+      "hash": "40a9774de251d8f87f53f42731561af2382a7e1f"
+    },
+    {
+      "file": "supabase/61-receipt-sequence-fast-reservation.sql",
+      "hash": "7633b29fff402064b17f666aac6d1714ea520e20"
+    },
+    {
+      "file": "supabase/62-route-operator-actions.sql",
+      "hash": "b736050504b486c47c11a60aacaae030e2b0ed8d"
+    },
+    {
+      "file": "supabase/63-provisional-rental-workflow.sql",
+      "hash": "4cd253631eb4f0e57c31fb8c951912da8b0aad60"
+    },
+    {
+      "file": "supabase/64-provisional-rental-payment-balance.sql",
+      "hash": "6bb3fb763c33ad0de2450b7b9cd036627a265655"
+    },
+    {
+      "file": "supabase/65-route-payment-latest-fast-path.sql",
+      "hash": "85a134925f04cb34e54330d7d6849bd907edf9dd"
+    },
+    {
+      "file": "supabase/66-shared-seller-lead-portal.sql",
+      "hash": "caa3f0cb7ac89de0714179997cdd42f61e08f4f1"
+    },
+    {
+      "file": "supabase/67-seller-cedula-digits-only.sql",
+      "hash": "4d9a0d82ffbae04cd5db5d7d7b2d956b8ab887e6"
+    },
+    {
+      "file": "supabase/68-leads-fast-read.sql",
+      "hash": "dc353f4b46c999afa2e506e9dc7393345b28fc6c"
+    },
+    {
+      "file": "supabase/69-route-payment-reports.sql",
+      "hash": "f96731bb013c0e57e6460a5a1e40e62b08aba3ab"
+    },
+    {
+      "file": "supabase/70-route-mixed-payment-reports.sql",
+      "hash": "52a20278902b95c0d53dd71867df1f0885d9871d"
+    },
+    {
+      "file": "supabase/71-route-assignment-change.sql",
+      "hash": "802d6c2ed4e956cfc4824e8b70e2a81676b6d237"
+    },
+    {
+      "file": "supabase/72-route-vehicle-custody.sql",
+      "hash": "eb41c599e0d3d46f8e9d99db521953e802587e15"
+    },
+    {
+      "file": "supabase/73-route-followup-payment-reports.sql",
+      "hash": "2640b259be112cee24123ef797c7e54984293c47"
+    },
+    {
+      "file": "supabase/74-auto-publish-route.sql",
+      "hash": "e91ee77acb0476d764b29f3155443146aa736950"
+    },
+    {
+      "file": "supabase/75-shared-route-report-read.sql",
+      "hash": "f0ff886d7e6399f026fede40a3b76e1da4f73491"
+    },
+    {
+      "file": "supabase/76-route-inactive-status.sql",
+      "hash": "55139c44ed6130a8fbd1fb231d0be223cc38e557"
+    },
+    {
+      "file": "supabase/77-pending-cash-fast-path.sql",
+      "hash": "eee2fbac98f7a7b54e6ddfd61cc4a8949508ec65"
+    },
+    {
+      "file": "supabase/78-route-bank-savings-reconciliation.sql",
+      "hash": "84bbf95bd077194bc5b5fb818a22749c6ae2cc08"
+    },
+    {
+      "file": "supabase/79-collision-documentation-readiness.sql",
+      "hash": "bb60a826321e509c637c5b64d7454465d447bdbd"
+    },
+    {
+      "file": "supabase/80-pending-incident-destination.sql",
+      "hash": "35823ea80e209d1e1159a12048a4a84599fea54b"
+    },
+    {
+      "file": "supabase/81-remove-collision-location-requirement.sql",
+      "hash": "f802bde5967cecb2d1307498c5112ed5648361e4"
+    },
+    {
+      "file": "supabase/82-payment-delta-groups.sql",
+      "hash": "642b24bce88143485e9c0141fc938dec1bd8e8d0"
+    },
+    {
+      "file": "supabase/83-daily-payment-attention.sql",
+      "hash": "d8737f740cd03db4be0627c49642ecf5f3ca47af"
+    },
+    {
+      "file": "supabase/84-single-payment-with-receipt.sql",
+      "hash": "42b2ea5adadb59e33b62f2265a8602f087f386ef"
+    },
+    {
+      "file": "supabase/85-bulk-payments-with-receipts.sql",
+      "hash": "ca8b5252901e8a21387364e9759b23a11f65efc2"
+    },
+    {
+      "file": "supabase/86-receivables-route-read-indexes.sql",
+      "hash": "16e0b66c70db77c42c2966f78153bed8da4ccded"
+    },
+    {
+      "file": "supabase/87-fleet-status-timeout-fast-path.sql",
+      "hash": "515752f8ea6b966e3a0435abb00e49687b00e760"
+    },
+    {
+      "file": "supabase/88-payment-insert-latest-fast-path.sql",
+      "hash": "ad058c86c4b48910ff2191c5337294b01ed2092d"
+    },
+    {
+      "file": "supabase/89-provisional-rental-fleet-integrity.sql",
+      "hash": "e52d153f8e4f21b38f09aa6d2f88d1ce38adeca0"
+    },
+    {
+      "file": "supabase/90-payment-metadata-update-fast-path.sql",
+      "hash": "ae0b241ea355e4f89cb0738f6a320328f8c05468"
+    },
+    {
+      "file": "supabase/91-dynamic-route-assignment.sql",
+      "hash": "7edba9eec23753798fa4b2d2f57ab37accdb69e2"
+    },
+    {
+      "file": "supabase/92-notified-route-review-sync.sql",
+      "hash": "c2c942938b44e4bc2e789c7f258f928c14b62072"
+    },
+    {
+      "file": "supabase/93-notified-route-review-backfill.sql",
+      "hash": "734b30b8cdbb475955b93c535ce7072870aed66f"
+    },
+    {
+      "file": "supabase/94-route-cash-receipt-delete-cancels-report.sql",
+      "hash": "bbe8f967f13337dc32b9677431223cfdff384b14"
+    },
+    {
+      "file": "supabase/95-route-reporter-payment-scope.sql",
+      "hash": "961e80e371f5ceb3df3784240d9adb2695b29ed2"
+    },
+    {
+      "file": "supabase/96-route-payment-whole-amount-matching.sql",
+      "hash": "be2cb69fa359136f4acfa175b9f8a950d5cb5bd0"
+    },
+    {
+      "file": "supabase/97-multiple-pending-route-payments.sql",
+      "hash": "f3bce349b8bce56da19beb5cdb27abbfb282fd44"
+    },
+    {
+      "file": "supabase/98-notified-payment-atomic-consumption.sql",
+      "hash": "807591a792fa7d12b830d83e40d82d6568c37646"
+    },
+    {
+      "file": "supabase/99-collision-completion-guard-after-upsert.sql",
+      "hash": "3e78acfed66551f8db71f49d31e6393e2d645e3f"
+    },
+    {
+      "file": "supabase/functions/client-portal/index.ts",
+      "hash": "a5a397761fe417ec2cb5202e6c12ff4ef1ac91ca"
+    },
+    {
+      "file": "supabase/functions/submit-seller-lead-document/index.ts",
+      "hash": "61804d5c94dcb5c22bdf8aa685dc34884d521343"
+    },
+    {
+      "file": "tests/b01-future-payment-test.cjs",
+      "hash": "3cf9c959a7ab4a4879c340b529aec9bbe638403c"
+    },
+    {
+      "file": "tests/bulk-payments-with-receipts-db-test.mjs",
+      "hash": "cf1e8a254364aba5dce6c1f5c459cbfa902aaa63"
+    },
+    {
+      "file": "tests/cash-closing-lookup-test.cjs",
+      "hash": "a78e647d3248a5c1aaefda34e543ef230c87b673"
+    },
+    {
+      "file": "tests/catalog-photo-preview.e2e.cjs",
+      "hash": "0999e491008059f241aebc375e7710caa6a0f70e"
+    },
+    {
+      "file": "tests/client-contract-change-guard-test.cjs",
+      "hash": "fec9c8424dcf35fd67089b1f0f8f155467ddf206"
+    },
+    {
+      "file": "tests/client-directory-responsive-test.cjs",
+      "hash": "8231ce92c24270837ca9dd3ee84f21fe717176cf"
+    },
+    {
+      "file": "tests/client-pending-balance-clears-credit-test.cjs",
+      "hash": "0b9f2dbc5fbad33f81e283c2c799ae860774df5c"
+    },
+    {
+      "file": "tests/client-portal-db-test.mjs",
+      "hash": "b646b9184251bc05b8900d47a033a79108be2f32"
+    },
+    {
+      "file": "tests/client-unlink-fleet-refresh-test.cjs",
+      "hash": "002bdd5d5b3f66285c6c638f79f1c8a8aa28def9"
+    },
+    {
+      "file": "tests/clients-parallel-read-test.cjs",
+      "hash": "2629730b6e5ba98f26fc52f65f4d99ef373f5ccf"
+    },
+    {
+      "file": "tests/cloud-client-retry-test.cjs",
+      "hash": "1f808d71b5155f3f07d1e1db9e3bcdd8c25fe4c3"
+    },
+    {
+      "file": "tests/cloud-mirror-snapshot-db-test.mjs",
+      "hash": "68638abae3f8b8304f534be1a1dc672d56a293ae"
+    },
+    {
+      "file": "tests/cloud-mirror-storage-browser-test.cjs",
+      "hash": "790cb2e88d5055e45b2b16b0fc05d8961f1e71a7"
+    },
+    {
+      "file": "tests/cloud-mirror-storage-quota-test.cjs",
+      "hash": "249ee09f757e3083a17df684d10be57754f20911"
+    },
+    {
+      "file": "tests/cobrapp.test.cjs",
+      "hash": "419026a85356bcdb9379ac6197d58957c1c237e3"
+    },
+    {
+      "file": "tests/collision-balance-credit-test.cjs",
+      "hash": "7c5480ab7c19f1c00fe75b6966c1b1841f584555"
+    },
+    {
+      "file": "tests/collision-documentation-readiness-test.cjs",
+      "hash": "69ab97dfd422639076b40b0734288dc6cc2d4a4e"
+    },
+    {
+      "file": "tests/collision-ticket-stub-unique-test.cjs",
+      "hash": "d150013a265770fa9d31295a93a7f34db3357119"
+    },
+    {
+      "file": "tests/control-units-live-loading-test.cjs",
+      "hash": "d43250b055a89a698e8546be837678a238650df1"
+    },
+    {
+      "file": "tests/control-units-snapshot-db-test.mjs",
+      "hash": "7551619bdd91b527cb0027efd8290e9dde0f4bef"
+    },
+    {
+      "file": "tests/control-units-snapshot-test.cjs",
+      "hash": "9c24a2d96ef7dbebb630071fb35dfebd297e7b2f"
+    },
+    {
+      "file": "tests/core-cloud-sync-egress-guard-test.cjs",
+      "hash": "c5c184914be96669dffa9fcc2a3c6420bea6d6b5"
+    },
+    {
+      "file": "tests/csv-import-closing-guard-test.mjs",
+      "hash": "de2981f9a5948c20af7baf5499be2a564870efae"
+    },
+    {
+      "file": "tests/daily-contact-cloud-test.mjs",
+      "hash": "8bda138c2e66ebf56b683aec160a36e698840547"
+    },
+    {
+      "file": "tests/daily-contact-route-checklist-test.mjs",
+      "hash": "5c0a087d468562eec9bf74bfbfdbb804c04601e1"
+    },
+    {
+      "file": "tests/daily-income-cash-ui-test.mjs",
+      "hash": "7329921318add4e42f159a9eaebaed6a7400ca17"
+    },
+    {
+      "file": "tests/daily-income-team-edit-test.cjs",
+      "hash": "9445ef861ae09a3e1950cc41f56156fda32e0ab0"
+    },
+    {
+      "file": "tests/daily-payment-attention-db-test.mjs",
+      "hash": "a9d4b9330ccc8efaca2a2e1e5dcbee33e5957a2a"
+    },
+    {
+      "file": "tests/daily-payment-attention-ui-test.cjs",
+      "hash": "a061974934522c394d1aeee87508f6c6290d2a66"
+    },
+    {
+      "file": "tests/fines-manual-amount-ui-test.mjs",
+      "hash": "3eb85f83d8cb6a131cfaba31fda821661a00a4c5"
+    },
+    {
+      "file": "tests/fixtures/cloud-mirror-snapshot-map.json",
+      "hash": "fc667106aa6e1c75e6bd98abfde63c986ed026be"
+    },
+    {
+      "file": "tests/fixtures/daily-income.tsx",
+      "hash": "35e0f7141bcdef0452d5be0bdfa7d76c763c0899"
+    },
+    {
+      "file": "tests/fixtures/fines-settings.tsx",
+      "hash": "f66d17d11d7e11493ddbd8c86790ebd04c97ed8b"
+    },
+    {
+      "file": "tests/fixtures/incident-agenda.html",
+      "hash": "431934fc0ca2174002ce9346bbe722d1ee1b2152"
+    },
+    {
+      "file": "tests/fixtures/incident-agenda.tsx",
+      "hash": "af004c7d5c0964b6b7b1158dd039a06a4d913962"
+    },
+    {
+      "file": "tests/fixtures/leads-performance.tsx",
+      "hash": "10dd6de23c50165414752194c505533a2e7fa688"
+    },
+    {
+      "file": "tests/fixtures/leads-review-badge.tsx",
+      "hash": "b54f80d986e329b9db454179d0f9a89c92d74618"
+    },
+    {
+      "file": "tests/fixtures/leads-shell.tsx",
+      "hash": "970b1f79bf4644c17e2b978856ab9de9a0d36e1b"
+    },
+    {
+      "file": "tests/fixtures/outside-route-cash.html",
+      "hash": "021fd32a98bcbf316c0440944b258a54df8a5e81"
+    },
+    {
+      "file": "tests/fixtures/outside-route-cash.tsx",
+      "hash": "9d29ad532976c283b883861b7bbd9de6ed138880"
+    },
+    {
+      "file": "tests/fixtures/payment-history-share.tsx",
+      "hash": "e13ef1cbe129c1ef412e0bc89337f929a8baa52f"
+    },
+    {
+      "file": "tests/fixtures/payment-registration.tsx",
+      "hash": "5efab087119ee0dd9c809c1c6b5a947f05d3efff"
+    },
+    {
+      "file": "tests/fixtures/receivable-incident-info.tsx",
+      "hash": "69c5a3f35a365c0b5607c871341d6dd61b30857c"
+    },
+    {
+      "file": "tests/fixtures/receivables-payment-alerts.tsx",
+      "hash": "9f88ae21624cefc38aeec65bedc878d4b92c4a7c"
+    },
+    {
+      "file": "tests/fixtures/route-auto-publish.tsx",
+      "hash": "9f7bd8f4e5c162e86393cb0bfe65a6d11f803741"
+    },
+    {
+      "file": "tests/fixtures/route-reports.tsx",
+      "hash": "0fa4903a521d584505d3a345eff644bc379a9da7"
+    },
+    {
+      "file": "tests/fixtures/route-view-parity.tsx",
+      "hash": "4d05acbd290e236225925d751668553c4e66d5b1"
+    },
+    {
+      "file": "tests/fixtures/startup-audit-read-policy.json",
+      "hash": "e37a1a92c316daab0a9a8067e152ac1e012a7e8e"
+    },
+    {
+      "file": "tests/fixtures/startup-mirror-read-policies.json",
+      "hash": "ea639d18c219db9c8fea07b6461d7c3bf1d44bf7"
+    },
+    {
+      "file": "tests/fixtures/startup-payment-read-policy.json",
+      "hash": "9a7f522c37e29aebc8a9a0969d34b5951d91510f"
+    },
+    {
+      "file": "tests/fixtures/startup-read-permissions.json",
+      "hash": "5b439c1f3bdb06f34c85b6b7121a52fd7e7654c5"
+    },
+    {
+      "file": "tests/fleet-catalog-internal-search-test.cjs",
+      "hash": "c2e983719a1f2a763213997b6703fde07061612f"
+    },
+    {
+      "file": "tests/fleet-document-optional-test.cjs",
+      "hash": "95f0ed5637b93c3b8483ef5020665d5af993e612"
+    },
+    {
+      "file": "tests/fleet-retirement-open-claims-test.cjs",
+      "hash": "375c5ac21f2767cbb07a81768728e1686631ee36"
+    },
+    {
+      "file": "tests/fleet-retirement-open-incidents-db-test.mjs",
+      "hash": "4d3db4618f0d6afc179a284d40a9880448514970"
+    },
+    {
+      "file": "tests/fleet-status-timeout-fast-path-db-test.mjs",
+      "hash": "7ba988d35d69733197bbfc50ebb156d690f75458"
+    },
+    {
+      "file": "tests/fleet-status-timeout-fast-path-test.cjs",
+      "hash": "4b48a49c2b8cd6ec0424efeb8bbeb5622d36c97f"
+    },
+    {
+      "file": "tests/fleet-unit-client-change-status-sync.test.cjs",
+      "hash": "7814b8c073c440eec43b62317b4016a5b93e643b"
+    },
+    {
+      "file": "tests/fleet-view-performance-parity-test.cjs",
+      "hash": "89f01886c13254d866d9a273debbaa9e2d2767d2"
+    },
+    {
+      "file": "tests/guarded-client-delta-sync-test.mjs",
+      "hash": "f5e336b163e3e7618bf079ea791ac664c5aa6f98"
+    },
+    {
+      "file": "tests/incident-additional-photos-test.cjs",
+      "hash": "077b92006720a89c558efb0ad23d00f8bc571558"
+    },
+    {
+      "file": "tests/incident-administrative-closure-test.cjs",
+      "hash": "52c06cef1fd77cc788ca8fb8e1a26a5f342d97b9"
+    },
+    {
+      "file": "tests/incident-agenda-calendar-rules-test.mjs",
+      "hash": "5a6f5463a849e3b3cc35114917501e3028d4506d"
+    },
+    {
+      "file": "tests/incident-agenda-calendar-ui-test.mjs",
+      "hash": "1300c99238a2fc374612727713bd26aa57bf2d40"
+    },
+    {
+      "file": "tests/incident-agenda-day-rules-test.mjs",
+      "hash": "199b9400e194b2a05fb14266a3787640de64d05e"
+    },
+    {
+      "file": "tests/incident-agenda-day-ui-test.mjs",
+      "hash": "d99905e989f45e471090a41929cc386aa4065538"
+    },
+    {
+      "file": "tests/incident-agenda-db-test.mjs",
+      "hash": "7c1357288125d056de535d2ca378d278ae3d98a3"
+    },
+    {
+      "file": "tests/incident-agenda-rules-test.mjs",
+      "hash": "b679639bb01926e056d695964c330243b349ca31"
+    },
+    {
+      "file": "tests/incident-agenda-ui-test.mjs",
+      "hash": "36296a5e3d1dcec5a0fd4c7abe4c36d288eec52b"
+    },
+    {
+      "file": "tests/incident-agenda-week-rules-test.mjs",
+      "hash": "6f1634ad8d667b8c5591b47e5ac0d76db6341877"
+    },
+    {
+      "file": "tests/incident-agenda-week-ui-test.mjs",
+      "hash": "fa95f4894c3f90c96ed3e82ec5e59c763e884c53"
+    },
+    {
+      "file": "tests/incident-beginner-ux-test.cjs",
+      "hash": "0cb64378bb1d82b8c6e3cc32a9766757e5b5dd71"
+    },
+    {
+      "file": "tests/incident-control-filters-test.cjs",
+      "hash": "15b237aa3954af4a39a9a1b9c707ea136fac7894"
+    },
+    {
+      "file": "tests/incident-documentation-alerts-test.cjs",
+      "hash": "c91ac0e611c586a13f091f33533e1b14ff2c47dc"
+    },
+    {
+      "file": "tests/incident-fud-physical-delivery-test.cjs",
+      "hash": "187a2ee584fc5c91a61984b18099ac5e6cc702a3"
+    },
+    {
+      "file": "tests/incident-intake-pending-fud-test.cjs",
+      "hash": "0c5fba4ade486e700f52fd5802e9c757c80ff2c3"
+    },
+    {
+      "file": "tests/incident-next-action-classification-test.cjs",
+      "hash": "4f07fdca1a8da37304374bfa2b2611e509201ecf"
+    },
+    {
+      "file": "tests/incident-receivable-actions-test.cjs",
+      "hash": "2c26c7adb616a539313f24d75f7de30dd0e9bdd3"
+    },
+    {
+      "file": "tests/incident-unified-permission-test.cjs",
+      "hash": "8e12d08f05241df2645e5b451b12981f5f5d3ac1"
+    },
+    {
+      "file": "tests/initial-payments-snapshot-db-test.mjs",
+      "hash": "8ef0cfeb2ed9084bdc5e302d24f9ff8575e3240f"
+    },
+    {
+      "file": "tests/insurance-bank-payments-db-test.mjs",
+      "hash": "97527a123e6b6e63d56a7a599d9d7fb436e6242a"
+    },
+    {
+      "file": "tests/insurance-bank-payments-ui-test.cjs",
+      "hash": "6c1588bf677609a173aa5ff5fbb509ca3e2c0c52"
+    },
+    {
+      "file": "tests/insurance-fud-partial-progress-test.cjs",
+      "hash": "a32672802ab115c551cbee67f471e2d8190f1e9f"
+    },
+    {
+      "file": "tests/insurance-fud-replacement-test.cjs",
+      "hash": "d235ebbe76fc8b0b00213cc60a2e335f4436de95"
+    },
+    {
+      "file": "tests/insurance-payment-matching-test.cjs",
+      "hash": "036b7e0c6434a7533156ee63f37d7a132640674e"
+    },
+    {
+      "file": "tests/judicial-case-navigation-test.cjs",
+      "hash": "fff650b0af42fcb5645fb8ffebaf9c83b6af6fef"
+    },
+    {
+      "file": "tests/judicial-case-timeline-test.cjs",
+      "hash": "f91281eb8b19772274c77664bc482c3e83149d0f"
+    },
+    {
+      "file": "tests/judicial-quick-edit-test.cjs",
+      "hash": "55e722b0feeafaf8ac2d804bf31b11f104cd1cb4"
+    },
+    {
+      "file": "tests/judicial-reschedule-requirements-test.cjs",
+      "hash": "28bed35b2105fd94ee32033f6a63da85d895cec8"
+    },
+    {
+      "file": "tests/lead-age-rules.test.mjs",
+      "hash": "816ccd34a3b466a90aa1790db7df372f24e2840f"
+    },
+    {
+      "file": "tests/lead-document-zoom-ui-test.mjs",
+      "hash": "1afacb01d778f411c0231b8c40afb1e47a505f1f"
+    },
+    {
+      "file": "tests/lead-identity-document-parsing.test.mjs",
+      "hash": "dd94635b61299058823675fa407f30217a14375a"
+    },
+    {
+      "file": "tests/lead-pdf-preview-ui-test.mjs",
+      "hash": "ade3ce8d1ab9ad246b2995ea64f93e028c8be3f1"
+    },
+    {
+      "file": "tests/leads-consultation-filters-ui-test.mjs",
+      "hash": "35c6bf0ef3a959ff76b255f8d7dbaae5ab5ce41e"
+    },
+    {
+      "file": "tests/leads-edit-ui-test.mjs",
+      "hash": "d9cc3146f432febe2ba3fbcf987e2b754ba2e062"
+    },
+    {
+      "file": "tests/leads-fast-read-db-test.mjs",
+      "hash": "148493d84b9c49c5207e3e3e2c2ca333ff91c4d7"
+    },
+    {
+      "file": "tests/leads-fast-read-ui-test.mjs",
+      "hash": "06488ad9af3696b574b3495260cb21d537c3ab13"
+    },
+    {
+      "file": "tests/leads-review-badge-ui-test.mjs",
+      "hash": "4093a51eebe42213eff83edbe38ff594a42a055e"
+    },
+    {
+      "file": "tests/local-loading-regression.mjs",
+      "hash": "6a17c0d2a1a21df6f9bdfebb35b212998b7f9cd8"
+    },
+    {
+      "file": "tests/manual-payment-no-auto-history-ui-test.cjs",
+      "hash": "0e30d36f0d0299af68f25653a97cb94faf9e0432"
+    },
+    {
+      "file": "tests/multiple-pending-route-payments-db-test.mjs",
+      "hash": "45537e59e5dffaa0fa648f1415f372f6b650a9c9"
+    },
+    {
+      "file": "tests/notified-payment-atomic-consumption-db-test.mjs",
+      "hash": "21d40d8ecaa16f57122c85596cacb70f3633d5ac"
+    },
+    {
+      "file": "tests/notified-payment-atomic-consumption-test.cjs",
+      "hash": "bbdb684e448165834cb7b8609d862b90720eed0c"
+    },
+    {
+      "file": "tests/notified-route-review-backfill-db-test.mjs",
+      "hash": "c5fdb61c1056da12ede970cefa0b852e72e76128"
+    },
+    {
+      "file": "tests/notified-route-review-sync-test.mjs",
+      "hash": "4225a211ef0aee6ac5b34ff14437e9efa3b8f349"
+    },
+    {
+      "file": "tests/other-charges-order-test.cjs",
+      "hash": "cec6fc7acf62e5f37e674e1c43f0e87079d8c244"
+    },
+    {
+      "file": "tests/other-charges-retention-checkpoints-db-test.mjs",
+      "hash": "b387ee299b4a24627d3a2cc1db9bd5dfe6822976"
+    },
+    {
+      "file": "tests/other-charges-weekly-day-test.cjs",
+      "hash": "b0faf79ba3ff7a7dd835c1ac61f08683944efc4f"
+    },
+    {
+      "file": "tests/other-charges-weekly-day-ui.cjs",
+      "hash": "050bbfc5ae2838c70d7943702dd12eaf864e12c2"
+    },
+    {
+      "file": "tests/outside-route-cash-db-test.mjs",
+      "hash": "dfe7f07ad0244fa5a292a20ca41e0b93d16b6579"
+    },
+    {
+      "file": "tests/outside-route-cash-test.mjs",
+      "hash": "da4f2e7b8f053ce5725d2c8e9422f4dea639d0a7"
+    },
+    {
+      "file": "tests/outside-route-cash-ui-test.mjs",
+      "hash": "5851e60424cfa373a63a0c90bcb5dc2ecfe6628f"
+    },
+    {
+      "file": "tests/payment-audit-backup-test.cjs",
+      "hash": "8d08b0ac0d7ac92e735c8e4f52f3a208e0ea148e"
+    },
+    {
+      "file": "tests/payment-delete-fast-path-test.mjs",
+      "hash": "823c1058ae7fb2af343c7a990370143b8c7cc824"
+    },
+    {
+      "file": "tests/payment-delete-idempotency-test.mjs",
+      "hash": "27407175db30d9ec5648110f688a87e65309b139"
+    },
+    {
+      "file": "tests/payment-delta-groups-test.mjs",
+      "hash": "274bc8e42c5ef336ac547dcbe50785704a75a224"
+    },
+    {
+      "file": "tests/payment-history-mobile-share-ui-test.mjs",
+      "hash": "e02c56cc15f1c1ab531468c4adb8efbfb75a2430"
+    },
+    {
+      "file": "tests/payment-insert-latest-fast-path-db-test.mjs",
+      "hash": "9b3d6663b7ee94ae892e91ed9c4779ac42d740cc"
+    },
+    {
+      "file": "tests/payment-insert-latest-fast-path-test.cjs",
+      "hash": "d89c214eb1093d1481f2ac6debfcedf579ff0b59"
+    },
+    {
+      "file": "tests/payment-latest-rebuild-fast-path-test.mjs",
+      "hash": "aff2384750fe63b3033595e8dcd15591b2f50400"
+    },
+    {
+      "file": "tests/payment-metadata-update-fast-path-db-test.mjs",
+      "hash": "1836636306f9d7204a86526e5f6103bfb52d0721"
+    },
+    {
+      "file": "tests/payment-metadata-update-fast-path-test.cjs",
+      "hash": "9d6a10d0bcd42de20275622a709f436cfdb58cba"
+    },
+    {
+      "file": "tests/payment-receipt-advance-clarity.test.tsx",
+      "hash": "a3faf9640d65b801a1f180dff2846dfb609502e3"
+    },
+    {
+      "file": "tests/payments-responsive-test.cjs",
+      "hash": "c8ed038c7ea476fa99574c37130d9b21adf87e8b"
+    },
+    {
+      "file": "tests/pending-bank-apply-all-assigned-ui-test.cjs",
+      "hash": "dfcaa5f4cc10dde82b7547337e31beb4a8b1a2c1"
+    },
+    {
+      "file": "tests/pending-bank-exact-bulk-test.mjs",
+      "hash": "e0fd669e024c3861c16afce917690bd14babb0c5"
+    },
+    {
+      "file": "tests/pending-bank-import-performance-test.mjs",
+      "hash": "2521254fa244980f0467b0daaf83107fdbc9e115"
+    },
+    {
+      "file": "tests/pending-cash-fast-path-test.mjs",
+      "hash": "acd96bd85e10de3dc90b1c49458db2433ff30665"
+    },
+    {
+      "file": "tests/pending-incident-destination-alert-test.cjs",
+      "hash": "98b7537f5a18fbd808209bec2c451da637b5e323"
+    },
+    {
+      "file": "tests/promise-followup-test.cjs",
+      "hash": "ca3908e1dfa15ebd70e30f5204e2997e0c53557d"
+    },
+    {
+      "file": "tests/provisional-rental-fleet-integrity-db-test.mjs",
+      "hash": "f3d74ed42b713ddb4789db3d6f828b19a1034ddc"
+    },
+    {
+      "file": "tests/provisional-rental-rules-test.cjs",
+      "hash": "fabc063bf33727d083ffd8529e0f55b43e8edba6"
+    },
+    {
+      "file": "tests/receipt-sequence-fast-reservation-test.cjs",
+      "hash": "14a82e1d53e82f3d99f12c739b648f86319ff2b9"
+    },
+    {
+      "file": "tests/receivable-incident-info-ui-test.mjs",
+      "hash": "bda45d647ab2690b991d5d3aa7ee76ee9e6d370a"
+    },
+    {
+      "file": "tests/receivables-a02-reload.mjs",
+      "hash": "109acdda3c0e8807cf873c4899f85be677205379"
+    },
+    {
+      "file": "tests/receivables-admin-overview.mjs",
+      "hash": "af8305ca6f0387e81827e06f5501677ea4481c89"
+    },
+    {
+      "file": "tests/receivables-aging-report.mjs",
+      "hash": "c4f75d1b1b3332ba1991406b8c5f00de0903499b"
+    },
+    {
+      "file": "tests/receivables-asset-cache-test.cjs",
+      "hash": "be00909b52a1697c068e7a2b15abfeaa394a135e"
+    },
+    {
+      "file": "tests/receivables-b10-rounds.mjs",
+      "hash": "e8f6cb67f5a5b4e5f0f5fcb2b6d0a748c54b8036"
+    },
+    {
+      "file": "tests/receivables-collector-rls-live.mjs",
+      "hash": "25cb4fb43608c2d4db2cb3340e92d88f49a37df5"
+    },
+    {
+      "file": "tests/receivables-contact-outcomes-test.cjs",
+      "hash": "4721e0dcc3bfa0b1fd4a8e9d9fc8dea70b4651f2"
+    },
+    {
+      "file": "tests/receivables-debounced-persistence-test.cjs",
+      "hash": "a8ea0400edc392e2040e637d61a2ad3b4f8f64ae"
+    },
+    {
+      "file": "tests/receivables-entry-completion.mjs",
+      "hash": "0958ae631624f87ecfe4930838aef8f55fe37350"
+    },
+    {
+      "file": "tests/receivables-first-contact-summary.mjs",
+      "hash": "33bc8d57ab7c96579c6d77f533218d5ddbb797c0"
+    },
+    {
+      "file": "tests/receivables-fleet-refresh.cjs",
+      "hash": "f5411c165bca164c64f1848b687f413c1d55c3ab"
+    },
+    {
+      "file": "tests/receivables-followup-live.mjs",
+      "hash": "8173e85c4a7ccd809ec34a0991d3d74f3a428331"
+    },
+    {
+      "file": "tests/receivables-followup-navigation.cjs",
+      "hash": "96fab7cd52609dea0db405deb522f90dd983fedb"
+    },
+    {
+      "file": "tests/receivables-hot-queue-test.cjs",
+      "hash": "492ba4319f080ba976ccf81cd735f1209f7f9b77"
+    },
+    {
+      "file": "tests/receivables-inflight-dedupe-test.cjs",
+      "hash": "cdc03d346e96caa19e383c2c0e1d9841398dee51"
+    },
+    {
+      "file": "tests/receivables-navigation-identity.mjs",
+      "hash": "e5c90d01b015ae9c0f3438eff767901c2359252d"
+    },
+    {
+      "file": "tests/receivables-operational-review-live.mjs",
+      "hash": "3021465f0ea8805577d7faf02d3ed90f0b0a751b"
+    },
+    {
+      "file": "tests/receivables-operational-review-ui.mjs",
+      "hash": "d0422d4ce6b6d2b3d71061195484875fe2abe2fc"
+    },
+    {
+      "file": "tests/receivables-operational-review.md",
+      "hash": "323abd8d965387ed0ce240aa9f744071d9af7fdb"
+    },
+    {
+      "file": "tests/receivables-other-charges-calendar.mjs",
+      "hash": "912c09394eb6e615e6903d57f4b057176a9f51d3"
+    },
+    {
+      "file": "tests/receivables-outcomes-live.mjs",
+      "hash": "4d92f69287dcf75b112a34f3570d87e48d3d594e"
+    },
+    {
+      "file": "tests/receivables-overdue-promise-gate.mjs",
+      "hash": "f336aaa19367d3135c21cd436c4d512ceaf4027e"
+    },
+    {
+      "file": "tests/receivables-payment-alerts-ui-test.mjs",
+      "hash": "ab89a93317a43ee0da2abf3f17bd822f015ab76f"
+    },
+    {
+      "file": "tests/receivables-payment-review-letters.mjs",
+      "hash": "d03a34d1173071ec759bd557ba6768e2c657bfba"
+    },
+    {
+      "file": "tests/receivables-payment-review.mjs",
+      "hash": "40c1dbdc4abfb98da970cfed77fd841ad3872ac7"
+    },
+    {
+      "file": "tests/receivables-pending-promises.mjs",
+      "hash": "b38c5679ac706ba5ad525b696eac1fb8c7436e1a"
+    },
+    {
+      "file": "tests/receivables-performance-observability-test.cjs",
+      "hash": "2b2b87f51a56d569b8bba827259d0e1efdf8a2c1"
+    },
+    {
+      "file": "tests/receivables-previous-unit.mjs",
+      "hash": "e923e589872bdd09166715b9738dd747a151368b"
+    },
+    {
+      "file": "tests/receivables-priority-payment-index-test.cjs",
+      "hash": "f0fd8dfd36ff9965d7a6e4cd55b7b362df604dc8"
+    },
+    {
+      "file": "tests/receivables-priority-promises-order.mjs",
+      "hash": "d014d8f0470b8755db11ff2ab513f1c2ea328579"
+    },
+    {
+      "file": "tests/receivables-progressive-rows-test.cjs",
+      "hash": "8d617cdeeb433fbea40338230bea7e4cad036eae"
+    },
+    {
+      "file": "tests/receivables-promise-cancellation.mjs",
+      "hash": "251114c46c29aeab46cc695286127b41aa5666e2"
+    },
+    {
+      "file": "tests/receivables-required-navigation.mjs",
+      "hash": "844b7128dec9fa80ab62fc0740d8c082e971346b"
+    },
+    {
+      "file": "tests/receivables-required-promise-dialog.mjs",
+      "hash": "05475ad2af842995938a14c8c508d85d2ecd7758"
+    },
+    {
+      "file": "tests/receivables-responsive-pagination-test.cjs",
+      "hash": "bf0d6fd182ca057378c219b905d72c3491cbcbfc"
+    },
+    {
+      "file": "tests/receivables-round-completion.mjs",
+      "hash": "8dd446fff768607e42a77963e6d909b297353890"
+    },
+    {
+      "file": "tests/receivables-route-index-migration-test.cjs",
+      "hash": "08dfb95d321ed2316076841e8e90cd9e7b3310cd"
+    },
+    {
+      "file": "tests/receivables-route-status-button.mjs",
+      "hash": "0f018d29d33041ecdff7c01aec811f28050fa15a"
+    },
+    {
+      "file": "tests/receivables-row-render-stability-test.cjs",
+      "hash": "3d727dbe6afde23618437703d96a8a50a5115168"
+    },
+    {
+      "file": "tests/receivables-selective-latest-payment-refresh-test.cjs",
+      "hash": "8c0c48d3402c69fd9b0732d5eb81ada336bef5a9"
+    },
+    {
+      "file": "tests/receivables-unanswered-units.mjs",
+      "hash": "884338e6bbeb9b653192dd2eeec0cbd884a1398d"
+    },
+    {
+      "file": "tests/receivables-v2-amount-due.mjs",
+      "hash": "bebd474fe678b893b4ab8c41df7e5ca1093a5d6a"
+    },
+    {
+      "file": "tests/receivables-v2-collection-action.mjs",
+      "hash": "3b0a555c21af7d5ad5638ccea9d463ac24c59623"
+    },
+    {
+      "file": "tests/receivables-v2-date-input.mjs",
+      "hash": "8bb09d8c13eb5cea3b9b5083dda8ca770b298eb7"
+    },
+    {
+      "file": "tests/receivables-v2-isolation.mjs",
+      "hash": "67bed8e2da9193d11d586b717e194b4bf107e28e"
+    },
+    {
+      "file": "tests/receivables-v2-latest-payment-scope.mjs",
+      "hash": "5b64da86b550df18f952049d0dd6e2a65135f3b8"
+    },
+    {
+      "file": "tests/receivables-v2-midnight.cjs",
+      "hash": "c3b1f9812eadab071b65d25ff2cecb7b3e60c7c3"
+    },
+    {
+      "file": "tests/receivables-v2-observer-isolation.mjs",
+      "hash": "af69f33aa9a56a18ec6222927c736cf900ad1986"
+    },
+    {
+      "file": "tests/receivables-v2-overnight-promises.mjs",
+      "hash": "d56bf872f38672b6292550f7ace22bb869d851db"
+    },
+    {
+      "file": "tests/receivables-v2-route-entry.cjs",
+      "hash": "52bb82e169f2c3a057d276cfd1384d0b06baefa6"
+    },
+    {
+      "file": "tests/receivables-v2-route-flow.mjs",
+      "hash": "a17816951d0b58b2610b1aba63766b6ffe3c1d1a"
+    },
+    {
+      "file": "tests/receivables-v2-shared-route-guard.mjs",
+      "hash": "1bdd6909f1d44923afebc2921a0a718feed0dc15"
+    },
+    {
+      "file": "tests/receivables-v2-status-refresh.cjs",
+      "hash": "53302bc9b51d167cbc13d425158318bea735b436"
+    },
+    {
+      "file": "tests/receivables-workday-progress.cjs",
+      "hash": "62ed33b3c23fac582f44978e76aa41bab6e7191e"
+    },
+    {
+      "file": "tests/remaining-installments-billing-test.cjs",
+      "hash": "f09a34a4d6127d423c68619c141a259eb4f8a8e1"
+    },
+    {
+      "file": "tests/reporte.txt",
+      "hash": "d88ab8fded4073b03377d8fe660ae52322edd700"
+    },
+    {
+      "file": "tests/route-admin-actions-db-test.mjs",
+      "hash": "8f90ea5ee209dc15d73e2e4251c280d22b3cce2c"
+    },
+    {
+      "file": "tests/route-admin-controls-ui-test.mjs",
+      "hash": "5755a24cbc1d2b34c559c8e5ef3bf67d064a5fcc"
+    },
+    {
+      "file": "tests/route-auto-publish-db-test.mjs",
+      "hash": "d58043d4232c42c9a62c0f4f3a48be63d0ac8684"
+    },
+    {
+      "file": "tests/route-auto-publish-ui-test.mjs",
+      "hash": "df4d62b6658e875891c9604603eac302136e7fcc"
+    },
+    {
+      "file": "tests/route-bank-receipt-upsert-test.cjs",
+      "hash": "075a7c74cf09b044dfbacd703e94d1b8985af979"
+    },
+    {
+      "file": "tests/route-bank-savings-reconciliation-db-test.mjs",
+      "hash": "1593fe9d57251a59a9a151eeb1633c142644d70e"
+    },
+    {
+      "file": "tests/route-cash-receipt-delete-cancels-report-db-test.mjs",
+      "hash": "ec70bd55863fdb8e06db49798620bb2e8a2814f7"
+    },
+    {
+      "file": "tests/route-cash-report-link-test.cjs",
+      "hash": "b2aeaf9535b664135a83ebf365a0d424506e7329"
+    },
+    {
+      "file": "tests/route-delta-custody-db-test.mjs",
+      "hash": "8c15c4f8dbc98730306ad164fccfc72a13c048fc"
+    },
+    {
+      "file": "tests/route-delta-custody-ui-test.mjs",
+      "hash": "77b3d244fecb475b1b1555480e3dc6dae99949c2"
+    },
+    {
+      "file": "tests/route-elapsed-time-test.mjs",
+      "hash": "371c3a158f7e2e934c635706ca092a75088bd43d"
+    },
+    {
+      "file": "tests/route-panapass-db-test.mjs",
+      "hash": "891cd9ece6d83ce3c906cdc86fb6c90794dd25ed"
+    },
+    {
+      "file": "tests/route-panapass-ui-test.mjs",
+      "hash": "ec47e09b00f9a99dfcb12fad1def1c6b6cc0252e"
+    },
+    {
+      "file": "tests/route-payment-declarations-ui-test.mjs",
+      "hash": "8ed378f3e539813630dc718af23435c26aab8623"
+    },
+    {
+      "file": "tests/route-payment-reports-db-test.mjs",
+      "hash": "0f9fa895e45fabd507f17c9559bd16da4c302d6c"
+    },
+    {
+      "file": "tests/route-payment-reports-ui-test.mjs",
+      "hash": "5ec7d8c897c8362013f08ac455daa8407bca8a1e"
+    },
+    {
+      "file": "tests/route-payment-whole-amount-matching-db-test.mjs",
+      "hash": "ecacece5419e6fbcc602b20f76c7f470bce150ff"
+    },
+    {
+      "file": "tests/route-pending-cash-badge-test.cjs",
+      "hash": "2956bbc974095233de49a47b0c7d9d7c1339417f"
+    },
+    {
+      "file": "tests/route-pty-delta-assignment-db-test.mjs",
+      "hash": "634ae8106a01826e2bdb8898966bade1691e8e98"
+    },
+    {
+      "file": "tests/route-pty-delta-assignment-ui-test.cjs",
+      "hash": "a3cd8dd9b363df56d313837e227fc4a5a57a95a5"
+    },
+    {
+      "file": "tests/route-pty-filter-ui-test.mjs",
+      "hash": "b3e6c980dfc2292aa47d75e370e4c9a59dcd8b8b"
+    },
+    {
+      "file": "tests/route-release-amount-edit-db-test.mjs",
+      "hash": "36a670b6be67b68d5d47b99eb7f8f3968ec02647"
+    },
+    {
+      "file": "tests/route-report-pagination-test.cjs",
+      "hash": "688d838421779112934d2174c967266dd282e027"
+    },
+    {
+      "file": "tests/route-reporter-payment-scope-db-test.mjs",
+      "hash": "6bebbf27d705da4e3536aac4efdd429c652381cf"
+    },
+    {
+      "file": "tests/route-review-index-parity-test.cjs",
+      "hash": "961db635eaddfe5662d8154c0c6b86afb3b4bdeb"
+    },
+    {
+      "file": "tests/route-time-urgency-test.cjs",
+      "hash": "a037911bf76c8252cadb9f7e941e8863718ab39e"
+    },
+    {
+      "file": "tests/route-vehicle-details-db-test.mjs",
+      "hash": "067f854ad4db2083d73feb25989b65d42a5e995c"
+    },
+    {
+      "file": "tests/route-vehicle-zones-ui-test.mjs",
+      "hash": "335e7adf3acff2dd676be9b5f7284fd58508eb07"
+    },
+    {
+      "file": "tests/route-view-parity-ui-test.mjs",
+      "hash": "3eeb73d3aa31b64068c2d0b0a435e0f078511a99"
+    },
+    {
+      "file": "tests/route-visual-bank-confirmation-db-test.mjs",
+      "hash": "bc2b38c49dcf774e02dabf696270174acc6fcbfe"
+    },
+    {
+      "file": "tests/route-visual-bank-payment-settlement-db-test.mjs",
+      "hash": "5be0fb8abbd9da093e70a4c44081188c3809140b"
+    },
+    {
+      "file": "tests/run-workflows.cjs",
+      "hash": "dcdcc10fde5fc3f782578d796ed19745af76eb80"
+    },
+    {
+      "file": "tests/seller-consultation-attribution-db-test.mjs",
+      "hash": "084e10048a64fb3108dd1c1db1484fa9c5128944"
+    },
+    {
+      "file": "tests/shared-seller-lead-db-test.mjs",
+      "hash": "67d1e5c73df5d03469b3ae1dd02c03563b78e118"
+    },
+    {
+      "file": "tests/shared-seller-lead-ui-test.mjs",
+      "hash": "9fa4ce830ad5eaf06f836d03949879f86e8f67fe"
+    },
+    {
+      "file": "tests/single-payment-with-receipt-db-test.mjs",
+      "hash": "ff30792c5eb9e9c8089e97801f55ca1072e923cf"
+    },
+    {
+      "file": "tests/startup-read-rls-fast-path-test.mjs",
+      "hash": "383924e3ffcef22e2ce401652de624f25ef9edaa"
+    },
+    {
+      "file": "tests/supabase-read-queue-test.cjs",
+      "hash": "86833a7187889abd5a9f2056e9cc39a424011de4"
+    },
+    {
+      "file": "tests/tablet-landscape-incident-filters.test.ts",
+      "hash": "2344e929f08e02e937943fd075ab3022e563d108"
+    },
+    {
+      "file": "tests/tmp-a21-advance-accumulated-logic-test.cjs",
+      "hash": "651fa176f21f22b2fc04e29d6ddf02ac6e9b43af"
+    },
+    {
+      "file": "tests/tmp-a21-advance-accumulated-receipt-test.cjs",
+      "hash": "360dcdcdad25632da21e9935021103449acab949"
+    },
+    {
+      "file": "tests/tmp-auth-permissions-source-test.cjs",
+      "hash": "8196d364c7d046ddb3682ec0623ce6d9954bf1b2"
+    },
+    {
+      "file": "tests/tmp-b82-mixed-advance-receipt-test.cjs",
+      "hash": "81609778b072ebd90331d6d3183d9a59093303c5"
+    },
+    {
+      "file": "tests/tmp-c71-auto-fin-mes-hidden-with-othercharges-test.cjs",
+      "hash": "d3e7bb3ee7f1d0216cf3c17abb91a5aa67a775a0"
+    },
+    {
+      "file": "tests/tmp-c71-auto-fin-mes-test.cjs",
+      "hash": "2304c50e063dd20f6964489cc954d2f8cf62e7ca"
+    },
+    {
+      "file": "tests/tmp-c71-manual-monto-45571-test.cjs",
+      "hash": "c7cd11e2c55ee58a8c6667f546b6db0f85746355"
+    },
+    {
+      "file": "tests/tmp-c91-next-payment-after-full-advance-test.cjs",
+      "hash": "dfd3015402542d34e78d7458e2df98a1e45333e0"
+    },
+    {
+      "file": "tests/tmp-card-bulk-folio-edit-test.cjs",
+      "hash": "781975c12d55a876e72562596680577c06eed804"
+    },
+    {
+      "file": "tests/tmp-card-reconciliation-mismatch-test.cjs",
+      "hash": "b429a2ca7351f26d6ac67eb661e9f50aad8ee04e"
+    },
+    {
+      "file": "tests/tmp-card-reconciliation-test.cjs",
+      "hash": "65648897e6c5cbf344c685fedbd11cd11fe24e86"
+    },
+    {
+      "file": "tests/tmp-card-register-immediate-apply-test.cjs",
+      "hash": "a4e87a4e553fd21d11b33646ead843fc903f6975"
+    },
+    {
+      "file": "tests/tmp-cash-closing-date-guard-test.cjs",
+      "hash": "f27c0cc7ffebe8fd7db1727e066fcc2260640ed2"
+    },
+    {
+      "file": "tests/tmp-cash-closing-snapshot-storage-test.cjs",
+      "hash": "45acda87339abf933a0a767174a25dee65f6838f"
+    },
+    {
+      "file": "tests/tmp-cash-closing-timeout-and-quota-regression-test.cjs",
+      "hash": "8a675b3a4057d3d732869d612a28313b4f9114f2"
+    },
+    {
+      "file": "tests/tmp-cash-delivery-cloud-confirmation-test.cjs",
+      "hash": "f3f436645b9e60e095c99cac7d71a3aa74f44612"
+    },
+    {
+      "file": "tests/tmp-cash-delivery-registration-test.cjs",
+      "hash": "396b5d4c1eb49f9c4dff369e535781d3ee85f1f4"
+    },
+    {
+      "file": "tests/tmp-client-directory-provisional-rows-test.cjs",
+      "hash": "bf8aafec96f17dcea870081def0ea0408a82354f"
+    },
+    {
+      "file": "tests/tmp-client-issued-installments-readonly-test.cjs",
+      "hash": "ff3588b1052a8bc8156ee8db8fa88cba3e95ad99"
+    },
+    {
+      "file": "tests/tmp-client-status-comment-optional-test.cjs",
+      "hash": "ffd8ec12d85c954ef0db5adf5d80fa52f6c88436"
+    },
+    {
+      "file": "tests/tmp-cloud-first-guards-test.cjs",
+      "hash": "6241a72d128d0ce59b0cd9f5fda327b24e172c5b"
+    },
+    {
+      "file": "tests/tmp-collision-resolution-release-test.cjs",
+      "hash": "89418c5b3650cdb6a6177cc69fca5114b9a96ce9"
+    },
+    {
+      "file": "tests/tmp-csv-auto-no-ahorro-test.cjs",
+      "hash": "53929e8314f359c4996f7f909b4629e41903d025"
+    },
+    {
+      "file": "tests/tmp-csv-manual-cents-rule-test.cjs",
+      "hash": "4d277e1bf4b13e270a95dbc7ca74f786b57a03d2"
+    },
+    {
+      "file": "tests/tmp-csv-manual-no-ahorro-test.cjs",
+      "hash": "5c0e76c9c8d6013b89b78e0d287ecb4f93a85807"
+    },
+    {
+      "file": "tests/tmp-csv-skip-reconciled-card-folio-test.cjs",
+      "hash": "fde7ab9a25da572e10ff7aba56c1a36da6c25035"
+    },
+    {
+      "file": "tests/tmp-d12-receipt-pending-test.cjs",
+      "hash": "32e9404d3fa6f46afcca753f3915022316cb98a1"
+    },
+    {
+      "file": "tests/tmp-daily-income-panel-test.cjs",
+      "hash": "1ddecdd71a3d3499aeb8d8d72597ffc311852cba"
+    },
+    {
+      "file": "tests/tmp-daily-income-team-summary-test.cjs",
+      "hash": "6237108918f82977396a2fdedeace2eeadfa4605"
+    },
+    {
+      "file": "tests/tmp-dt-pending-classify-less-than-5-test.cjs",
+      "hash": "cbc5b419836c918ee9905261d39c2ad5fba004a5"
+    },
+    {
+      "file": "tests/tmp-dt-pending-classify-split-5-test.cjs",
+      "hash": "34eb67e83546f5a2acb7d82d3d4e448ea960acbf"
+    },
+    {
+      "file": "tests/tmp-dt-pending-multi-othercharges-test.cjs",
+      "hash": "07fdd375336dc0dbeb83e8b9ea55852a9c926867"
+    },
+    {
+      "file": "tests/tmp-first-charge-date-guard-test.cjs",
+      "hash": "fae71d51ddc7e88597a0720fbb2a0f64c15da9c6"
+    },
+    {
+      "file": "tests/tmp-first-charge-plan-validation-test.cjs",
+      "hash": "7d437bc92ddbc5e045ecae9e4749a01378bda75e"
+    },
+    {
+      "file": "tests/tmp-first-sunday-installments-lock-test.cjs",
+      "hash": "841346360cdc169602f79da9bb4b35531b98aa81"
+    },
+    {
+      "file": "tests/tmp-first-sunday-only-test.cjs",
+      "hash": "d405c86d0e7a48a0b2ff234a6c87c96ac342e74e"
+    },
+    {
+      "file": "tests/tmp-fleet-unit-lifecycle-test.cjs",
+      "hash": "8ce0c480d826c1792d6758f530cc4b89707deed4"
+    },
+    {
+      "file": "tests/tmp-future-advance-receipt-consistency-test.cjs",
+      "hash": "7b8b4bd97e72c9b6d093461fe129adb71efac075"
+    },
+    {
+      "file": "tests/tmp-incident-finalize-claim-entry-test.cjs",
+      "hash": "924221cf6636f29498a3652a291022692f5e5349"
+    },
+    {
+      "file": "tests/tmp-incident-next-action-counts-test.cjs",
+      "hash": "274dec81bb2a00437ba7438ed07460f576ea9505"
+    },
+    {
+      "file": "tests/tmp-incident-next-trial-alert-test.cjs",
+      "hash": "b97455bf5b314bd5a086ba031c1373d943616210"
+    },
+    {
+      "file": "tests/tmp-incident-note-completion-ui-test.cjs",
+      "hash": "7deb78b7ba06759a9bbcba2ff8f8e72ab592601a"
+    },
+    {
+      "file": "tests/tmp-incident-notes-do-not-replace-action-test.cjs",
+      "hash": "9edac3c0ce819fee64af74e6e0f0022cd94da294"
+    },
+    {
+      "file": "tests/tmp-installment-issuance-cap-test.cjs",
+      "hash": "98449db69944a9d2b79ce3a5788755b078c4c65a"
+    },
+    {
+      "file": "tests/tmp-installments-total-in-payment-test.cjs",
+      "hash": "ec4d9caacad4548b02f92899f30f8480849a72aa"
+    },
+    {
+      "file": "tests/tmp-insurance-settlement-optional-test.cjs",
+      "hash": "0d78cc597b775ed225db0f4e3f71e574a261d81f"
+    },
+    {
+      "file": "tests/tmp-late-fee-payment-priority-test.cjs",
+      "hash": "3afa909d9720632f2ae6146ceab875adcf5a2f30"
+    },
+    {
+      "file": "tests/tmp-late-fees-logic-test.cjs",
+      "hash": "6cd1c9b306f9fab360d9f83370c51ed64ca097e0"
+    },
+    {
+      "file": "tests/tmp-manual-payment-workflow-test.cjs",
+      "hash": "20467a111f0bb2490316b4af631b7cc2b3474e28"
+    },
+    {
+      "file": "tests/tmp-mobile-bottom-navigation-test.cjs",
+      "hash": "24d146d40ae7b26d16ad7975e8bae729646ed6c2"
+    },
+    {
+      "file": "tests/tmp-non-dt-pending-no-force-test.cjs",
+      "hash": "177f957866f453d56dd50c53b5fe2204589bff8a"
+    },
+    {
+      "file": "tests/tmp-other-charges-cycle-accumulation-test.cjs",
+      "hash": "15dfbde19726caa8245f7e40e1d4a7438dd36172"
+    },
+    {
+      "file": "tests/tmp-othercharges-retention-custom-test.cjs",
+      "hash": "e671942c539f531b3bf4b18b33fddfacb98c9a32"
+    },
+    {
+      "file": "tests/tmp-othercharges-retention-zero-test.cjs",
+      "hash": "503dc1ffd43d9d2619f1e7af56e3613e8c8f53d9"
+    },
+    {
+      "file": "tests/tmp-pending-bank-pagination-ui-test.cjs",
+      "hash": "4c9a70ab7386d8fdbd62fbe45d8fdd21d8893cbe"
+    },
+    {
+      "file": "tests/tmp-provisional-rental-fleet-integrity-test.cjs",
+      "hash": "41092be0186fcec49556175dc6aeabbde5c6c2ec"
+    },
+    {
+      "file": "tests/tmp-receipt-first-sunday-coverage-test.cjs",
+      "hash": "b189a244b45cc8eab1cdc51dcc7914ccce552e97"
+    },
+    {
+      "file": "tests/tmp-receipt-paid-sunday-test.cjs",
+      "hash": "82017c9a88f8d0b94f6afa152051b0e2b32663c5"
+    },
+    {
+      "file": "tests/tmp-receivables-closure-flow-test.cjs",
+      "hash": "c028f7129dc7660ffaca2500467eb66785dd00a0"
+    },
+    {
+      "file": "tests/tmp-receivables-consolidated-statement-test.cjs",
+      "hash": "03707987246de42d69c1cb607604010f27272321"
+    },
+    {
+      "file": "tests/tmp-receivables-default-covered-status-test.cjs",
+      "hash": "eb259745b9d2b515f6f58acc1ad52d5d7d04860e"
+    },
+    {
+      "file": "tests/tmp-receivables-latest-payment-cache-test.cjs",
+      "hash": "d49726e7ddcfb8dfc821dc2deed7d47352f9bee9"
+    },
+    {
+      "file": "tests/tmp-receivables-module-test.cjs",
+      "hash": "8fe8b3279153073c7738a088d2f1fa592dee49a4"
+    },
+    {
+      "file": "tests/tmp-receivables-multiuser-merge-test.cjs",
+      "hash": "9c8b653f4d4468cd556419c4d827890aa1decea0"
+    },
+    {
+      "file": "tests/tmp-receivables-plan-overdue-display-test.cjs",
+      "hash": "c16fae8940aba303c81eb0615fa5f1228b0464ce"
+    },
+    {
+      "file": "tests/tmp-receivables-priority-test.cjs",
+      "hash": "928ac01986edd815e853d5326895246d92527447"
+    },
+    {
+      "file": "tests/tmp-receivables-route-exit-pending-test.cjs",
+      "hash": "3d07330ef65005c03a1c629927bece09cbb3cd33"
+    },
+    {
+      "file": "tests/tmp-receivables-route-removal-db-test.mjs",
+      "hash": "ca1bd447bc2c956c336d060a959dd6aa7bb4236a"
+    },
+    {
+      "file": "tests/tmp-receivables-route-removal-ui-test.cjs",
+      "hash": "5b46054101112bbebe5886d5e71124892846c409"
+    },
+    {
+      "file": "tests/tmp-receivables-route-resend-after-payment-test.cjs",
+      "hash": "a414c6e3540f9b0506f5d1210fc1f883a1703a62"
+    },
+    {
+      "file": "tests/tmp-receivables-route-tag-test.cjs",
+      "hash": "ad15a6136612ef3fdd708b39e3e30527d47e400b"
+    },
+    {
+      "file": "tests/tmp-route-active-delta-assignment-db-test.mjs",
+      "hash": "7e3d6516baaa09c75cd006c35d266b64b1f4a8c9"
+    },
+    {
+      "file": "tests/tmp-route-admin-bank-confirmation-test.cjs",
+      "hash": "38aea7a9490cbc3aae625d2cd1536c8d01ac6e47"
+    },
+    {
+      "file": "tests/tmp-route-capture-control-db-test.mjs",
+      "hash": "0748cfe3b80fa30f49f69948b1516a637422480b"
+    },
+    {
+      "file": "tests/tmp-route-capture-control-test.cjs",
+      "hash": "be316b864d84c2720ff1a0eeceadccf86580c3af"
+    },
+    {
+      "file": "tests/tmp-route-combined-payment-review-test.cjs",
+      "hash": "328e06ed87c637d077f6c49661887f13f5c72450"
+    },
+    {
+      "file": "tests/tmp-route-current-balance-test.cjs",
+      "hash": "3032d3d21513b3832ac33da8d6e8bd91d961cf70"
+    },
+    {
+      "file": "tests/tmp-route-custody-exit-test.cjs",
+      "hash": "81dd7f8116a519008a22b3272ac6e045b83af40a"
+    },
+    {
+      "file": "tests/tmp-route-delta-admin-reassignment-db-test.mjs",
+      "hash": "0b57540e8dd4b366ebaa574dd58c44e21cfad178"
+    },
+    {
+      "file": "tests/tmp-route-delta-admin-reassignment-test.cjs",
+      "hash": "17ce93066e86069aa2352d7128ddd28d6a8a493e"
+    },
+    {
+      "file": "tests/tmp-route-delta-by-route-db-test.mjs",
+      "hash": "a86b9ad9f184e9ce68c7f40231d3f00c09f7a58a"
+    },
+    {
+      "file": "tests/tmp-route-delta-client-restrictions-db-test.mjs",
+      "hash": "447d5b7beb4ce88940f8d79754cf57aba3d6ed93"
+    },
+    {
+      "file": "tests/tmp-route-delta-filter-scope-test.cjs",
+      "hash": "a2ab5704d25e486ed7276bc10486e8a27ebb6d97"
+    },
+    {
+      "file": "tests/tmp-route-delta-removal-guard-db-test.mjs",
+      "hash": "e81c6e15e50eabf726c252b10eb01ff5814e5e4d"
+    },
+    {
+      "file": "tests/tmp-route-delta-summary-test.cjs",
+      "hash": "e6f15d54b4b2a33e4952c1b34bbefaa557a18fc4"
+    },
+    {
+      "file": "tests/tmp-route-management-options-test.cjs",
+      "hash": "cf2d89f755d05eb8f1613c84951fe46bae5cbb35"
+    },
+    {
+      "file": "tests/tmp-route-operator-actions-test.cjs",
+      "hash": "0b138bc4b1fa6b379186d547c26115f8f4148090"
+    },
+    {
+      "file": "tests/tmp-route-other-charges-retention-rls-test.mjs",
+      "hash": "4aa7d591988c1bc416f27b5fd21ebbef2ad41e07"
+    },
+    {
+      "file": "tests/tmp-route-partial-payment-filter-test.cjs",
+      "hash": "bf0b95a739c5a348fad6a6bbe17a8ada6e69d4a4"
+    },
+    {
+      "file": "tests/tmp-route-payment-fresh-client-test.cjs",
+      "hash": "0dc63ac4b4611bc16c6a0699a98a0291136cfa30"
+    },
+    {
+      "file": "tests/tmp-route-payment-latest-fast-path-test.cjs",
+      "hash": "5ebb8f4d3d04791f748ce6b304f42f77aa9e4780"
+    },
+    {
+      "file": "tests/tmp-route-payment-permission-test.cjs",
+      "hash": "3b053cf2fd58bcd8466c486f1c29cbdf3839ec26"
+    },
+    {
+      "file": "tests/tmp-route-realtime-deltas-test.cjs",
+      "hash": "8eb4473e6bbb1d0dfbe04138b716459447154d22"
+    },
+    {
+      "file": "tests/tmp-route-review-navigation-badge-test.cjs",
+      "hash": "2e8c708f05ca68de7c330b83d00bd31d96a63112"
+    },
+    {
+      "file": "tests/tmp-route-search-zones-test.cjs",
+      "hash": "3f65223796759ef639d12d14629f34954445c030"
+    },
+    {
+      "file": "tests/tmp-route-travel-fund-banner-test.cjs",
+      "hash": "4ba55f385e833aec160056775e7043f536d371dc"
+    },
+    {
+      "file": "tests/tmp-route-zero-retention-allocation-test.mjs",
+      "hash": "bd92eae0261ffcb5fb8af17aa88f2ed31a821a8d"
+    },
+    {
+      "file": "tests/tmp-sunday-rule-guard-test.cjs",
+      "hash": "74ac1909067e3adaa8ffdde13fb534286d080b71"
+    },
+    {
+      "file": "tests/tmp-user-admin-passwords-test.mjs",
+      "hash": "8426386669373d83f73971e043ec651280ce5ec0"
+    },
+    {
+      "file": "tests/user-status-tabs.test.ts",
+      "hash": "7b0390ece42c668d9cde13084b4b1a7034861423"
+    },
+    {
+      "file": "tests/validacion-renta-30-dias.md",
+      "hash": "99d355b769d69737fe75f1fda2f061361e3e37f9"
+    },
+    {
+      "file": "tests/validated-clients-snapshot-db-test.mjs",
+      "hash": "3b1714c4c5e2fff13c844c20f1e49e0cbf98d317"
+    },
+    {
+      "file": "tests/validated-clients-snapshot-test.cjs",
+      "hash": "dde182bc0f3425f15040369dda7ca99fc3b05ace"
+    },
+    {
+      "file": "tests/validated-payments-snapshot-test.cjs",
+      "hash": "b5c8ae27255d83cf374d950b84a0c427de61975f"
+    },
+    {
+      "file": "tests/validation.e2e.cjs",
+      "hash": "3a97b37029c6cefc063c66958e2ac8f812c362aa"
+    },
+    {
+      "file": "tsconfig.app.json",
+      "hash": "75beae14fb67f57c8d7df3b9f9f4feb00989e283"
+    },
+    {
+      "file": "tsconfig.json",
+      "hash": "945257b05ccd2182aa39152be4d66ed32b5d343c"
+    },
+    {
+      "file": "tsconfig.node.json",
+      "hash": "6094c59f78c5c25800ef500bc34da659cef18fb1"
+    },
+    {
+      "file": "vercel.json",
+      "hash": "a109190de428cbfff76fb3a9cd50daf7830b9a75"
+    },
+    {
+      "file": "vite.config.ts",
+      "hash": "bcb2532af53cf61bf07d296dc622b4a930a31b2b"
+    }
+  ]
+}

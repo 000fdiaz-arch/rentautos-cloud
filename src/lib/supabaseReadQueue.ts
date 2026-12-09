@@ -1,6 +1,7 @@
 const READ_RPCS = new Set([
   "read_clients_snapshot_if_changed", "read_control_units_snapshot",
-  "read_cloud_mirror_snapshot", "read_initial_payments_snapshot", "read_pending_cash_payments"
+  "read_cloud_mirror_snapshot", "read_initial_payments_snapshot", "read_pending_cash_payments",
+  "read_payment_history_page", "read_payment_history_summary"
 ]);
 const CORE_TABLES = new Set(["user_profiles", "clients_cloud", "payments_cloud", "vw_control_unidades"]);
 

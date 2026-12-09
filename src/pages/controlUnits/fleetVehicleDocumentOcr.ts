@@ -1,4 +1,9 @@
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+// Load the readers with the form so a deployment during data entry cannot
+// leave an open form requesting an obsolete lazy chunk after selecting files.
+import * as pdfjs from "pdfjs-dist";
+import * as tesseract from "tesseract.js";
+import { classifyFleetVehicleDocumentContent, type FleetVehicleDocumentKind } from "./fleetVehicleDocumentClassification";
 import {
   extractFleetVehicleDataFromText,
   hasCoreFleetVehicleData,
@@ -27,7 +32,6 @@ async function imageFileDataUrl(file: File): Promise<string> {
 }
 
 async function renderFirstPdfPage(file: File): Promise<{ imageDataUrl: string; embeddedText: string }> {
-  const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
   const pdfDocument = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
   try {
@@ -53,7 +57,7 @@ async function renderFirstPdfPage(file: File): Promise<{ imageDataUrl: string; e
   }
 }
 
-async function cropTransmissionRegion(imageDataUrl: string): Promise<string> {
+async function cropTransmissionRegion(imageDataUrl: string, legacyLayout: boolean): Promise<string> {
   const image = new Image();
   image.decoding = "async";
   await new Promise<void>((resolve, reject) => {
@@ -61,10 +65,11 @@ async function cropTransmissionRegion(imageDataUrl: string): Promise<string> {
     image.onerror = () => reject(new Error("No se pudo preparar la zona de transmisión del Registro Único."));
     image.src = imageDataUrl;
   });
-  const cropX = Math.round(image.naturalWidth * 0.04);
-  const cropY = Math.round(image.naturalHeight * 0.405);
-  const cropWidth = Math.round(image.naturalWidth * 0.21);
-  const cropHeight = Math.round(image.naturalHeight * 0.03);
+  const region = legacyLayout ? [0.04, 0.405, 0.21, 0.03] : [0.14, 0.435, 0.25, 0.04];
+  const cropX = Math.round(image.naturalWidth * region[0]);
+  const cropY = Math.round(image.naturalHeight * region[1]);
+  const cropWidth = Math.round(image.naturalWidth * region[2]);
+  const cropHeight = Math.round(image.naturalHeight * region[3]);
   const scale = Math.min(3, 1800 / cropWidth);
   const canvas = window.document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(cropWidth * scale));
@@ -87,7 +92,16 @@ async function cropTransmissionRegion(imageDataUrl: string): Promise<string> {
     const red = pixels.data[offset];
     const green = pixels.data[offset + 1];
     const blue = pixels.data[offset + 2];
-    if (red > 120 && red > green + 18 && red > blue + 18) {
+    if (!legacyLayout) {
+      // The current registration prints dark text over red/blue security ink.
+      // Keep neutral dark strokes so that ink does not become OCR letters.
+      const darkest = Math.min(red, green, blue);
+      const lightest = Math.max(red, green, blue);
+      const value = lightest < 165 && lightest - darkest < 50 ? 0 : 255;
+      pixels.data[offset] = value;
+      pixels.data[offset + 1] = value;
+      pixels.data[offset + 2] = value;
+    } else if (red > 120 && red > green + 18 && red > blue + 18) {
       pixels.data[offset] = 255;
       pixels.data[offset + 1] = 255;
       pixels.data[offset + 2] = 255;
@@ -159,137 +173,140 @@ async function cropPanapassNumberCells(imageDataUrl: string): Promise<string[]> 
   return cellImages;
 }
 
-function isRegistrationFile(file: File): boolean {
-  const name = file.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  return name.includes("registro") || name.includes("unico");
-}
-
-function isPanapassFile(file: File): boolean {
-  const name = file.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  return name.includes("panapass") || name.includes("panapas");
-}
-
-function documentPriority(file: File): number {
-  const name = file.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  if (name.includes("revisado") || name.includes("inspeccion")) return 0;
-  if (name.includes("registro") || name.includes("unico")) return 1;
-  if (name.includes("panapass") || name.includes("panapas")) return 2;
-  return 3;
+async function cropDocumentHeader(imageDataUrl: string, focused: boolean): Promise<string> {
+  const image = new Image();
+  image.src = imageDataUrl;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  const [x, y, width, height] = focused ? [0.07, 0.055, 0.86, 0.09] : [0, 0, 1, 0.28];
+  const scale = focused ? 2 : 1;
+  canvas.width = Math.round(image.naturalWidth * width * scale);
+  canvas.height = Math.round(image.naturalHeight * height * scale);
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("No se pudo preparar la identificación del documento.");
+  context.drawImage(image, image.naturalWidth * x, image.naturalHeight * y,
+    image.naturalWidth * width, image.naturalHeight * height, 0, 0, canvas.width, canvas.height);
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    const [red, green, blue] = [pixels.data[i], pixels.data[i + 1], pixels.data[i + 2]];
+    if (red > 120 && red > green + 18 && red > blue + 18) {
+      pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = 255;
+    }
+  }
+  context.putImageData(pixels, 0, 0);
+  const result = canvas.toDataURL("image/png");
+  canvas.width = canvas.height = 1;
+  return result;
 }
 
 export async function analyzeFleetVehicleDocuments(
   files: File[],
-  onProgress?: (status: FleetDocumentOcrProgress) => void
+  onProgress?: (status: FleetDocumentOcrProgress) => void,
+  onDocumentIdentified?: (file: File, kind: FleetVehicleDocumentKind) => void
 ): Promise<FleetExtractedVehicleData> {
-  const orderedFiles = [...files].sort((left, right) => documentPriority(left) - documentPriority(right));
   let extracted: FleetExtractedVehicleData = {};
-  let worker: Awaited<ReturnType<(typeof import("tesseract.js"))["createWorker"]>> | null = null;
-  let activeFileIndex = 0;
-  let activeBaseProgress = 0;
-  let activeFileShare = 1;
-  let activeFileName = "";
-  const shouldStopAfter = (fileIndex: number): boolean => {
-    const remainingFiles = orderedFiles.slice(fileIndex + 1);
-    return hasCoreFleetVehicleData(extracted) &&
-      (Boolean(extracted.transmission) || !remainingFiles.some(isRegistrationFile)) &&
-      (Boolean(extracted.panapass_number) || !remainingFiles.some(isPanapassFile));
+  let worker: Awaited<ReturnType<typeof tesseract.createWorker>> | null = null;
+  let activeBase = 0;
+  let activeShare = 0;
+  let activeName = "";
+  let reportedProgress = 0;
+  const report = (progress: number) => {
+    reportedProgress = Math.max(reportedProgress, Math.min(1, progress));
+    onProgress?.({ progress: reportedProgress, fileName: activeName });
   };
-
+  const getWorker = async () => {
+    if (!worker) {
+      worker = await tesseract.createWorker("eng", undefined, {
+        logger: message => {
+          if (typeof message.progress === "number") report(Math.min(0.99, activeBase + activeShare * message.progress * 0.9));
+        }
+      });
+      await worker.setParameters({ tessedit_pageseg_mode: tesseract.PSM.SPARSE_TEXT, preserve_interword_spaces: "1" });
+    }
+    return worker;
+  };
+  type PreparedDocument = { file: File; imageDataUrl: string; embeddedText: string; headerText: string; kind: FleetVehicleDocumentKind | null };
+  const prepared: PreparedDocument[] = [];
   try {
-    for (activeFileIndex = 0; activeFileIndex < orderedFiles.length; activeFileIndex += 1) {
-      const file = orderedFiles[activeFileIndex];
-      const baseProgress = activeFileIndex / orderedFiles.length;
-      const fileShare = 1 / orderedFiles.length;
-      activeBaseProgress = baseProgress;
-      activeFileShare = fileShare;
-      activeFileName = file.name;
-      onProgress?.({ progress: baseProgress + fileShare * 0.05, fileName: file.name });
-
-      const prepared = isPdf(file)
-        ? await renderFirstPdfPage(file)
+    // Identify every header before reading the bodies. A mislabeled registration
+    // must not be skipped, or read before the clearer inspection certificate.
+    for (const [index, file] of files.entries()) {
+      activeBase = index / files.length * 0.3;
+      activeShare = 0.3 / files.length;
+      activeName = file.name;
+      report(activeBase);
+      const document = isPdf(file) ? await renderFirstPdfPage(file)
         : { imageDataUrl: await imageFileDataUrl(file), embeddedText: "" };
-      extracted = mergeFleetVehicleData(extracted, extractFleetVehicleDataFromText(prepared.embeddedText));
-      const needsFocusedRead = (isRegistrationFile(file) && !extracted.transmission) ||
-        (isPanapassFile(file) && !extracted.panapass_number);
-      if (shouldStopAfter(activeFileIndex) && !needsFocusedRead) break;
-
-      const tesseract = await import("tesseract.js");
-      if (!worker) {
-        worker = await tesseract.createWorker("eng", undefined, {
-          logger: (message) => {
-            if (typeof message.progress !== "number") return;
-            onProgress?.({
-              progress: Math.min(0.98, activeBaseProgress + activeFileShare * (0.08 + message.progress * 0.88)),
-              fileName: activeFileName
-            });
-          }
-        });
-        await worker.setParameters({
-          tessedit_pageseg_mode: tesseract.PSM.SPARSE_TEXT,
-          preserve_interword_spaces: "1"
-        });
+      let kind = classifyFleetVehicleDocumentContent(document.embeddedText);
+      let headerText = "";
+      if (!kind) {
+        for (const focused of [true, false]) {
+          const recognition = await (await getWorker()).recognize(await cropDocumentHeader(document.imageDataUrl, focused));
+          headerText += `\n${recognition.data.text}`;
+          kind = classifyFleetVehicleDocumentContent(headerText);
+          if (kind) break;
+        }
       }
-
-      const onlyFocusedDataIsMissing = hasCoreFleetVehicleData(extracted) && needsFocusedRead;
-      if (!onlyFocusedDataIsMissing) {
-        const recognition = await worker.recognize(prepared.imageDataUrl);
+      if (kind) onDocumentIdentified?.(file, kind);
+      prepared.push({ file, ...document, headerText, kind });
+      report(activeBase + activeShare);
+    }
+    const priority = { revisado: 0, registro: 1, panapass: 2, seguro: 3 };
+    prepared.sort((a, b) => (a.kind ? priority[a.kind] : 4) - (b.kind ? priority[b.kind] : 4));
+    for (const [index, document] of prepared.entries()) {
+      activeBase = 0.3 + index / prepared.length * 0.7;
+      activeShare = 0.7 / prepared.length;
+      activeName = document.file.name;
+      report(activeBase);
+      extracted = mergeFleetVehicleData(extracted, extractFleetVehicleDataFromText(document.embeddedText));
+      const needsBody = !hasCoreFleetVehicleData(extracted) || !document.kind ||
+        (document.kind === "panapass" && !extracted.panapass_number);
+      if (needsBody) {
+        const recognition = await (await getWorker()).recognize(document.imageDataUrl);
+        const kind = classifyFleetVehicleDocumentContent(`${document.headerText}\n${document.embeddedText}\n${recognition.data.text}`);
+        if (kind && kind !== document.kind) {
+          document.kind = kind;
+          onDocumentIdentified?.(document.file, kind);
+        }
         extracted = mergeFleetVehicleData(extracted, extractFleetVehicleDataFromText(recognition.data.text));
       }
-      if (isRegistrationFile(file) && !extracted.transmission) {
-        const transmissionRegion = await cropTransmissionRegion(prepared.imageDataUrl);
-        await worker.setParameters({
-          tessedit_pageseg_mode: tesseract.PSM.SINGLE_LINE,
-          preserve_interword_spaces: "1",
-          tessedit_char_whitelist: ""
-        });
-        const focusedRecognition = await worker.recognize(transmissionRegion);
-        extracted = mergeFleetVehicleData(
-          extracted,
-          extractFleetVehicleDataFromText(focusedRecognition.data.text)
-        );
-        await worker.setParameters({
-          tessedit_pageseg_mode: tesseract.PSM.SPARSE_TEXT,
-          preserve_interword_spaces: "1",
-          tessedit_char_whitelist: ""
-        });
-      }
-      if (isPanapassFile(file) && !extracted.panapass_number) {
-        const panapassCells = await cropPanapassNumberCells(prepared.imageDataUrl);
-        await worker.setParameters({
-          tessedit_pageseg_mode: tesseract.PSM.SINGLE_WORD,
-          preserve_interword_spaces: "1",
-          tessedit_char_whitelist: "0123456789"
-        });
-        const recognizedCells: string[] = [];
-        let isReliableReading = true;
-        for (const [cellIndex, cellImage] of panapassCells.entries()) {
-          await worker.setParameters({
-            tessedit_pageseg_mode: cellIndex < 2 ? tesseract.PSM.SINGLE_WORD : tesseract.PSM.SINGLE_CHAR
+      if (document.kind === "registro" && !extracted.transmission) {
+        const reader = await getWorker();
+        for (const legacyLayout of [false, true]) {
+          await reader.setParameters({
+            tessedit_pageseg_mode: legacyLayout ? tesseract.PSM.SINGLE_LINE : tesseract.PSM.SPARSE_TEXT,
+            preserve_interword_spaces: "1", tessedit_char_whitelist: ""
           });
-          const recognition = await worker.recognize(cellImage);
-          const digits = recognition.data.text.replace(/\D/g, "");
-          if (!digits || recognition.data.confidence < 60) isReliableReading = false;
-          recognizedCells.push(digits);
+          const recognition = await reader.recognize(await cropTransmissionRegion(document.imageDataUrl, legacyLayout));
+          const transmission = extractFleetVehicleDataFromText(recognition.data.text).transmission;
+          if (transmission) { extracted = { ...extracted, transmission }; break; }
         }
-        const panapassNumber = isReliableReading ? recognizedCells.join("") : "";
-        extracted = mergeFleetVehicleData(
-          extracted,
-          extractFleetVehicleDataFromText(panapassNumber)
-        );
-        await worker.setParameters({
-          tessedit_pageseg_mode: tesseract.PSM.SPARSE_TEXT,
-          preserve_interword_spaces: "1",
-          tessedit_char_whitelist: ""
-        });
+        await reader.setParameters({ tessedit_pageseg_mode: tesseract.PSM.SPARSE_TEXT, tessedit_char_whitelist: "" });
       }
-      if (shouldStopAfter(activeFileIndex)) break;
+      if (document.kind === "panapass" && !extracted.panapass_number) {
+        const reader = await getWorker();
+        const cells = await cropPanapassNumberCells(document.imageDataUrl);
+        const digits: string[] = [];
+        let reliable = true;
+        for (const [index, cell] of cells.entries()) {
+          await reader.setParameters({
+            tessedit_pageseg_mode: index < 2 ? tesseract.PSM.SINGLE_WORD : tesseract.PSM.SINGLE_CHAR,
+            tessedit_char_whitelist: "0123456789"
+          });
+          const recognition = await reader.recognize(cell);
+          const value = recognition.data.text.replace(/\D/g, "");
+          if (!value || recognition.data.confidence < 60) reliable = false;
+          digits.push(value);
+        }
+        if (reliable) extracted = mergeFleetVehicleData(extracted, extractFleetVehicleDataFromText(digits.join("")));
+        await reader.setParameters({ tessedit_pageseg_mode: tesseract.PSM.SPARSE_TEXT, tessedit_char_whitelist: "" });
+      }
+      report(activeBase + activeShare);
     }
-    onProgress?.({
-      progress: 1,
-      fileName: orderedFiles[activeFileIndex]?.name ?? orderedFiles[orderedFiles.length - 1]?.name ?? ""
-    });
+    report(1);
     return extracted;
   } finally {
-    await worker?.terminate();
+    const activeWorker = worker as Awaited<ReturnType<typeof tesseract.createWorker>> | null;
+    await activeWorker?.terminate();
   }
 }

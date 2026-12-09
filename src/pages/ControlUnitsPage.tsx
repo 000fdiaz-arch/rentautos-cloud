@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   loadCloudActiveRouteItems,
   loadFleetUnitEvents,
@@ -62,6 +62,7 @@ import {
   type UnitFormState
 } from "./controlUnits/controlUnitsRules";
 import { supabase } from "../lib/supabase";
+import { saveFleetDocument, type FleetDocumentDrafts } from "../cloud/fleetDocuments";
 import { markStartupPhase } from "../lib/startupDiagnostics";
 
 type Props = {
@@ -88,6 +89,8 @@ export default function ControlUnitsPage({
   }, [loading, loadError]);
   const [saving, setSaving] = useState<boolean>(false);
   const [saveError, setSaveError] = useState<string>("");
+  const [documentDrafts, setDocumentDrafts] = useState<FleetDocumentDrafts>({});
+  const savedCreation = useRef<{ fleetId: string; unitId: string } | null>(null);
   const [statusSaving, setStatusSaving] = useState<boolean>(false);
   const [statusError, setStatusError] = useState<string>("");
   const [search, setSearch] = useState<string>("");
@@ -201,6 +204,8 @@ export default function ControlUnitsPage({
   }, []);
 
   const openCreateDialog = useCallback((): void => {
+    savedCreation.current = null;
+    setDocumentDrafts({});
     setForm({ ...DEFAULT_FORM });
     setCatalogPhotoFile(null);
     setSaveError("");
@@ -209,6 +214,8 @@ export default function ControlUnitsPage({
   }, []);
 
   const openEditDialog = useCallback((row: ControlUnitRow): void => {
+    savedCreation.current = null;
+    setDocumentDrafts({});
     setForm(toFormState(row));
     setCatalogPhotoFile(null);
     setSaveError("");
@@ -217,6 +224,8 @@ export default function ControlUnitsPage({
   }, []);
 
   const openCatalogEditDialog = useCallback((row: ControlUnitRow): void => {
+    savedCreation.current = null;
+    setDocumentDrafts({});
     setForm(toFormState(row));
     setCatalogPhotoFile(null);
     setSaveError("");
@@ -225,6 +234,7 @@ export default function ControlUnitsPage({
   }, []);
 
   const closeUnitDialog = useCallback((): void => {
+    savedCreation.current = null;
     setCreateOpen(false);
     setEditTarget(null);
     setUnitEditorMode("full");
@@ -284,7 +294,11 @@ export default function ControlUnitsPage({
       setSaveError("La unidad es obligatoria.");
       return;
     }
-    const identityDuplicate = findFleetIdentityDuplicate([...rows, ...retiredRows], state, editTarget?.fleet_id);
+    if (savedCreation.current && savedCreation.current.unitId !== unitId) {
+      setSaveError(`El auto ${savedCreation.current.unitId} ya se guardó. Reintenta sus adjuntos con esa nomenclatura; podrás cambiarla después desde la tabla.`);
+      return;
+    }
+    const identityDuplicate = findFleetIdentityDuplicate([...rows, ...retiredRows], state, editTarget?.fleet_id || savedCreation.current?.fleetId);
     if (identityDuplicate) {
       setSaveError(`No se puede guardar: la ${identityDuplicate.label} ${identityDuplicate.value} ya está registrada en la unidad ${identityDuplicate.unitId}.`);
       return;
@@ -368,6 +382,7 @@ export default function ControlUnitsPage({
       const saveResult = await saveControlUnit(payload);
       const fleetId = saveResult.fleet_id || editTarget?.fleet_id;
       if (!fleetId) throw new Error("No se pudo identificar el auto guardado para actualizar su ficha de catalogo.");
+      if (!editTarget) savedCreation.current = { fleetId, unitId };
       await saveFleetKeyCoded({ userId: dataOwnerUserId, fleetId, keyCoded });
       const previousPhotoPath = normalizeText(editTarget?.catalog_photo_path);
       let nextPhotoPath = previousPhotoPath || null;
@@ -398,14 +413,29 @@ export default function ControlUnitsPage({
           console.warn("La nueva foto se guardo, pero no se pudo eliminar la anterior.", error);
         });
       }
+      for (const [key, file] of Object.entries(documentDrafts)) {
+        if (!file) continue;
+        try {
+          await saveFleetDocument(dataOwnerUserId, fleetId, key as keyof FleetDocumentDrafts, file);
+          setDocumentDrafts((current) => {
+            const next = { ...current };
+            delete next[key as keyof FleetDocumentDrafts];
+            return next;
+          });
+        } catch (error) {
+          throw new Error(`Los datos del auto se guardaron, pero falta adjuntar ${file.name}. ${describeStatusError(error)} Puedes volver a guardar para reintentar.`);
+        }
+      }
+      setDocumentDrafts({});
       await reloadRows();
+      savedCreation.current = null;
       setCreateOpen(false);
       setEditTarget(null);
       setCatalogPhotoFile(null);
       setForm({ ...DEFAULT_FORM });
     } catch (error) {
       console.error("No se pudo guardar auto.", error);
-      setSaveError(`No se pudo guardar en Supabase (fleet_units_cloud). Detalle: ${describeStatusError(error)}`);
+      setSaveError(`No se pudo completar el guardado. Detalle: ${describeStatusError(error)}`);
     } finally {
       setSaving(false);
     }
@@ -872,6 +902,7 @@ export default function ControlUnitsPage({
           onUnitIdChange={changeUnitId}
           onPhotoFileChange={setCatalogPhotoFile}
           onCancel={closeUnitDialog}
+          onDocumentsChange={setDocumentDrafts}
           onSave={() => void persistUnit(form)}
         />
       )}

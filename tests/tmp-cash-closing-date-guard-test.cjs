@@ -31,7 +31,7 @@ async function run() {
   assert.match(getCashClosingPendingChargesError([{ ...client, frequency: "weekly", weeklyChargeDay: "wednesday" }], "2026-09-02"), /A01/);
   assert.equal(getCashClosingPendingChargesError([{ ...client, frequency: "weekly", weeklyChargeDay: "thursday" }], "2026-09-02"), null);
   assert.match(getCashClosingPendingChargesError([{ ...client, balance: 0, advanceBalance: 31 }], "2026-09-02"), /A01/, "Un adelanto no sustituye el registro del cargo.");
-  for (const override of [{ status: "taller" }, { status: "archivado" }, { archivedAt: "2026-09-01" }, { firstChargeDate: "2026-09-03" }, { installmentsIssued: 100 }, { rentAmount: 0 }]) {
+  for (const override of [{ status: "taller" }, { status: "archivado" }, { archivedAt: "2026-09-01" }, { firstChargeDate: "2026-09-03" }, { installmentsRemaining: 0 }, { rentAmount: 0 }]) {
     assert.equal(getCashClosingPendingChargesError([{ ...client, ...override }], "2026-09-02"), null);
   }
   assert.deepEqual(client, before, "La validación no debe modificar saldos ni cuotas.");

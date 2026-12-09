@@ -44,7 +44,8 @@ function AgingDialog({ rows, clients, now, scope, route, onClose }: Props & { on
 
 export function ReceivablesAgingTable({ rows, clients, now, scope, route, checkStorageKey, paymentLookup, rentOnly = false, onClose }: Props & { onClose?: () => void }) {
   const titleId = useId();
-  const [filters, setFilters] = useState<AgingFilters>(DEFAULT_AGING_FILTERS);
+  const defaultFilters: AgingFilters = { ...DEFAULT_AGING_FILTERS, route: route ? "outside_route" : "all" };
+  const [filters, setFilters] = useState<AgingFilters>(defaultFilters);
   const [sort, setSort] = useState<AgingSort>(DEFAULT_AGING_SORT);
   const [groupByTenure, setGroupByTenure] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -113,7 +114,7 @@ export function ReceivablesAgingTable({ rows, clients, now, scope, route, checkS
         <label>Estado operativo<select aria-label="Estado operativo" value={filters.activeOnly ? "active" : "all"} onChange={event => change("activeOnly", event.target.value === "active")}><option value="active">Solo activos</option><option value="all">Todos con saldo</option></select></label>
         {route && <label>Estado de ruta<select aria-label="Estado de ruta" value={filters.route} disabled={route.status !== "ready"} onChange={event => change("route", event.target.value as AgingFilters["route"])}><option value="all">Todos</option><option value="in_route">En ruta</option><option value="outside_route">Fuera de ruta</option></select></label>}
         <div className="cxc-aging-filter-actions">
-          <button type="button" className="button ghost" onClick={() => setFilters(DEFAULT_AGING_FILTERS)}>Limpiar filtros</button>
+          <button type="button" className="button ghost" onClick={() => setFilters(defaultFilters)}>Limpiar filtros</button>
           {route && <button type="button" className="button ghost" disabled={route.status === "loading"} onClick={() => void route.onRefresh()}>Actualizar ruta</button>}
           {paymentLookup && <button type="button" className="button ghost" disabled={paymentLookup.status === "loading"} onClick={paymentLookup.onRefresh}>Actualizar pagos</button>}
           {rentOnly && <button type="button" className="button" disabled={exporting || filtered.length === 0 || invalidRange} onClick={() => void downloadExcel()}>{exporting ? "Descargando…" : "Descargar Excel"}</button>}

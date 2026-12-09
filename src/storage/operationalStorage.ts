@@ -1,3 +1,4 @@
+import { readStorageValue, writeStorageValue } from "./mirrorStorage";
 import type {
   BankRule,
   BillingFrequency,
@@ -76,7 +77,7 @@ function normalizePendingBankItem(item: unknown): PendingBankItem | null {
 }
 
 export function loadPendingBankItems(): PendingBankItem[] {
-  const raw = localStorage.getItem(PENDING_BANK_KEY);
+  const raw = readStorageValue(PENDING_BANK_KEY);
   if (!raw) return [];
   if (raw === INDEXED_DB_SENTINEL) return [];
   try {
@@ -100,7 +101,7 @@ export async function loadPendingBankItemsFromIndexedDb(): Promise<PendingBankIt
 
 export function savePendingBankItems(items: PendingBankItem[]): void {
   if (TEST_LEGACY_LOCAL_STORAGE) {
-    localStorage.setItem(PENDING_BANK_KEY, JSON.stringify(items));
+    writeStorageValue(PENDING_BANK_KEY, JSON.stringify(items));
     return;
   }
 
@@ -108,7 +109,7 @@ export function savePendingBankItems(items: PendingBankItem[]): void {
     console.error("No se pudo guardar pendientes bancarios en IndexedDB.", error);
   });
   try {
-    localStorage.setItem(PENDING_BANK_KEY, INDEXED_DB_SENTINEL);
+    writeStorageValue(PENDING_BANK_KEY, INDEXED_DB_SENTINEL);
   } catch (error) {
     console.error("No se pudo actualizar marcador de pendientes bancarios en localStorage.", error);
   }
@@ -149,7 +150,7 @@ function normalizePendingCardItem(item: unknown): PendingCardItem | null {
 }
 
 export function loadPendingCardItems(): PendingCardItem[] {
-  const raw = localStorage.getItem(PENDING_CARD_KEY);
+  const raw = readStorageValue(PENDING_CARD_KEY);
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as unknown[];
@@ -163,7 +164,7 @@ export function loadPendingCardItems(): PendingCardItem[] {
 }
 
 export function savePendingCardItems(items: PendingCardItem[]): void {
-  localStorage.setItem(PENDING_CARD_KEY, JSON.stringify(items));
+  writeStorageValue(PENDING_CARD_KEY, JSON.stringify(items));
 }
 
 function normalizeBankRule(item: unknown): BankRule | null {
@@ -181,7 +182,7 @@ function normalizeBankRule(item: unknown): BankRule | null {
 }
 
 export function loadBankRules(): BankRule[] {
-  const raw = localStorage.getItem(BANK_RULES_KEY);
+  const raw = readStorageValue(BANK_RULES_KEY);
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as unknown[];
@@ -195,7 +196,7 @@ export function loadBankRules(): BankRule[] {
 }
 
 export function saveBankRules(items: BankRule[]): void {
-  localStorage.setItem(BANK_RULES_KEY, JSON.stringify(items));
+  writeStorageValue(BANK_RULES_KEY, JSON.stringify(items));
 }
 
 function normalizeManualAssignmentAudit(item: unknown): ManualBankAssignmentAudit | null {
@@ -221,7 +222,7 @@ function normalizeManualAssignmentAudit(item: unknown): ManualBankAssignmentAudi
 }
 
 export function loadManualBankAssignmentAudit(): ManualBankAssignmentAudit[] {
-  const raw = localStorage.getItem(MANUAL_ASSIGNMENT_AUDIT_KEY);
+  const raw = readStorageValue(MANUAL_ASSIGNMENT_AUDIT_KEY);
   if (!raw) return [];
   if (raw === INDEXED_DB_SENTINEL) return [];
   try {
@@ -248,7 +249,7 @@ export function saveManualBankAssignmentAudit(items: ManualBankAssignmentAudit[]
     console.error("No se pudo guardar auditoria de asignaciones manuales en IndexedDB.", error);
   });
   try {
-    localStorage.setItem(MANUAL_ASSIGNMENT_AUDIT_KEY, INDEXED_DB_SENTINEL);
+    writeStorageValue(MANUAL_ASSIGNMENT_AUDIT_KEY, INDEXED_DB_SENTINEL);
   } catch (error) {
     console.error("No se pudo actualizar marcador de auditoria manual en localStorage.", error);
   }
@@ -266,7 +267,7 @@ function defaultLateFeeSettings(): LateFeeSettings {
 }
 
 export function loadLateFeeSettings(): LateFeeSettings {
-  const raw = localStorage.getItem(LATE_FEE_SETTINGS_KEY);
+  const raw = readStorageValue(LATE_FEE_SETTINGS_KEY);
   if (!raw) return defaultLateFeeSettings();
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
@@ -303,7 +304,7 @@ export function saveLateFeeSettings(settings: LateFeeSettings): void {
       new Set((settings.selectedUnits ?? []).map((unit) => normalizeUnitId(unit)).filter((unit) => unit.length > 0))
     ).sort((a, b) => a.localeCompare(b))
   };
-  localStorage.setItem(LATE_FEE_SETTINGS_KEY, JSON.stringify(normalized));
+  writeStorageValue(LATE_FEE_SETTINGS_KEY, JSON.stringify(normalized));
 }
 
 function normalizeLateFeeLedgerEntry(item: unknown): LateFeeLedgerEntry | null {
@@ -339,7 +340,7 @@ function normalizeLateFeeLedgerEntry(item: unknown): LateFeeLedgerEntry | null {
 }
 
 export function loadLateFeeLedger(): LateFeeLedgerEntry[] {
-  const raw = localStorage.getItem(LATE_FEE_LEDGER_KEY);
+  const raw = readStorageValue(LATE_FEE_LEDGER_KEY);
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as unknown[];
@@ -354,11 +355,11 @@ export function loadLateFeeLedger(): LateFeeLedgerEntry[] {
 }
 
 export function saveLateFeeLedger(entries: LateFeeLedgerEntry[]): void {
-  localStorage.setItem(LATE_FEE_LEDGER_KEY, JSON.stringify(entries));
+  writeStorageValue(LATE_FEE_LEDGER_KEY, JSON.stringify(entries));
 }
 
 export function loadOtherChargesRetentionByClient(): OtherChargesRetentionByClient {
-  const raw = localStorage.getItem(OTHER_CHARGES_RETENTION_KEY);
+  const raw = readStorageValue(OTHER_CHARGES_RETENTION_KEY);
   if (!raw) return {};
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
@@ -398,7 +399,7 @@ export function saveOtherChargesRetentionByClient(settings: OtherChargesRetentio
     const weeklyChargeDay = normalizeOtherChargesWeeklyDay(config?.weeklyChargeDay);
     normalized[clientId] = { amount, cycle, ...(weeklyChargeDay ? { weeklyChargeDay } : {}) };
   }
-  localStorage.setItem(OTHER_CHARGES_RETENTION_KEY, JSON.stringify(normalized));
+  writeStorageValue(OTHER_CHARGES_RETENTION_KEY, JSON.stringify(normalized));
 }
 
 function normalizePaymentPromiseStatus(value: unknown): PaymentPromiseStatus {
@@ -452,7 +453,7 @@ function normalizePaymentPromise(item: unknown): PaymentPromise | null {
 }
 
 export function loadPaymentPromises(): PaymentPromise[] {
-  const raw = localStorage.getItem(PAYMENT_PROMISES_KEY);
+  const raw = readStorageValue(PAYMENT_PROMISES_KEY);
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as unknown[];
@@ -467,7 +468,7 @@ export function loadPaymentPromises(): PaymentPromise[] {
 }
 
 export function savePaymentPromises(items: PaymentPromise[]): void {
-  localStorage.setItem(PAYMENT_PROMISES_KEY, JSON.stringify(items));
+  writeStorageValue(PAYMENT_PROMISES_KEY, JSON.stringify(items));
 }
 
 function normalizeLeadDecision(value: unknown): LeadDecision {
@@ -527,7 +528,7 @@ function normalizeLeadEvaluation(item: unknown): LeadEvaluation | null {
 }
 
 export function loadLeadEvaluations(): LeadEvaluation[] {
-  const raw = localStorage.getItem(LEAD_EVALUATIONS_KEY);
+  const raw = readStorageValue(LEAD_EVALUATIONS_KEY);
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as unknown[];
@@ -542,5 +543,5 @@ export function loadLeadEvaluations(): LeadEvaluation[] {
 }
 
 export function saveLeadEvaluations(items: LeadEvaluation[]): void {
-  localStorage.setItem(LEAD_EVALUATIONS_KEY, JSON.stringify(items));
+  writeStorageValue(LEAD_EVALUATIONS_KEY, JSON.stringify(items));
 }

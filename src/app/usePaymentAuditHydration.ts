@@ -19,7 +19,7 @@ export function usePaymentAuditHydration(ownerUserId: string | undefined, enable
         if (cancelled) return;
         await writeIndexedDb("manual_assignment_audit.v1", rows);
         if (cancelled) return;
-        writeLocalStorageFromCloud("cobrapp.module2.manual_assignment_audit.v1", "__indexeddb__");
+        await writeLocalStorageFromCloud("cobrapp.module2.manual_assignment_audit.v1", "__indexeddb__");
         setState({ owner: ownerUserId, ready: true, error: "" });
         markStartupPhase("payment-audit-ready");
       } catch (error) {

@@ -91,8 +91,8 @@ type Props = {
   payments: Payment[];
   onPaymentsChange: (next: Payment[]) => void | Promise<void>;
   onPersistClientPayment?: (nextClients: Client[], nextPayments: Payment[]) => Promise<boolean>;
-  onDeletePayment?: (nextClients: Client[], nextPayments: Payment[], deletedPaymentId: string) => Promise<boolean>;
-  onDeletePayments?: (nextClients: Client[], nextPayments: Payment[], deletedPaymentIds: string[]) => Promise<boolean>;
+  onDeletePayment?: (nextClients: Client[], nextPayments: Payment[], deletedPaymentId: string, historyPayments?: Payment[]) => Promise<boolean>;
+  onDeletePayments?: (nextClients: Client[], nextPayments: Payment[], deletedPaymentIds: string[], historyPayments?: Payment[]) => Promise<boolean>;
   dataOwnerUserId?: string | null;
   isPaymentHistoryLoaded?: boolean;
   onRefreshPayments?: () => Promise<void>;
@@ -861,7 +861,7 @@ export default function PaymentsPage({
     try {
       const { updatedClients, updatedPayments } = buildStateAfterDeletedPayments([payment]);
       if (onDeletePayment) {
-        const saved = await onDeletePayment(updatedClients, updatedPayments, payment.id);
+        const saved = await onDeletePayment(updatedClients, updatedPayments, payment.id, [payment]);
         if (!saved) {
           setErrors([`No se pudo eliminar el recibo ${payment.receiptNumber} en nube. Actualiza el historial y vuelve a intentar.`]);
           return;
@@ -891,13 +891,13 @@ export default function PaymentsPage({
       const { updatedClients, updatedPayments } = buildStateAfterDeletedPayments(selectedPayments);
       const deletedPaymentIds = selectedPayments.map((payment) => payment.id);
       if (onDeletePayments) {
-        const saved = await onDeletePayments(updatedClients, updatedPayments, deletedPaymentIds);
+        const saved = await onDeletePayments(updatedClients, updatedPayments, deletedPaymentIds, selectedPayments);
         if (!saved) {
           setErrors(["No se pudieron eliminar los recibos seleccionados en nube. Actualiza el historial y vuelve a intentar."]);
           return;
         }
       } else if (onDeletePayment && selectedPayments.length === 1) {
-        const saved = await onDeletePayment(updatedClients, updatedPayments, selectedPayments[0].id);
+        const saved = await onDeletePayment(updatedClients, updatedPayments, selectedPayments[0].id, selectedPayments);
         if (!saved) {
           setErrors([`No se pudo eliminar el recibo ${selectedPayments[0].receiptNumber} en nube. Actualiza el historial y vuelve a intentar.`]);
           return;
@@ -1135,6 +1135,7 @@ export default function PaymentsPage({
         readOnly={readOnly}
         isPaymentHistoryLoaded={isPaymentHistoryLoaded}
         routeDeltaByReportId={routeDeltaByReportId}
+        onRefreshPayments={onRefreshPayments}
       />
       <PaymentHistoryPanel
         historySectionRef={historySectionRef}

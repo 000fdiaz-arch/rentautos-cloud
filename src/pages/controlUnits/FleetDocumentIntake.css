@@ -11,12 +11,7 @@
 }
 
 .fleet-doc-unified-upload > input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
+  display: none;
 }
 
 .fleet-doc-unified-upload-icon {
@@ -260,6 +255,47 @@
 .fleet-doc-unified-actions {
   justify-content: flex-end;
   margin-top: 0;
+}
+
+.fleet-doc-save-footer {
+  position: sticky;
+  bottom: -24px;
+  z-index: 1;
+  padding: 12px 0;
+  border-top: 1px solid #dce6e4;
+  background: #fff;
+}
+
+.fleet-doc-save-footer .error-text {
+  margin: 0 0 10px;
+  white-space: normal;
+}
+
+.fleet-doc-unidentified {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #fff4e7;
+  color: #805019;
+  font-size: 0.8rem;
+}
+
+.fleet-doc-unidentified-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fleet-doc-unidentified-row > span {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fleet-doc-unidentified-row select {
+  max-width: 100%;
 }
 
 @media (max-width: 860px) {

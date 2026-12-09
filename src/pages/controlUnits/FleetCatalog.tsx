@@ -1,4 +1,5 @@
 import { memo, useState } from "react";
+import { FleetDocumentsPanel } from "./FleetDocumentsPanel";
 import type { ControlUnitRow } from "../../cloudData";
 import { effectiveStatus, normalizeText, optionalString, statusBadgeClass, statusLabel } from "./controlUnitsRules";
 
@@ -82,6 +83,7 @@ function ContractDuration({ row }: { row: ControlUnitRow }) {
 
 export const FleetCatalog = memo(function FleetCatalog({ rows, readOnly, onEdit, onHistory, showInternalDetails = false, showFullFleet = false }: Props) {
   const [detail, setDetail] = useState<ControlUnitRow | null>(null);
+  const [detailTab, setDetailTab] = useState<"plans" | "documents">("plans");
   if (rows.length === 0) {
     return (
       <div className="fleet-catalog-empty">
@@ -113,7 +115,7 @@ export const FleetCatalog = memo(function FleetCatalog({ rows, readOnly, onEdit,
               <ContractDuration row={row} />
               <Plans row={row} compact />
               <div className="fleet-catalog-actions">
-                <button type="button" className="button primary" onClick={() => setDetail(row)}>Ver ficha</button>
+                <button type="button" className="button primary" onClick={() => { setDetail(row); setDetailTab("plans"); }}>Ver ficha</button>
                 {!readOnly && <button type="button" className="button ghost" onClick={() => onEdit(row)}>Editar</button>}
               </div>
             </div>
@@ -131,7 +133,14 @@ export const FleetCatalog = memo(function FleetCatalog({ rows, readOnly, onEdit,
               </div>
               <button type="button" className="modal-close" onClick={() => setDetail(null)} aria-label="Cerrar">X</button>
             </div>
+            {showInternalDetails && detail.fleet_id && detail.user_id && <div className="fleet-form-tabs fleet-catalog-detail-tabs" role="tablist" aria-label="Ficha del auto">
+              <button type="button" role="tab" aria-selected={detailTab === "plans"} className={detailTab === "plans" ? "is-active" : ""} onClick={() => setDetailTab("plans")}>Datos y planes</button>
+              <button type="button" role="tab" aria-selected={detailTab === "documents"} className={detailTab === "documents" ? "is-active" : ""} onClick={() => setDetailTab("documents")}>Documentos</button>
+            </div>}
             <div className="modal-body fleet-catalog-detail-body">
+              {detailTab === "documents" && showInternalDetails ? <section className="fleet-catalog-document-section">
+                <FleetDocumentsPanel unitId={detail.unit_id} ownerId={detail.user_id} fleetId={detail.fleet_id} readOnly={readOnly} />
+              </section> : <>
               <CatalogPhoto row={detail} large />
               <div className="fleet-catalog-detail-info">
                 {showInternalDetails && (
@@ -154,8 +163,10 @@ export const FleetCatalog = memo(function FleetCatalog({ rows, readOnly, onEdit,
                 <div className="fleet-catalog-actions">
                   {!readOnly && <button type="button" className="button primary" onClick={() => { setDetail(null); onEdit(detail); }}>Editar ficha</button>}
                   {onHistory && <button type="button" className="button ghost" onClick={() => { setDetail(null); onHistory(detail); }}>Ver historial</button>}
+                  {showInternalDetails && detail.fleet_id && detail.user_id && <button type="button" className="button ghost" onClick={() => setDetailTab("documents")}>Ver documentos</button>}
                 </div>
               </div>
+              </>}
             </div>
           </div>
         </div>

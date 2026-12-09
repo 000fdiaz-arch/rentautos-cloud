@@ -1,0 +1,22 @@
+.fleet-document-preview-overlay { z-index: 1500; }
+.fleet-document-preview {
+  display: flex;
+  flex-direction: column;
+  width: min(1080px, calc(100vw - 24px));
+  height: min(840px, calc(100dvh - 24px));
+  max-height: calc(100dvh - 24px);
+}
+.fleet-document-preview .modal-header { flex: 0 0 auto; }
+.fleet-document-preview h2 { font-size: 1rem; overflow-wrap: anywhere; }
+.fleet-document-preview-content {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+  background: #eef2f0;
+  overflow: auto;
+}
+.fleet-document-preview-content iframe { width: 100%; height: 100%; border: 0; min-height: 250px; }
+.fleet-document-preview-content img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.fleet-document-preview .modal-actions { flex: 0 0 auto; flex-wrap: wrap; padding: 12px 18px; }

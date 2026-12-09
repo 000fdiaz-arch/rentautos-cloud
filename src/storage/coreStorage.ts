@@ -1,3 +1,4 @@
+import { readStorageValue, writeStorageValue } from "./mirrorStorage";
 import type {
   BankRule,
   BillingFrequency,
@@ -279,7 +280,7 @@ function normalizeClient(item: unknown): Client | null {
 }
 
 export function loadClients(): Client[] {
-  const raw = localStorage.getItem(CLIENTS_KEY);
+  const raw = readStorageValue(CLIENTS_KEY);
   if (!raw) return [];
   if (raw === INDEXED_DB_SENTINEL) return [];
 
@@ -304,7 +305,7 @@ export function loadClients(): Client[] {
 
 export function saveClients(clients: Client[]): void {
   if (TEST_LEGACY_LOCAL_STORAGE) {
-    localStorage.setItem(CLIENTS_KEY, JSON.stringify(clients));
+    writeStorageValue(CLIENTS_KEY, JSON.stringify(clients));
     return;
   }
 
@@ -315,7 +316,7 @@ export function saveClients(clients: Client[]): void {
   });
 
   try {
-    localStorage.setItem(CLIENTS_KEY, INDEXED_DB_SENTINEL);
+    writeStorageValue(CLIENTS_KEY, INDEXED_DB_SENTINEL);
   } catch (error) {
     console.error("No se pudo actualizar marcador de clientes en localStorage.", error);
   }
@@ -324,9 +325,9 @@ export function saveClients(clients: Client[]): void {
 // -- Payments --
 
 export function nextReceiptNumber(): string {
-  const current = parseInt(localStorage.getItem(SEQ_KEY) ?? "0", 10);
+  const current = parseInt(readStorageValue(SEQ_KEY) ?? "0", 10);
   const next = Number.isFinite(current) ? current + 1 : 1;
-  localStorage.setItem(SEQ_KEY, String(next));
+  writeStorageValue(SEQ_KEY, String(next));
   return `REC-${String(next).padStart(4, "0")}`;
 }
 
@@ -572,7 +573,7 @@ export async function loadClientsFromIndexedDb(): Promise<Client[]> {
 }
 
 export function loadPayments(): Payment[] {
-  const raw = localStorage.getItem(PAYMENTS_KEY);
+  const raw = readStorageValue(PAYMENTS_KEY);
   if (!raw) return [];
   if (raw === INDEXED_DB_SENTINEL) return [];
 
@@ -598,7 +599,7 @@ export async function loadPaymentsFromIndexedDb(): Promise<Payment[]> {
 
 export function savePayments(payments: Payment[]): void {
   if (TEST_LEGACY_LOCAL_STORAGE) {
-    localStorage.setItem(PAYMENTS_KEY, JSON.stringify(payments));
+    writeStorageValue(PAYMENTS_KEY, JSON.stringify(payments));
     return;
   }
 
@@ -609,7 +610,7 @@ export function savePayments(payments: Payment[]): void {
   });
 
   try {
-    localStorage.setItem(PAYMENTS_KEY, INDEXED_DB_SENTINEL);
+    writeStorageValue(PAYMENTS_KEY, INDEXED_DB_SENTINEL);
   } catch (error) {
     console.error("No se pudo actualizar marcador de pagos en localStorage.", error);
   }
