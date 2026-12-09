@@ -179,7 +179,7 @@ type ManagementRouteDraft = {
 };
 
 type EssentialManagementFilter = "all" | "pending" | "contacted" | "automatic";
-type EssentialPortfolioFilter = "all" | "portfolio-1" | "portfolio-2";
+type EssentialPortfolioFilter = "all" | "portfolio-1" | "portfolio-2" | "portfolio-3";
 type EssentialPriorityLevelFilter = "all" | ReceivablePriorityLevel;
 type EssentialPlanFilter = "all" | BillingFrequency;
 type EssentialInstallmentFilter = "all" | `${number}`;
@@ -1644,11 +1644,13 @@ export default function ReceivablesPage({
     const operationalStatus = row.operationalStatus ?? clientStatusById.get(row.id) ?? "activo";
     const operationalValue = normalizeEssentialFilterValue(operationalStatus);
     const unitGroup = row.unitId.trim().charAt(0).toUpperCase();
-    const portfolioValue: Exclude<EssentialPortfolioFilter, "all"> | "other" = ["A", "C", "E"].includes(unitGroup)
+    const portfolioValue: Exclude<EssentialPortfolioFilter, "all"> | "other" = ["A", "C"].includes(unitGroup)
       ? "portfolio-1"
-      : ["B", "D", "T"].includes(unitGroup)
+      : ["B", "D"].includes(unitGroup)
         ? "portfolio-2"
-        : "other";
+        : ["E", "T"].includes(unitGroup)
+          ? "portfolio-3"
+          : "other";
     const isOperationallyActive = row.hasActiveClient && operationalValue === "activo";
     const statusRecord = collectionStatusByClient[row.id];
     const isOperationallyReviewed = statusRecord?.operationalReviewStatus === operationalValue;
@@ -3731,8 +3733,9 @@ export default function ReceivablesPage({
                     onChange={(event) => setEssentialPortfolioFilter(event.target.value as EssentialPortfolioFilter)}
                   >
                     <option value="all">Todas</option>
-                    <option value="portfolio-1">Cartera 1 · A, C, E</option>
-                    <option value="portfolio-2">Cartera 2 · B, D, T</option>
+                    <option value="portfolio-1">Cartera 1 · A, C</option>
+                    <option value="portfolio-2">Cartera 2 · B, D</option>
+                    <option value="portfolio-3">Cartera 3 · E, T</option>
                   </select>
                 </label>
                 <label className="ar-essential-filter">
