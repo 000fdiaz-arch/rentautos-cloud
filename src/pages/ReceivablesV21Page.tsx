@@ -510,7 +510,7 @@ export default function ReceivablesV21Page(props: Props) {
   </section>;
   return <RoutePaymentReviewGate owner={props.dataOwnerUserId} identity={identity} scope={scope} config={portfolioConfig} admin={isAdmin} readOnly={props.readOnly}>
     <PortfolioReceivablesV21Page key={`${identity}:${props.dataOwnerUserId ?? "local"}:${scope}:${portfolios.revision}`} {...props}
-    clients={clients} payments={payments} portfolioScope={scope} portfolioConfig={portfolioConfig} onOrganizePortfolios={canOrganize ? () => setOrganizing({ status: "loading", groups: [], attempt: 0 }) : undefined}
+    clients={clients} payments={payments} portfolioScope={scope} portfolioConfig={portfolioConfig} portfolioRevision={portfolios.revision} onOrganizePortfolios={canOrganize ? () => setOrganizing({ status: "loading", groups: [], attempt: 0 }) : undefined}
     onPortfolioChange={value => setPreview({ identity, scope: value })} />
   </RoutePaymentReviewGate>;
 }
@@ -530,10 +530,11 @@ function PortfolioReceivablesV21Page({
   streetManagementData,
   onStreetManagementPersist,
   portfolioScope,
+  portfolioRevision,
   portfolioConfig,
   onOrganizePortfolios,
   onPortfolioChange
-}: Props & { portfolioScope: PortfolioScope; portfolioConfig: CollectorPortfolios; onPortfolioChange: (scope: PortfolioScope) => void; onOrganizePortfolios?: () => void }) {
+}: Props & { portfolioScope: PortfolioScope; portfolioConfig: CollectorPortfolios; portfolioRevision: number; onPortfolioChange: (scope: PortfolioScope) => void; onOrganizePortfolios?: () => void }) {
   const [now, setNow] = useState<Date>(() => new Date());
   const [filters, setFilters] = useState<ReceivableFilters>(DEFAULT_RECEIVABLE_FILTERS);
   const [sortField, setSortField] = useState<ReceivableSortField>("unitId");
@@ -1708,7 +1709,9 @@ function PortfolioReceivablesV21Page({
   const canSavePublishedRouteDraft = !!publishedRouteDraftSelectedRow && !!parsePositiveMoneyInput(publishedRouteDraft.amount);
   const managementWorkflowRowsCount = baseRows.length;
   const priorityWorkflowRowsCount = baseRows.filter((row) => hasActiveOperationalClient(row) && row.overdueBalance > 0).length;
-  const clearableManagementRecordsCount = Object.keys(collectionStatusByClient).length;
+  const canClearPortfolioManagement = !readOnly && (routePermissions?.isAdmin === true || portfolioScope !== "all"
+    && portfolioConfig.collectors.some(collector => collector.id === portfolioScope && collector.userId === routePermissions?.currentUserId));
+  const clearableManagementRecordsCount = Object.keys(collectionStatusByClient).filter(id => portfolioScope === "all" || portfolioClientIds.has(id)).length;
   const canConfirmClearManagement = clearManagementConfirmation.trim().toUpperCase() === CLEAR_COLLECTION_MANAGEMENT_CONFIRMATION;
   const workflowRows = useMemo(() => (
     workflowTab === "route"
@@ -2436,17 +2439,19 @@ function PortfolioReceivablesV21Page({
 
   async function clearLiveCollectionStatusAfterClosure(): Promise<void> {
     if (readOnly) throw new Error("El usuario no tiene permiso para editar cuentas por cobrar.");
-    if (!routePermissions?.isAdmin || portfolioScope !== "all") throw new Error("La limpieza general requiere la vista de todas las carteras del administrador.");
+    if (!canClearPortfolioManagement) throw new Error("Solo puedes limpiar la gestión de tu cartera asignada.");
     if (isLocalContactCopy()) {
       if (!dataOwnerUserId) throw new Error("No se ha identificado al propietario de la copia.");
-      await clearCloudDailyContactAttempts(dataOwnerUserId, todayDateKey);
+      await clearCloudDailyContactAttempts(dataOwnerUserId, todayDateKey, portfolioScope === "all" ? undefined : portfolioClientIds);
       await loadDailyContactAttemptsFromCloud();
       setDailyContactSaveStatesByClient({});
       return;
     }
     flushStreetManagementPersist();
     await streetPersistQueueRef.current;
-    if (JSON.stringify(latestCollectionStatusByClientRef.current) !== JSON.stringify(confirmedManagementRef.current)) {
+    const scopeSnapshot = (records: Record<string, CollectionStatusRecord>) => portfolioScope === "all" ? records
+      : Object.fromEntries(Object.entries(records).filter(([id]) => portfolioClientIds.has(id)));
+    if (JSON.stringify(scopeSnapshot(latestCollectionStatusByClientRef.current)) !== JSON.stringify(scopeSnapshot(confirmedManagementRef.current))) {
       throw new Error("Hay cambios sin guardar. Guarda la gestión antes de limpiarla.");
     }
     const nowIso = new Date().toISOString();
@@ -2493,8 +2498,10 @@ function PortfolioReceivablesV21Page({
     await streetPersistQueueRef.current;
     let savedStatus = nextStatusByClient;
     if (dataOwnerUserId) {
-      const cloudData = await clearConfirmedManagement(dataOwnerUserId, todayDateKey, confirmedManagementRef.current as Record<string, unknown>, nextStatusByClient as Record<string, unknown>);
+      const cloudData = await clearConfirmedManagement(dataOwnerUserId, todayDateKey, confirmedManagementRef.current as Record<string, unknown>, nextStatusByClient as Record<string, unknown>, portfolioScope, portfolioRevision);
       savedStatus = parseCollectionStatusMapFromStorage(JSON.stringify(cloudData));
+    } else if (portfolioScope !== "all") {
+      throw new Error("No se ha identificado al propietario de la cartera.");
     } else if (onStreetManagementPersist) {
       const ok = await onStreetManagementPersist(nextStatusByClient as Record<string, unknown>);
       if (ok === false) throw new Error("No se pudieron limpiar los estados vivos de cobranza.");
@@ -2509,13 +2516,14 @@ function PortfolioReceivablesV21Page({
     streetPersistPendingRef.current = false;
     setStatusSavingByClient({});
     setManagementSaveErrors({});
-    setDailyContactCloudAttemptsByClient({});
+    setDailyContactCloudAttemptsByClient(current => portfolioScope === "all" ? {}
+      : Object.fromEntries(Object.entries(current).filter(([id]) => !portfolioClientIds.has(id))));
     setDailyContactSaveStatesByClient({});
     setCollectionStatusByClient(savedStatus);
   }
 
   async function handleClearCollectionManagement(): Promise<void> {
-    if (!canConfirmClearManagement || readOnly || !routePermissions?.isAdmin || portfolioScope !== "all" || isClearingCollectionManagement) return;
+    if (!canConfirmClearManagement || !canClearPortfolioManagement || isClearingCollectionManagement) return;
     setCollectionCutMessage(null);
     setExportError(null);
     setIsClearingCollectionManagement(true);
@@ -2527,7 +2535,9 @@ function PortfolioReceivablesV21Page({
       setIsRouteExportMenuOpen(false);
       setIsClearManagementConfirmOpen(false);
       setClearManagementConfirmation("");
-      setCollectionCutMessage(isLocalContactCopy() ? "Checks de prueba limpiados. Cuentas por cobrar no se modificó." : "Gestión limpiada. Las notas se conservaron y la Ruta en calle se mantuvo activa.");
+      setCollectionCutMessage(isLocalContactCopy() ? "Checks de prueba limpiados. Cuentas por cobrar no se modificó." : portfolioScope === "all"
+        ? "Gestión limpiada. Las notas se conservaron y la Ruta en calle se mantuvo activa."
+        : `Gestión de ${portfolioLabel(portfolioScope, portfolioConfig)} limpiada. Las demás carteras, las notas y las rutas se conservaron.`);
     } catch (error) {
       console.error("No se pudo limpiar la gestion de cobranza.", error);
       setCollectionCutMessage(error instanceof Error ? error.message : "No se pudo limpiar la gestión de cobranza.");
@@ -3756,8 +3766,8 @@ function PortfolioReceivablesV21Page({
             checkStorageKey={`cxc.v21.aging-checks.v1:${dataOwnerUserId ?? "local"}:${portfolioScope}:${todayDateKey}`}
             paymentLookup={{ status: agingPaymentsLoad.key === agingPaymentsKey ? agingPaymentsLoad.status : "loading", onRefresh: () => setAgingPaymentsRetry(value => value + 1) }}
             route={{ clientIds: activeVisibleRouteClientIds, status: !dataOwnerUserId || activeRouteError ? "error" : activeRouteLoading || activeRouteLoadedOwner !== dataOwnerUserId ? "loading" : "ready", onRefresh: loadActiveRouteFromCloud }} />}
-          onClearManagement={routePermissions?.isAdmin && !readOnly ? () => { setClearManagementConfirmation(""); setIsClearManagementConfirmOpen(true); } : undefined}
-          clearDisabled={portfolioScope !== "all" || isClearingCollectionManagement} />
+          onClearManagement={canClearPortfolioManagement ? () => { setClearManagementConfirmation(""); setIsClearManagementConfirmOpen(true); } : undefined}
+          clearDisabled={isClearingCollectionManagement || !managementReadReady} />
         {isLocalContactCopy() && dataOwnerUserId ? <DailyContactCopyNotice owner={dataOwnerUserId} date={todayDateKey} /> : null}
         {workflowTab === "management" ? <ReceivablesContactCounters summary={contactSummary} shiftAccess={shiftAccess} collectionsReady={collectionsReady} paymentsReady={paymentsToday.ready} paymentError={paymentsToday.error || (commitmentHistory.error ? "No se pudo comprobar el historial del compromiso de pago." : "")} onRetry={() => { paymentsToday.retry(); commitmentHistory.retry(); }} activeFilter={contactCounterFilter} onFilterChange={changeContactCounterFilter} /> : null}
         {managementReadError ? <p className="ar-contact-counter-error" role="alert">No se pudo comprobar la gestión guardada. <button type="button" onClick={() => void loadStreetManagementFromCloud()}>Reintentar gestión</button></p> : null}
@@ -4269,9 +4279,10 @@ function PortfolioReceivablesV21Page({
             </div>
             <div className="confirm-modal-body">
               {isLocalContactCopy() ? <p>Se desmarcarán únicamente los checks de esta copia local de hoy. Los checks originales, los estados, las notas y la Ruta en calle se conservarán.</p> : <p>
-                Esta acción borra los estados, checklist y asignaciones vivas de cuentas por cobrar
+                Se limpiarán los estados y checks de hoy de {portfolioScope === "all" ? "todas las carteras" : portfolioLabel(portfolioScope, portfolioConfig)}
                 {clearableManagementRecordsCount > 0 ? ` (${clearableManagementRecordsCount} registro${clearableManagementRecordsCount === 1 ? "" : "s"}).` : "."}
-                {" Las notas se conservarán."}
+                {" Las notas y las rutas se conservarán."}
+                {portfolioScope !== "all" ? " Las demás carteras no se modificarán." : ""}
               </p>}
               <label className="form-field">
                 Escribe {CLEAR_COLLECTION_MANAGEMENT_CONFIRMATION} para confirmar
