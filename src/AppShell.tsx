@@ -87,8 +87,7 @@ import "./styles.css";
 const ClientsPage = lazy(appPageLoaders.clients);
 const LeadsPage = lazy(appPageLoaders.leads);
 const PaymentsPage = lazy(appPageLoaders.payments);
-const ReceivablesV21Page = lazy(appPageLoaders.receivables_v21);
-const ReceivablesPage = lazy(appPageLoaders.receivables);
+const ReceivablesV21Page = lazy(appPageLoaders.receivables);
 const RouteSearchPage = lazy(appPageLoaders.route_search);
 const IncidentsControlPage = lazy(appPageLoaders.incidents);
 const SettingsPage = lazy(appPageLoaders.settings);
@@ -218,7 +217,6 @@ export default function AppShell({
     clients: canViewClients,
     payments: canViewPayments,
     receivables: canViewReceivables,
-    receivables_v21: canViewReceivables,
     route_search: canViewRouteSearch,
     incidents: canViewIncidents,
     control_units: canViewControlUnits,
@@ -1197,29 +1195,6 @@ export default function AppShell({
           />
         )}
         {page === "receivables" && canViewReceivables && (
-          <div className="cxc-production"><ReceivablesPage
-            clients={clients}
-            payments={payments}
-            lateFeeSettings={lateFeeSettings}
-            onClientsChange={persistClients}
-            dataOwnerUserId={cloudDataUserId}
-            readOnly={isReadOnlyReceivables}
-            isPaymentHistoryLoaded={fullPaymentHistoryLoaded}
-            onRefreshPayments={refreshPaymentsFromSource}
-            streetManagementData={parseLocalJson("cobrapp.module3.street_management.v1", {}) as Record<string, unknown>}
-            routePermissions={{ isAdmin, canDeclarePayment: canDeclareRoutePayments, paymentsLoading: !cloudReady, currentUserId: userId, currentUserEmail: userEmail, canReportPayment: canReportRoutePayments,
-              canConfirmBankPayment: isAdmin && canEditPayments && canReportRoutePayments, onConfirmBankPayment: confirmRouteBankPayment,
-              canConfirmCaptures: isAdmin && canEditRouteSearch,
-              initialRouteFilter: operatorRouteFilter,
-              readOnly: !canEditRouteSearch, canRemoveFromRoute: canEditRouteSearch, onRegisterPayment: registerRoutePayment }}
-            onStreetManagementPersist={async (value) => {
-              writeStorageValue("cobrapp.module3.street_management.v1", JSON.stringify(value));
-              setHasPendingChanges(true);
-              return true;
-            }}
-          /></div>
-        )}
-        {page === "receivables_v21" && canViewReceivables && (
           <div className="cxc-v21-production"><ReceivablesV21Page
             otherChargesRetentionByClient={otherChargesRetentionByClient}
             clients={clients}

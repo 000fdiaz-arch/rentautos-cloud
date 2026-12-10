@@ -55,7 +55,7 @@ export async function createRentAgingExcel(options: Options) {
   const lastColumn = headers.length;
   const dateKey = getBusinessDateKey(now);
   sheet.mergeCells(1, 1, 1, lastColumn);
-  sheet.getCell(1, 1).value = "Cuentas por cobrar 2.1 · Saldos de renta";
+  sheet.getCell(1, 1).value = "Cuentas por cobrar · Saldos de renta";
   sheet.getCell(1, 1).font = { size: 17, bold: true, color: { argb: "FF153D65" } };
   sheet.getRow(1).height = 30;
   for (const [rowNumber, text] of [

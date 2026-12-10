@@ -496,16 +496,16 @@ export default function ReceivablesV21Page(props: Props) {
   const groups = useMemo(() => typeof organizing === "object" ? organizing.groups : [], [organizing]);
   const inventoryStatus = typeof organizing === "object" ? organizing.status : "loading";
   const inventoryAttempt = typeof organizing === "object" ? organizing.attempt : 0;
-  if (portfolios.status !== "ready") return <section className="panel ar-ledger-panel ar-ledger-panel--essential" aria-label="Cuentas por cobrar 2.1">
+  if (portfolios.status !== "ready") return <section className="panel ar-ledger-panel ar-ledger-panel--essential" aria-label="Cuentas por cobrar">
     <div className="ar-empty-results" role="status"><strong>{portfolios.status === "error" ? "No se pudo comprobar la distribución de carteras" : "Cargando carteras…"}</strong>
       {portfolios.status === "error" ? <><p>{portfolios.error}</p><button type="button" onClick={portfolios.retry}>Reintentar</button></> : null}</div></section>;
-  if (organizing && canOrganize) return <section className="panel ar-ledger-panel ar-ledger-panel--essential" aria-label="Cuentas por cobrar 2.1">
+  if (organizing && canOrganize) return <section className="panel ar-ledger-panel ar-ledger-panel--essential" aria-label="Cuentas por cobrar">
     <CollectorPortfolioManager config={portfolioConfig} revision={portfolios.revision} mode={portfolios.mode} owner={props.dataOwnerUserId} groups={groups}
       inventoryStatus={inventoryStatus} onRetryInventory={() => setOrganizing({ status: "loading", groups: [], attempt: inventoryAttempt + 1 })}
       onSave={async (draft, revision) => { if (!canOrganize) throw new Error("Solo ADMIN puede organizar las carteras."); await portfolios.save(draft, revision); }} onClose={() => setOrganizing(false)} />
     <CollectorPortfolioInventory owner={props.dataOwnerUserId} attempt={inventoryAttempt} onChange={setOrganizing} />
   </section>;
-  if (!scope) return <section className="panel ar-ledger-panel ar-ledger-panel--essential" aria-label="Cuentas por cobrar 2.1">
+  if (!scope) return <section className="panel ar-ledger-panel ar-ledger-panel--essential" aria-label="Cuentas por cobrar">
     <div className="ar-empty-results" role="status"><strong>No tienes una cartera asignada</strong><span>Solicita al administrador que revise la asignación de tu usuario.</span></div>
   </section>;
   return <RoutePaymentReviewGate owner={props.dataOwnerUserId} identity={identity} scope={scope} config={portfolioConfig} admin={isAdmin} readOnly={props.readOnly}>
@@ -3748,7 +3748,7 @@ function PortfolioReceivablesV21Page({
   ].filter(Boolean).length;
   return (
     <>
-      <section className="panel ar-ledger-panel ar-ledger-panel--essential" aria-label="Cuentas por cobrar 2.1">
+      <section className="panel ar-ledger-panel ar-ledger-panel--essential" aria-label="Cuentas por cobrar">
         <CollectorPortfolioHeader scope={portfolioScope} isAdmin={routePermissions?.isAdmin === true} onChange={onPortfolioChange}
           config={portfolioConfig} onOrganize={onOrganizePortfolios}
           localContactCopy={isLocalContactCopy()}

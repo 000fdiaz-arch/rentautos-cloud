@@ -41,7 +41,7 @@ export function CollectorPortfolioManager({ config, revision, mode, owner, group
     setError(""); setTransferMessage("");
     try {
       const url = URL.createObjectURL(new Blob([exportPortfolioDraft(draft, owner ?? null)], { type: "application/json" }));
-      const link = document.createElement("a"); link.href = url; link.download = "carteras-cuentas-por-cobrar-2-1.json";
+      const link = document.createElement("a"); link.href = url; link.download = "carteras-cuentas-por-cobrar.json";
       link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setTransferMessage("Distribución descargada. El archivo no incluye los checks de prueba ni modifica la nube.");
     } catch (failure) { setError(failure instanceof Error ? failure.message : "No se pudo descargar la distribución."); }
