@@ -210,3 +210,35 @@
   .cxc-v21-production .ar-ledger-panel--essential .ar-essential-label { font-size: 13px; }
   .cxc-v21-production .ar-ledger-panel--essential .ar-collector-action-help { margin: 0; font-size: 12px; }
 }
+.cxc-v21-production .ar-ledger-panel--essential .ar-collector-portfolio:has(.ar-unit-search) { gap: 8px; }
+.cxc-v21-production .ar-ledger-panel--essential .ar-unit-search { flex: 1 1 210px; min-width: 180px; max-width: 420px; margin: 0 0 0 auto; padding: 0; }
+.cxc-v21-production .ar-ledger-panel--essential .ar-unit-search-controls { display: flex; gap: 4px; min-width: 0; }
+.cxc-v21-production .ar-ledger-panel--essential .ar-unit-search input { flex: 1 1 100px; width: 100px; min-width: 0; height: 34px; min-height: 34px; margin: 0; padding: 6px 8px; font-size: 12px; }
+.cxc-v21-production .ar-ledger-panel--essential .ar-unit-search button { min-height: 34px; padding: 6px 8px; margin: 0; font-size: 12px; }
+.cxc-v21-production .ar-ledger-panel--essential .ar-unit-search > label,
+.cxc-v21-production .ar-ledger-panel--essential .ar-unit-search small { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 600px) {
+.cxc-v21-production .ar-ledger-panel--essential .ar-unit-search { flex-basis: 100%; max-width: none; display: grid; gap: 6px; margin: 0; padding: 6px 0; }
+  .cxc-v21-production .ar-ledger-panel--essential .ar-unit-search input,
+  .cxc-v21-production .ar-ledger-panel--essential .ar-unit-search button { min-height: 44px; }
+  .cxc-v21-production .ar-ledger-panel--essential .ar-unit-search > label,
+  .cxc-v21-production .ar-ledger-panel--essential .ar-unit-search small { position: static; width: auto; height: auto; clip-path: none; white-space: normal; color: #64748b; font-size: 12px; }
+}
+@media (min-width: 1101px) and (max-height: 800px) {
+  .cxc-v21-production .ar-ledger-panel--essential:has(.ar-unit-search) .ar-collection-workspace .ar-payment-history { padding-block: 12px; }
+  .cxc-v21-production .ar-ledger-panel--essential:has(.ar-unit-search) .ar-collection-workspace .ar-essential-identity { padding: 10px 16px; gap: 8px 20px; }
+  .cxc-v21-production .ar-ledger-panel--essential:has(.ar-unit-search) .ar-collection-workspace .ar-essential-financial,
+  .cxc-v21-production .ar-ledger-panel--essential:has(.ar-unit-search) .ar-collection-workspace .ar-essential-followup { padding: 12px; margin-top: 8px; margin-bottom: 8px; gap: 8px; }
+  .cxc-v21-production .ar-ledger-panel--essential:has(.ar-unit-search) .ar-collection-workspace .ar-essential-notes { gap: 6px; }
+  .cxc-v21-production .ar-ledger-panel--essential:has(.ar-unit-search) .ar-collection-workspace .ar-collector-tools { padding-top: 8px; }
+  .cxc-v21-production .ar-ledger-panel--essential:has(.ar-unit-search) .ar-collection-workspace .ar-weekly-rent-installments { margin-bottom: 6px; }
+}
+@media (min-width: 1101px) and (max-height: 740px) {
+  .cxc-v21-production .ar-ledger-panel--essential:has(.ar-unit-search) .ar-collection-workspace .ar-essential-identity { padding-block: 4px; }
+  .cxc-v21-production .ar-ledger-panel--essential:has(.ar-unit-search) .ar-collection-workspace .ar-essential-financial,
+  .cxc-v21-production .ar-ledger-panel--essential:has(.ar-unit-search) .ar-collection-workspace .ar-essential-followup { padding: 10px; margin-block: 6px; gap: 6px; }
+  .cxc-v21-production .ar-ledger-panel--essential:has(.ar-unit-search) .ar-collector-portfolio { padding-block: 4px; }
+  .cxc-v21-production .ar-ledger-panel--essential:has(.ar-unit-search) .ar-contact-counter-group { padding-block: 8px; }
+  .cxc-v21-production .ar-ledger-panel--essential:has(.ar-unit-search) .ar-contact-counter { min-height: 40px; padding-block: 5px; }
+  .cxc-v21-production .ar-ledger-panel--essential:has(.ar-unit-search) .ar-contact-counter-help { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}

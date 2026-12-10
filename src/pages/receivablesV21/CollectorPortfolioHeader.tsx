@@ -2,12 +2,13 @@ import { portfolioLabel, DEFAULT_COLLECTOR_PORTFOLIOS, type PortfolioScope, type
 import "./collectorPortfolio.css";
 import type { ReactNode } from "react";
 
-export function CollectorPortfolioHeader({ scope, isAdmin, onChange, onClearManagement, clearDisabled, config = DEFAULT_COLLECTOR_PORTFOLIOS, onOrganize, localContactCopy = false, agingReport }: {
+export function CollectorPortfolioHeader({ scope, isAdmin, onChange, onClearManagement, clearDisabled, config = DEFAULT_COLLECTOR_PORTFOLIOS, onOrganize, localContactCopy = false, agingReport, searchControl }: {
   scope: PortfolioScope; isAdmin: boolean; onChange: (scope: PortfolioScope) => void;
   onClearManagement?: () => void; clearDisabled?: boolean;
   config?: CollectorPortfolios; onOrganize?: () => void;
   localContactCopy?: boolean;
   agingReport?: ReactNode;
+  searchControl?: ReactNode;
 }) {
   return <div className="ar-collector-portfolio" aria-label="Cartera de cobranza">
     <span>{isAdmin ? "Cartera" : "Tu cartera"}</span>
@@ -16,6 +17,7 @@ export function CollectorPortfolioHeader({ scope, isAdmin, onChange, onClearMana
         aria-pressed={scope === value} onClick={() => onChange(value)}
         title={portfolioLabel(value, config)}>{value === "all" ? "Todos" : portfolioLabel(value, config)}</button>)}
     </div> : <strong>{portfolioLabel(scope, config)}</strong>}
+    {searchControl}
     {agingReport}
     {onOrganize ? <button type="button" className="ar-organize-portfolios" onClick={onOrganize}>Organizar carteras</button> : null}
     {onClearManagement ? <button type="button" className="ar-clear-management" onClick={onClearManagement} disabled={clearDisabled}

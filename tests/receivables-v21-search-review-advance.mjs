@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { build } from "esbuild";
+import { chromium } from "playwright";
+
+const contents = `
+import React,{useState} from 'react';import{createRoot}from'react-dom/client';
+import Page from './src/pages/ReceivablesV21Page';import './src/styles.css';
+const clients=['A00','A08','A09','B01'].map((unitId,i)=>({id:unitId,unitId,name:i===1?'José Pérez':'Cliente '+unitId,cedula:i===1?'8-123-456':'1-000-'+i,
+ status:i===1||i===2?'taller':'activo',rentAmount:100,frequency:'monthly',installmentsAgreed:12,installmentsIssued:6,installmentsPaid:5,
+ installmentsRemaining:7,balance:i===3?100:0,advanceBalance:0,savings:0,otherCharges:[],createdAt:'2026-01-01T12:00:00Z'}));
+window.writes=[];
+function App(){const[actor,setActor]=useState({isAdmin:false,currentUserId:'c7aa8241-3de1-44e0-a2f7-533e672d3f19'}),[records,setRecords]=useState({});
+window.fixture={setActor,setRecords};return <div className='cxc-v21-production'><Page clients={clients} payments={[]} routePermissions={actor}
+lateFeeSettings={{active:false,dailyAmount:0,chargeLabel:'Mora',selectedUnits:[]}} streetManagementData={records}
+onStreetManagementPersist={value=>new Promise(resolve=>window.writes.push({value,resolve}))}/></div>}
+createRoot(document.getElementById('root')).render(<App/>);`;
+const built = await build({ stdin: { contents, resolveDir: process.cwd(), loader: "tsx" }, bundle: true, write: false,
+  outdir: "virtual", format: "iife", jsx: "automatic", define: { "import.meta.env": "{}" }, loader: { ".png": "dataurl", ".svg": "dataurl" } });
+const js = built.outputFiles.find(file => file.path.endsWith(".js")).text, css = built.outputFiles.find(file => file.path.endsWith(".css")).text;
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, timezoneId: "America/Panama" });
+  page.setDefaultTimeout(8000);
+  await page.clock.install({ time: new Date("2026-12-10T18:00:00Z") });
+  const errors = [], external = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.route("**/*", route => {
+    if (new URL(route.request().url()).pathname === "/search-review") return route.fulfill({ contentType: "text/html",
+      body: '<meta name="viewport" content="width=device-width,initial-scale=1"><style>' + css + '</style><div id="root"></div><script>' + js.replaceAll("</script", "<\\/script") + '</script>' });
+    external.push(route.request().url()); return route.abort();
+  });
+  const url = "http://127.0.0.1:5174/search-review";
+  const waitUnit = id => page.waitForFunction(id => document.querySelector(".ar-essential-unit")?.textContent === id, id);
+  const unit = () => page.locator(".ar-essential-unit").innerText();
+  const search = page.getByRole("searchbox", { name: "Buscar unidad o cliente", exact: true });
+  const find = async value => { await search.fill(value); await page.getByRole("button", { name: "Buscar", exact: true }).click(); };
+  const next = page.getByRole("button", { name: "Siguiente", exact: true });
+  const gps = page.getByRole("checkbox", { name: /GPS revisado/ }), billing = page.getByRole("checkbox", { name: /Sin grupo de facturación/ });
+  const settle = async n => { await page.clock.runFor(800); await page.waitForFunction(n => window.writes.length === n, n); };
+  const respond = (index, ok = true) => page.evaluate(({ index, ok }) => window.writes[index].resolve(ok), { index, ok });
+
+  await page.goto(url); await waitUnit("A00");
+  await find("B01"); await page.getByText("No hay clientes para esos filtros", { exact: true }).waitFor();
+  assert.equal(await page.locator(".ar-essential-unit").count(), 0, "Collector search cannot expose another portfolio");
+  await page.getByRole("button", { name: "Limpiar búsqueda", exact: true }).click(); await waitUnit("A00");
+  await find("jose perez"); await waitUnit("A08");
+  assert(await search.isDisabled()); assert(await next.isDisabled());
+  await billing.check(); await settle(1); await respond(0);
+  assert.equal(await unit(), "A08"); assert(await next.isDisabled(), "One saved check cannot unlock navigation");
+  await gps.check(); await settle(2);
+  assert.equal(await unit(), "A08", "Optimistic second check cannot advance");
+  await respond(1, false); await page.getByRole("button", { name: "Reintentar guardado", exact: true }).waitFor();
+  assert(await next.isDisabled()); assert.equal(await unit(), "A08");
+  await page.getByRole("button", { name: "Reintentar guardado", exact: true }).click(); await settle(3); await respond(2);
+  await page.waitForFunction(() => !document.querySelector('#cxc-unit-search').disabled);
+  assert.equal(await unit(), "A08", "Last search result cannot wrap to the first unit");
+  await find("A0"); await waitUnit("A00"); await next.click(); await waitUnit("A08");
+  await page.clock.runFor(1000); assert.equal(await unit(), "A08", "Loading previously completed checks cannot auto-advance");
+  await gps.uncheck(); await settle(4); await respond(3);
+  await gps.check(); await settle(5); await respond(4); await waitUnit("A09");
+  assert(await next.isDisabled());
+  // Reverse order, cancellation while saving, and the final physical unit.
+  await gps.check(); await settle(6); await respond(5);
+  await billing.check(); await settle(7); await billing.uncheck(); await page.clock.runFor(800); await respond(6);
+  await page.waitForFunction(() => window.writes.length === 8); await respond(7);
+  await page.clock.runFor(100); assert.equal(await unit(), "A09"); assert(await next.isDisabled());
+  await billing.check(); await settle(9); await respond(8);
+  await page.waitForFunction(() => !document.querySelector('#cxc-unit-search').disabled);
+  assert.equal(await unit(), "A09");
+
+  await page.evaluate(() => window.fixture.setActor({ isAdmin: true, currentUserId: "admin" })); await waitUnit("A00");
+  for (const query of ["a-08", "jose perez", "8123456"]) {
+    await find(query); await waitUnit("A08");
+    await page.getByRole("button", { name: "Limpiar búsqueda", exact: true }).click(); await waitUnit("A00");
+  }
+  await find("B01"); await waitUnit("B01");
+  await page.getByRole("button", { name: "Limpiar búsqueda", exact: true }).click(); await waitUnit("A00");
+  await next.click(); await waitUnit("A08"); assert.equal(await next.isDisabled(), false, "ADMIN keeps free navigation");
+  await gps.check(); await settle(10); await respond(9);
+  await billing.check(); await settle(11); await next.click(); await waitUnit("A09"); await respond(10);
+  await page.clock.runFor(100); assert.equal(await unit(), "A09", "Late save cannot skip after manual navigation");
+
+  await page.getByRole("button", { name: "Sin marcar Contactado: 1", exact: true }).click(); await waitUnit("B01");
+  await find("A08"); await page.getByText("No hay unidades en este grupo", { exact: true }).waitFor();
+  assert.equal(await page.locator(".ar-essential-unit").count(), 0, "Search must respect the selected contact group");
+  await page.getByRole("button", { name: "Limpiar búsqueda", exact: true }).click(); await waitUnit("B01");
+  await page.getByRole("button", { name: "Ver todas", exact: true }).click(); await waitUnit("A00");
+
+  for (const [width, height] of [[1366, 768], [820, 1180], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await find("sin coincidencia"); await page.getByText("No hay clientes para esos filtros", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Limpiar búsqueda", exact: true }).click(); await waitUnit("A00");
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    fs.mkdirSync("artifacts", { recursive: true });
+    await page.screenshot({ path: `artifacts/receivables-v21-search-${width}.png` });
+  }
+  assert.deepEqual(errors, []); assert.deepEqual(external, []);
+  console.log("PASS búsqueda por unidad, nombre y cédula; carteras aisladas; ambos checks confirmados avanzan una vez; error, reintento, cancelación, recarga, última unidad y ADMIN; 3 tamaños, sin solicitudes reales.");
+} finally { await browser.close(); }

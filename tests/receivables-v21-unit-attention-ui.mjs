@@ -53,8 +53,7 @@ try{
  assert.equal(await gps.isChecked(),false,'Old customer checks cannot complete the new record');
  await gps.click();await settle(5);await respond(4);
  await billing.click();await settle(6);assert.equal(await next.isDisabled(),true);await respond(5);
- await page.waitForFunction(()=>!document.querySelector('.ar-ledger-unit-navigation button:last-child').disabled);
- await next.click();await waitUnit('B04');
+ await waitUnit('B04');
  for(const [width,height]of[[1366,768],[820,1180],[390,844]]){await page.setViewportSize({width,height});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))}
  // The admin exemption applies even when this new session has no saved notes.
  await page.evaluate(()=>window.fixture.setActor({isAdmin:true,currentUserId:'admin'}));await waitUnit('B00');await next.click();await waitUnit('B01');

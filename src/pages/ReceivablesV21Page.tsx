@@ -552,6 +552,7 @@ function PortfolioReceivablesV21Page({
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState<boolean>(false);
   const [workflowTab, setWorkflowTab] = useState<ReceivablesWorkflowTab>("management");
   const [essentialSearch, setEssentialSearch] = useState("");
+  const [essentialSearchDraft, setEssentialSearchDraft] = useState("");
   const [essentialPortfolioFilter, setEssentialPortfolioFilter] = useState<EssentialPortfolioFilter>("all");
   const [essentialOperationalFilter, setEssentialOperationalFilter] = useState("all");
   const [essentialManagementFilter, setEssentialManagementFilter] = useState<EssentialManagementFilter>("all");
@@ -1854,6 +1855,9 @@ function PortfolioReceivablesV21Page({
   ), [baseRows, clientById, lateFeeSettings, receivablesDate]);
   const matchesEssentialFilters = useCallback((row: ReceivableRow, omittedFilter?: EssentialFilterKey): boolean => {
     const search = normalizeEssentialFilterValue(essentialSearch);
+    const compactSearch = search.replace(/[^a-z0-9]/g, "");
+    const matchesSearch = !search || normalizeEssentialFilterValue(`${row.unitId} ${row.name} ${row.cedula}`).includes(search)
+      || !!compactSearch && [row.unitId, row.cedula].some(value => normalizeEssentialFilterValue(value).replace(/[^a-z0-9]/g, "").includes(compactSearch));
     const operationalStatus = row.operationalStatus ?? clientStatusById.get(row.id) ?? "activo";
     const operationalValue = normalizeEssentialFilterValue(operationalStatus);
     const unitGroup = row.unitId.trim().charAt(0).toUpperCase();
@@ -1885,7 +1889,7 @@ function PortfolioReceivablesV21Page({
     const expectedPaymentAlert = expectedPaymentAlertByClient.get(row.id);
     const riskSignals = riskSignalsByClient.get(row.id) ?? [];
 
-    return (omittedFilter === "search" || !search || normalizeEssentialFilterValue(`${row.unitId} ${row.name}`).includes(search))
+    return (omittedFilter === "search" || matchesSearch)
       && (omittedFilter === "portfolio" || essentialPortfolioFilter === "all" || portfolioValue === essentialPortfolioFilter)
       && (omittedFilter === "operational" || essentialOperationalFilter === "all" || operationalValue === essentialOperationalFilter)
       && (omittedFilter === "management" || essentialManagementFilter === "all" || managementValue === essentialManagementFilter)
@@ -1949,9 +1953,9 @@ function PortfolioReceivablesV21Page({
     const byId = new Map(baseRows.map(row => [row.id, row]));
     return contactGroups[contactCounterFilter].flatMap(id => {
       const row = byId.get(id);
-      return row ? [row] : [];
+      return row && matchesEssentialFilters(row) ? [row] : [];
     }).sort((a, b) => a.unitId.localeCompare(b.unitId, undefined, { numeric: true }));
-  }, [baseRows, contactCounterFilter, contactFilterNeedsPayments, contactGroups, essentialRows, paymentsToday.ready]);
+  }, [baseRows, contactCounterFilter, contactFilterNeedsPayments, contactGroups, essentialRows, matchesEssentialFilters, paymentsToday.ready]);
   const unitAttentionByClient = useMemo(() => new Map(baseRows.map(row => [row.id, unitAttention({
     row, admin: routePermissions?.isAdmin === true, loaded: managementReadReady, record: collectionStatusByClient[row.id],
     confirmed: confirmedManagement[row.id], requirement: collectionRequirementByClient.get(row.id), saving: statusSavingByClient[row.id],
@@ -2071,6 +2075,7 @@ function PortfolioReceivablesV21Page({
     setRouteTagFilter(false);
     setWhatsAppContactFilter("all");
     setEssentialSearch("");
+    setEssentialSearchDraft("");
     setEssentialPortfolioFilter("all");
     setEssentialOperationalFilter("all");
     setEssentialManagementFilter("all");
@@ -3767,7 +3772,26 @@ function PortfolioReceivablesV21Page({
             paymentLookup={{ status: agingPaymentsLoad.key === agingPaymentsKey ? agingPaymentsLoad.status : "loading", onRefresh: () => setAgingPaymentsRetry(value => value + 1) }}
             route={{ clientIds: activeVisibleRouteClientIds, status: !dataOwnerUserId || activeRouteError ? "error" : activeRouteLoading || activeRouteLoadedOwner !== dataOwnerUserId ? "loading" : "ready", onRefresh: loadActiveRouteFromCloud }} />}
           onClearManagement={canClearPortfolioManagement ? () => { setClearManagementConfirmation(""); setIsClearManagementConfirmOpen(true); } : undefined}
-          clearDisabled={isClearingCollectionManagement || !managementReadReady} />
+          clearDisabled={isClearingCollectionManagement || !managementReadReady}
+          searchControl={workflowTab === "management" ? <form className="ar-unit-search" role="search" onSubmit={event => {
+          event.preventDefault();
+          if (currentUnitAttention?.blocked) return;
+          flushStreetManagementPersist();
+          setEssentialSearch(essentialSearchDraft);
+        }}>
+          <label htmlFor="cxc-unit-search">Buscar unidad o cliente</label>
+          <div className="ar-unit-search-controls">
+            <input id="cxc-unit-search" type="search" value={essentialSearchDraft} placeholder="Unidad, nombre o cédula"
+              disabled={currentUnitAttention?.blocked} aria-describedby="cxc-unit-search-help"
+              onChange={event => setEssentialSearchDraft(event.target.value)} />
+            <button type="submit" className="button small" disabled={currentUnitAttention?.blocked}>Buscar</button>
+            {essentialSearch ? <button type="button" className="button ghost small" aria-label="Limpiar búsqueda" title="Limpiar búsqueda" disabled={currentUnitAttention?.blocked}
+              onClick={() => { if (!currentUnitAttention?.blocked) { setEssentialSearch(""); setEssentialSearchDraft(""); } }}>×</button> : null}
+          </div>
+          <small id="cxc-unit-search-help">{currentUnitAttention?.blocked
+            ? "Completa y guarda la unidad actual antes de buscar otra."
+            : "Busca dentro de la cartera y del grupo seleccionados."}</small>
+        </form> : null} />
         {isLocalContactCopy() && dataOwnerUserId ? <DailyContactCopyNotice owner={dataOwnerUserId} date={todayDateKey} /> : null}
         {workflowTab === "management" ? <ReceivablesContactCounters summary={contactSummary} shiftAccess={shiftAccess} collectionsReady={collectionsReady} paymentsReady={paymentsToday.ready} paymentError={paymentsToday.error || (commitmentHistory.error ? "No se pudo comprobar el historial del compromiso de pago." : "")} onRetry={() => { paymentsToday.retry(); commitmentHistory.retry(); }} activeFilter={contactCounterFilter} onFilterChange={changeContactCounterFilter} /> : null}
         {managementReadError ? <p className="ar-contact-counter-error" role="alert">No se pudo comprobar la gestión guardada. <button type="button" onClick={() => void loadStreetManagementFromCloud()}>Reintentar gestión</button></p> : null}
@@ -3952,7 +3976,7 @@ function PortfolioReceivablesV21Page({
             selectedHistoryDate={selectedHistoryDate}
             selectedHistoryRows={selectedHistoryRows}
             rows={contactCounterRows}
-            navigationGroupKey={`${dataOwnerUserId ?? "local"}:${todayDateKey}:${contactCounterFilter}`}
+            navigationGroupKey={`${dataOwnerUserId ?? "local"}:${todayDateKey}:${contactCounterFilter}:${normalizeEssentialFilterValue(essentialSearch)}`}
             navigationGroupLabel={contactCounterFilter === "all" ? undefined : COLLECTION_CONTACT_FILTER_LABELS[contactCounterFilter]}
             emptyState={contactCounterFilter === "all" ? undefined : contactFilterNeedsPayments && !paymentsToday.ready ? {
               title: paymentsToday.error ? "No se pudieron comprobar los abonos" : "Comprobando los abonos de hoy…",

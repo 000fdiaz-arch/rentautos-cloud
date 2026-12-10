@@ -21,6 +21,7 @@ import type { ClientTenureProfile } from "./receivablesPriority";
 import type { ClientPaymentToday } from "./collectionContactSummary";
 import type { WeeklyRentSummary } from "./weeklyRentSummary";
 import { reconcileUnitSelection, type UnitSelection } from "./singleUnitNavigation";
+import { normalizeReviewValue, operationalReviewProgress } from "./operationalReview";
 import {
   COLLECTION_CUT_OPTIONS,
   COLLECTION_STATUS_HELP,
@@ -238,6 +239,7 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   const [routeAmountDraftByClient, setRouteAmountDraftByClient] = useState<Record<string, string>>({});
   const [contactAdvance, setContactAdvance] = useState<{ clientId: string; group: string } | null>(null);
   const [afternoonAdvance, setAfternoonAdvance] = useState<{ clientId: string; group: string; date: string } | null>(null);
+  const [reviewAdvance, setReviewAdvance] = useState<{ clientId: string; unitId: string; status: string; group: string } | null>(null);
   const rowIds = useMemo(() => rows.map(row => row.id), [rows]);
   const [selection, setSelection] = useState<UnitSelection>(() => ({ group: navigationGroupKey, rowId: rowIds[0] ?? null, rowIds }));
   const keepCurrent = selection.rowId && unitAttentionByClient?.get(selection.rowId)?.blocked && rowIds.includes(selection.rowId);
@@ -303,7 +305,32 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
     setAfternoonAdvance(null);
   }, [afternoonAdvance, autoAdvanceOnContact, navigationGroupKey, todayDateKey, currentSelection.rowId,
     dailyContactSaveStatesByClient, dailyContactCloudAttemptsByClient, attention?.blocked, rows, rowIds]);
-  const stableOnOperationalReviewChange = useStableEvent(onOperationalReviewChange);
+  const stableOnOperationalReviewChange = useStableEvent((clientId: string, operationalStatus: string, check: OperationalReviewCheck, checked: boolean) => {
+    const row = rows.find(item => item.id === clientId);
+    const review = row ? operationalReviewProgress(collectionStatusByClient[clientId], row.unitId, operationalStatus) : undefined;
+    const complete = checked && review && (check === "gpsReviewed" ? review.billingGroupAbsent : review.gpsReviewed);
+    setReviewAdvance(complete && row
+      ? { clientId, unitId: row.unitId, status: normalizeReviewValue(operationalStatus), group: navigationGroupKey } : null);
+    onOperationalReviewChange(clientId, operationalStatus, check, checked);
+  });
+  useEffect(() => {
+    if (!reviewAdvance) return;
+    const { clientId, unitId, status, group } = reviewAdvance;
+    const row = rows.find(item => item.id === clientId);
+    const record = collectionStatusByClient[clientId];
+    if (group !== navigationGroupKey || currentSelection.rowId !== clientId || !row || row.unitId !== unitId
+      || normalizeReviewValue(row.operationalStatus ?? "activo") !== status
+      || !operationalReviewProgress(record, unitId, status).complete) {
+      setReviewAdvance(null); return;
+    }
+    const confirmed = confirmedManagementByClient?.[clientId];
+    if (managementSavingByClient?.[clientId] || managementSaveErrorsByClient?.[clientId] || attention?.blocked
+      || !operationalReviewProgress(confirmed, unitId, status).complete || JSON.stringify(record) !== JSON.stringify(confirmed)) return;
+    const nextRow = rows[rows.findIndex(item => item.id === clientId) + 1];
+    if (nextRow) setSelection({ group: navigationGroupKey, rowId: nextRow.id, rowIds });
+    setReviewAdvance(null);
+  }, [reviewAdvance, navigationGroupKey, currentSelection.rowId, rows, rowIds, collectionStatusByClient,
+    confirmedManagementByClient, managementSavingByClient, managementSaveErrorsByClient, attention?.blocked]);
   const stableOnOpenRoutePreparation = useStableEvent(onOpenRoutePreparation);
   const stableOnOpenRoute = useStableEvent(onOpenRoute);
   const stableOnNextUnit = useStableEvent(() => changeUnit(currentRowIndex + 1));
@@ -329,6 +356,7 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
     const nextRow = rows[Math.max(0, Math.min(rows.length - 1, nextIndex))];
     if (!nextRow) return;
     setAfternoonAdvance(null);
+    setReviewAdvance(null);
     onPersistPendingChanges();
     setSelection({ group: navigationGroupKey, rowId: nextRow.id, rowIds });
     window.requestAnimationFrame(() => {

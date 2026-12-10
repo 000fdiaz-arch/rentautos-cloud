@@ -38,3 +38,27 @@ Implementación: `unitAttention.ts`, `ReceivablesV21Page.tsx` y
 `ReceivablesLedgerTable.tsx`. Pruebas: `receivables-v21-unit-attention.mjs` y
 `receivables-v21-unit-attention-ui.mjs`. La preparación de la entrega se documenta
 en `cxc-v21-preparacion-produccion.md`.
+
+## Buscador y avance de unidades inactivas
+
+El 10 de diciembre de 2026 el usuario confirmó que «rellenar el estado» significa
+completar GPS revisado y Sin grupo de facturación. Tras revisar la versión local,
+autorizó commit, push y deploy ese mismo día. Comportamiento:
+
+- Buscador por unidad, nombre o cédula para ADMIN y cobradores, dentro de la
+  cartera y el grupo seleccionados. Admite nombres sin acentos y unidades o
+  cédulas con o sin separadores. Se aplica con Buscar o Enter.
+- El cobrador conserva el bloqueo de atención: debe completar y guardar la unidad
+  actual antes de buscar otra. ADMIN conserva la navegación libre.
+- Marcar el segundo check solicita avanzar a la siguiente unidad de los resultados.
+  Espera ambos checks confirmados, sin errores ni diferencias con el borrador.
+  Si falla, mantiene la unidad y permite reintentar.
+- Desmarcar, cambiar de estado o unidad, buscar o navegar manualmente cancela el
+  avance pendiente. Cargar checks previos no avanza; la última unidad no vuelve
+  al principio.
+- Buscador integrado en la cabecera y espaciado compacto para laptop.
+
+Prueba adicional: `tests/receivables-v21-search-review-advance.mjs`, incluida en
+`npm run test:cxc-v21`. Usa A08 en una página real con persistencia diferida en
+memoria; cubre búsqueda, carteras, filtros, ambos órdenes de checks, confirmación,
+error, reintento, desmarcado, recarga, ADMIN y móvil sin escrituras remotas.
