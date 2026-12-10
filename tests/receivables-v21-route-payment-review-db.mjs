@@ -36,6 +36,11 @@ try{
  const financialBefore=(await db.query('select * from public.payments_cloud order by id')).rows,clientsBefore=(await db.query('select * from public.clients_cloud')).rows;
  const sql=fs.readFileSync('supabase/migrations/20261210000100_cxc_v21_confirmed_route_payment_reviews.sql','utf8');await db.exec(sql);await db.exec(sql);
  const optionalNoteSql=fs.readFileSync('supabase/migrations/20261210000200_cxc_v21_optional_route_review_note.sql','utf8');await db.exec(optionalNoteSql);await db.exec(optionalNoteSql);
+ const beforeAmounts=(await db.query('select public.read_cxc_v21_route_payment_reviews($1)as rows',[owner])).rows[0].rows;
+ const amountSql=fs.readFileSync('supabase/migrations/20261210000300_cxc_v21_route_payment_amounts.sql','utf8');await db.exec(amountSql);await db.exec(amountSql);
+ const afterAmounts=(await db.query('select public.read_cxc_v21_route_payment_reviews($1)as rows',[owner])).rows[0].rows;
+ assert.deepEqual(afterAmounts.map(({amounts,...row})=>row),beforeAmounts,'Presentation fields must not alter existing amounts, event fingerprint or review identity');
+ assert.equal(afterAmounts[0].amounts.receivedToday,30);assert.equal(afterAmounts[0].amounts.rentFromTodayPayments,28);
  const actor=async id=>{await db.exec('reset role');await db.query("select set_config('test.uid',$1,false)",[id]);await db.exec('set role authenticated')};
  const read=async()=>(await db.query('select public.read_cxc_v21_route_payment_reviews($1)as rows',[owner])).rows[0].rows;
  const save=(r,action='keep',note='Continuar cobrando el faltante',amount=null)=>db.query('select public.resolve_cxc_v21_route_payment_review($1,$2,$3,$4,$5,$6,$7,$8)as result',[owner,r.clientId,r.publishedAt,r.sourceKey,r.routeVersion,action,note,amount]);
@@ -66,9 +71,10 @@ try{
  await db.query('delete from public.payments_cloud where data->>\'clientId\'=\'B03\'');
  const report='55555555-5555-4555-8555-555555555555';
  await db.query("insert into public.route_payment_reports(id,user_id,client_id,published_at,status,bank_amount,confirmed_bank_amount,bank_confirmed_visually_at)values($1,$2,'B03',$3,'confirmed',30,30,$4)",[report,owner,pub,at]);
- await actor(jose);const bank=(await read())[0];assert.equal(bank.confirmedAmount,30);await save(bank);assert.deepEqual(await read(),[]);
+ await actor(jose);const bank=(await read())[0];assert.equal(bank.confirmedAmount,30);assert.equal(bank.amounts.receivedToday,30);assert.equal(bank.amounts.rentFromTodayPayments,30);await save(bank);assert.deepEqual(await read(),[]);
  await db.exec('reset role');await payment('bank-settled','B03');await db.query('update public.route_payment_reports set bank_settled_payment_id=$1 where id=$2',['bank-settled',report]);await db.query('insert into public.route_report_payment_links values($1,$2,$3,$4)',[report,owner,'bank-settled','bank']);
  await actor(jose);assert.deepEqual(await read(),[],'Settlement must not ask to review the same $30 twice');
+ await assert.rejects(db.query('select public.cxc_v21_route_review_amounts($1,$2,$3,$4,$5,$6)',[owner,'B03',pub,{},null,time.today]),/permission denied/,'Internal breakdown must not expose another portfolio');
  // Confirmed cash can be reviewed while the bank remainder is still pending.
  await db.exec('reset role');const mixed='66666666-6666-4666-8666-666666666666';await db.query("insert into public.route_payment_reports(id,user_id,client_id,published_at,status,cash_amount,confirmed_cash_amount,bank_amount,reported_at)values($1,$2,'T03',$3,'review',20,20,30,$4)",[mixed,owner,pub,at]);
  await actor(yomira);let t=(await read()).find(r=>r.unitId==='T03');assert(t.hasUnconfirmedPart);await assert.rejects(save(t,'edit','Cambiar',10),/completamente confirmado/);await save(t);assert.equal((await read()).some(r=>r.unitId==='T03'),false);
@@ -85,6 +91,19 @@ try{
   if(example.action==='remove'){assert(routeData.removedAt);assert.equal(record.isRouteTagged,false);}else{assert.equal(record.managementComment,managementComment);assert.equal(routeData.releaseAmount,example.action==='edit'?73:100);}
   assert.deepEqual((await db.query('select * from public.payments_cloud order by id')).rows,paymentsBefore);assert.deepEqual((await db.query('select * from public.clients_cloud')).rows,clientsBefore);
  }
+ // B13 regression: historical receipts are separate from today's receipt and route target.
+ await db.exec('reset role');const b13pub=new Date(new Date(at).getTime()-3*86400000).toISOString();
+ await db.query('insert into public.active_route_items_cloud(user_id,client_id,data)values($1,$2,$3)',[owner,'B23',{clientId:'B23',unitId:'B23',clientName:'B13 regression',publishedAt:b13pub,routeStartedAt:b13pub,releaseAmount:402,comment:''}]);
+ const receiptDates=(await db.query("select to_char(timezone('America/Panama',now())::date-2,'YYYY-MM-DD')as older,to_char(timezone('America/Panama',now())::date-1,'YYYY-MM-DD')as yesterday")).rows[0];
+ for(const [id,days,amount,rent,dateApplied]of[['b13-old',2,40,36,receiptDates.older],['b13-bank',1,28.13,26,receiptDates.yesterday],['b13-today',0,40,38,time.today]]){
+  await db.query('insert into public.payments_cloud(user_id,id,data)values($1,$2,$3)',[owner,id,{id,clientId:'B23',clientUnit:'B23',amountReceived:amount,appliedToRent:rent,dateApplied,createdAt:new Date(new Date(at).getTime()-days*86400000).toISOString(),paymentMethod:'Efectivo'}]);
+ }
+ await actor(jose);let regression=(await read()).find(r=>r.unitId==='B23');
+ assert.equal(regression.confirmedAmount,108.13);assert.equal(regression.rentPaidToday,38);assert.equal(regression.remainingAmount,364);
+ assert.equal(regression.amounts.receivedToday,40);assert.equal(regression.amounts.rentFromTodayPayments,38);assert.equal(regression.amounts.previousPendingAmount,68.13);
+ assert.deepEqual(regression.amounts.previousPayments,[{date:receiptDates.older,amount:40},{date:receiptDates.yesterday,amount:28.13}]);
+ await save(regression,'keep','');await db.exec('reset role');await payment('b13-next','B23',10,8);
+ await actor(jose);regression=(await read()).find(r=>r.unitId==='B23');assert.equal(regression.confirmedAmount,10);assert.equal(regression.amounts.previousPendingAmount,0);assert.equal(regression.amounts.receivedToday,50);assert.equal(regression.amounts.rentFromTodayPayments,46);
  await actor(yomira);
  // Reassignment is enforced by the server, including an already-open dialog.
  const oldE=(await read()).find(r=>r.unitId==='E03');await db.exec('reset role');config.collectors[0].groups.push('E');config.collectors[2].groups=['T'];await db.query('update public.receivables_portfolios_cloud set data=$1',[config]);await actor(yomira);await assert.rejects(save(oldE),/no pertenece/);assert.equal((await read()).some(r=>r.unitId==='E03'),false);

@@ -28,6 +28,9 @@ const bank={...partial,status:'confirmed',confirmed_bank_amount:30,bank_confirme
 const seen={[key]:{sourceVersion:'v1',events:bankReview.events,decision:{action:'keep',note:'Continuar'},releaseAmount:100,savedAt:at}};
 assert.deepEqual(run([cash,{...payment,id:'bank',routeReportId:'report'}],[{...bank,bank_settled_payment_id:'bank'}],seen),[],'Bank settlement keeps the same source event');
 const yesterday=run([{...payment,dateApplied:'2026-12-09',createdAt:'2026-12-09T18:00:00Z'}])[0];assert.equal(yesterday.confirmedAmount,30,'An unreviewed payment survives midnight');assert.equal(yesterday.rentPaidToday,0);
+assert.equal(yesterday.amounts.receivedToday,0);assert.equal(yesterday.amounts.previousPendingAmount,30);
+const backdated=run([{...payment,dateApplied:'2026-12-09'}])[0];assert.equal(backdated.rentPaidToday,0);assert.equal(backdated.amounts.receivedToday,30);assert.equal(backdated.amounts.rentFromTodayPayments,28,'Receipt date and rent application date must remain distinct');
+assert.equal(first.amounts.rentFromTodayPayments,18);assert.equal(bankReview.amounts.receivedToday,50);assert.equal(bankReview.amounts.rentFromTodayPayments,48);
 assert.deepEqual(run([payment],[],{}, {...route,partialDecisionAt:'2026-12-10T16:00:00Z'}),[],'Respect an existing route decision');
 assert.equal(run([{...payment,amountReceived:31}],[],decisions)[0].confirmedAmount,1,'Corrections are rechecked');
 console.log('PASS copia local y validación: solo confirmados, sin duplicados ni descuentos, renta neta, nuevos abonos/correcciones, cambios de instrucciones, retiro local, mixtos, banco liquidado una vez y pendientes de otro día.');

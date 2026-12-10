@@ -6,7 +6,7 @@ import type { RoutePaymentReport } from "../../cloud/routeReportCloudData";
 import type { Payment } from "../../types";
 import { isLocalContactCopy } from "./contactCopyMode";
 import { loadReceivablesPaymentsInRange } from "./paymentsTodayData";
-import { validateRoutePaymentDecision, type RoutePaymentReview, type RoutePaymentDecision } from "./routePaymentReview";
+import { routePaymentAmounts, validateRoutePaymentDecision, type RoutePaymentReview, type RoutePaymentDecision } from "./routePaymentReview";
 
 type Event = { amount: number; at: string; rent?: number };
 type LocalSnapshot = RoutePaymentReview & { events: Record<string, Event> };
@@ -26,14 +26,22 @@ export function localRoutePaymentSnapshots(items: (ActiveRouteItem & { cloudVers
   const today = getBusinessDateKey(now), output: LocalSnapshot[] = [];
   for (const item of items) {
     if (item.removedAt || item.inCustody || item.routeInactiveAt) continue;
-    const events: Record<string, Event> = {}, relevant = reports.filter(r => r.client_id === item.clientId && r.published_at === item.publishedAt);
+    const events: Record<string, Event> = {}, rentByEvent: Record<string, number | null> = {};
+    const relevant = reports.filter(r => r.client_id === item.clientId && r.published_at === item.publishedAt);
     for (const report of relevant) for (const method of ["cash", "bank"] as const) {
       const amount = method === "cash" ? report.confirmed_cash_amount : report.confirmed_bank_amount;
       if (!(amount > 0) || method === "bank" && !report.bank_confirmed_visually_at && report.status !== "confirmed") continue;
       const linked = payments.find(p => p.routeReportId === report.id && (method === "cash" ? p.paymentMethod === "Efectivo" : p.id === report.bank_settled_payment_id));
       const at = method === "bank" ? report.bank_confirmed_visually_at ?? report.confirmed_at ?? report.reported_at : linked?.createdAt ?? report.reported_at;
       if (Date.parse(at) > now.getTime()) continue;
-      events[`report:${report.id}:${method}`] = { amount, at };
+      const key = `report:${report.id}:${method}`;
+      events[key] = { amount, at };
+      const receipts = payments.filter(p => p.clientId === item.clientId && (p.routeReportId === report.id
+        && (method === "cash" ? p.paymentMethod === "Efectivo" : p.id === report.bank_settled_payment_id)
+        || method === "bank" && p.id === report.bank_settled_payment_id
+        || method === "cash" && !report.bank_amount && p.id === report.confirmed_payment_id));
+      rentByEvent[key] = receipts.length ? receipts.reduce((sum, p) => sum + Math.max(0, p.appliedToRent ?? 0), 0)
+        : method === "bank" && !report.bank_settled_payment_id && report.bank_confirmed_visually_at ? amount : null;
     }
     for (const p of new Map(payments.map(p => [p.id, p])).values()) {
       if (p.clientId !== item.clientId || p.clientUnit && p.clientUnit !== item.unitId || p.paymentMethod === "Descuento" || !(p.amountReceived > 0)
@@ -62,6 +70,7 @@ export function localRoutePaymentSnapshots(items: (ActiveRouteItem & { cloudVers
       lastConfirmedAt: new Date(latest).toISOString(), rentPaidToday, releaseAmount,
       remainingAmount: Math.max(0, Math.round((releaseAmount - rentPaidToday) * 100) / 100), instructions: saved?.instructions ?? (saved?.decision.note || item.comment || ""),
       routeAssignment: item.routeAssignment ?? "", zone: item.zone ?? "",
+      amounts: routePaymentAmounts(events, saved?.events, today, rentByEvent),
       hasUnconfirmedPart });
   }
   return output.sort((a, b) => a.unitId.localeCompare(b.unitId, undefined, { numeric: true }));

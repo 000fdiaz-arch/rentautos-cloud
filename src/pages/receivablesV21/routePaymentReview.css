@@ -14,6 +14,13 @@
 .cxc-route-review-form .route-collection-field{text-transform:none;letter-spacing:normal}
 .cxc-route-review-selection{margin:16px 0 10px;font-size:13px;color:var(--color-text-muted,#627585)}
 .cxc-route-review-selection strong{color:var(--color-text,#183041)}
+.cxc-route-review-form .route-collection-summary{gap:5px!important}
+.cxc-route-review-form .route-collection-context strong{font-weight:600;color:var(--color-text,#183041)}
+.cxc-route-review-amounts{margin:12px 0;color:var(--color-text-muted,#627585);font-size:12px;line-height:1.5}
+.cxc-route-review-amounts p{margin:4px 0}
+.cxc-route-review-amounts strong{font-weight:600}
+.cxc-route-review-amounts summary{cursor:pointer;color:var(--color-primary,#086e70);font-size:12px}
+.cxc-route-review-amounts details[open] p{padding-left:14px}
 .cxc-route-review-form .cxc-route-review-field{margin:12px 0;gap:7px}
 .cxc-route-review-field textarea{width:100%;min-height:78px;resize:vertical;padding:10px;border:1px solid var(--color-border,#b8cdd5);border-radius:6px;background:var(--color-surface,#fff);color:var(--color-text,#183041);font:inherit;font-weight:400}
 .cxc-route-review-field small{font-size:12px;color:var(--color-text-muted,#627585);font-weight:400}

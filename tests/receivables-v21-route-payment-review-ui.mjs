@@ -67,6 +67,32 @@ try{
   if(action==='keep'){await saved(saveIndex,true);await dialog.getByRole('alert').waitFor();assert(await dialog.isVisible());assert.equal(await dialog.getByLabel('Instrucciones o acuerdo de la revisión',{exact:true}).inputValue(),'');saveIndex++;await submit.click();await page.waitForFunction(n=>window.saves.length===n,saveIndex+1);}
   readIndex=await page.evaluate(()=>window.reads.length);await saved(saveIndex);await readCount(readIndex+1);assert(await dialog.isVisible(),'No advance before the confirmed queue refresh');await respond(readIndex,[]);await dialog.waitFor({state:'detached'});
  }
+ // Approved B13 layout: shared route card and buttons, today's receipt is primary.
+ let n=await page.evaluate(()=>window.reads.length);await page.evaluate(()=>window.controls.setActor({id:'jose',scope:'jose',admin:false}));await readCount(n+1);
+ const b13=row('B13',{confirmedAmount:108.13,rentPaidToday:38,releaseAmount:402,remainingAmount:364,
+  amounts:{businessDate:'2026-12-10',receivedToday:40,rentFromTodayPayments:38,previousPendingAmount:68.13,previousPayments:[{date:'2026-12-08',amount:40},{date:'2026-12-09',amount:28.13}]}});
+ await respond(n,[b13]);await dialog.getByRole('heading',{name:'B13 Cliente B13',exact:true}).waitFor();
+ assert.equal(await dialog.getByText('Pagó hoy $40.00',{exact:true}).count(),1);assert.equal(await dialog.getByText('A renta: $38.00 · Otros: $2.00',{exact:true}).count(),1);
+ assert.equal(await dialog.getByText('Faltan $364.00 en ruta',{exact:true}).count(),1);assert.equal(await dialog.getByText('Pagó $108.13',{exact:true}).count(),0);
+ assert.equal(await dialog.locator('article.route-collection-card--workflow-list.route-collection-card--review-list').count(),1);
+ assert.equal(await dialog.getByRole('group',{name:'Decisión de cobro en ruta'}).getByRole('button').count(),3);assert.equal(await submit.isEnabled(),false);
+ const history=dialog.locator('.cxc-route-review-amounts details');assert.equal(await history.getAttribute('open'),null);await history.locator('summary').click();
+ assert((await history.innerText()).includes('$40.00'));assert((await history.innerText()).includes('$28.13'));assert((await history.innerText()).includes('Total confirmado por revisar: $108.13.'));
+ await history.locator('summary').click();
+ for(const [width,height]of[[1366,768],[820,1180],[390,844]]){await page.setViewportSize({width,height});
+  assert(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await page.screenshot({path:'artifacts/cxc-route-review-b13-'+width+'.png',fullPage:true});
+ }
+ for(const [unit,patch,expected]of[
+  ['B14',{amounts:{...b13.amounts,receivedToday:0,rentFromTodayPayments:0}},'Sin pagos recibidos hoy'],
+  ['B15',{amounts:undefined},'Confirmado por revisar: $108.13'],
+  ['B16',{amounts:{...b13.amounts,rentFromTodayPayments:null}},'Pagó hoy $40.00'],
+  ['B18',{rentPaidToday:0,remainingAmount:402},'La fecha de aplicación del recibo puede ser distinta de la fecha en que se recibió el pago.'],
+  ['B17',{releaseAmount:20,rentPaidToday:38,remainingAmount:0},'objetivo cubierto.']
+ ]){n=await page.evaluate(()=>window.reads.length);await page.evaluate(()=>window.sourceChanged());await readCount(n+1);await respond(n,[{...b13,clientId:unit,unitId:unit,...patch}]);await dialog.getByText(expected,{exact:expected!=='objetivo cubierto.'}).first().waitFor();
+  if(unit==='B16')assert.equal(await dialog.getByText('A renta:',{exact:false}).count(),0,'Unknown allocation must not be guessed');
+  if(unit==='B17')assert.equal(await dialog.getByRole('button',{name:'Debe pagar más',exact:true}).count(),0);
+ }
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  console.log('PASS modal real: mantener, editar y retirar sin nota; decisión obligatoria, error sin nota conserva el modal y permite reintentar; bloqueo, confirmación antes de avanzar, conflictos, ADMIN y tres formatos; cero llamadas reales.');
 }finally{await browser.close()}

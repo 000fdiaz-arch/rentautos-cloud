@@ -124,7 +124,9 @@ function ReviewForm({ review, count, readOnly, readError, onSave, onRefresh }: {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const changed = shown.sourceKey !== review.sourceKey || shown.routeVersion !== review.routeVersion
-    || shown.remainingAmount !== review.remainingAmount || shown.hasUnconfirmedPart !== review.hasUnconfirmedPart;
+    || shown.remainingAmount !== review.remainingAmount || shown.hasUnconfirmedPart !== review.hasUnconfirmedPart
+    || JSON.stringify(shown.amounts) !== JSON.stringify(review.amounts);
+  const amounts = shown.amounts;
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (saving || readOnly || changed || readError) return;
@@ -145,8 +147,12 @@ function ReviewForm({ review, count, readOnly, readError, onSave, onRefresh }: {
       <div className="route-collection-field"><span>Zona</span><input aria-label={`Zona de ${shown.unitId}`} value={shown.zone || "Sin zona"} readOnly /></div>
       <div className="route-collection-summary">
         <span className="route-collection-tag">Decisión pendiente</span>
-        <p className="route-collection-amount">{shown.confirmedAmount > 0 ? `Pagó ${formatCurrency(shown.confirmedAmount)}` : "Pago actualizado"}</p>
-        <p className="route-collection-context">Faltan {formatCurrency(shown.remainingAmount)} para liberar</p>
+        <p className="route-collection-amount">{amounts ? amounts.receivedToday > 0
+          ? `Pagó hoy ${formatCurrency(amounts.receivedToday)}` : "Sin pagos recibidos hoy"
+          : `Confirmado por revisar: ${formatCurrency(shown.confirmedAmount)}`}</p>
+        {amounts && amounts.receivedToday > 0 && amounts.rentFromTodayPayments !== null ?
+          <p className="route-collection-context">A renta: {formatCurrency(amounts.rentFromTodayPayments)} · Otros: {formatCurrency(Math.max(0, amounts.receivedToday - amounts.rentFromTodayPayments))}</p> : null}
+        <p className="route-collection-context"><strong>Faltan {formatCurrency(shown.remainingAmount)} en ruta</strong></p>
       </div>
       <p className="route-collection-saved-comment"><small>Comentario</small>{shown.instructions || "Sin instrucciones registradas."}</p>
       <div className="route-collection-actions" role="group" aria-label="Decisión de cobro en ruta">
@@ -155,6 +161,19 @@ function ReviewForm({ review, count, readOnly, readError, onSave, onRefresh }: {
           onKeep={() => { setAction("keep"); setError(""); }} onEdit={() => { setAction("edit"); setError(""); }} onRemove={() => { setAction("remove"); setError(""); }} />
       </div>
     </article>
+    <div className="cxc-route-review-amounts">
+      <p>Objetivo de ruta <strong>{formatCurrency(shown.releaseAmount)}</strong>
+        {shown.rentPaidToday <= shown.releaseAmount ? <> − renta aplicada hoy <strong>{formatCurrency(shown.rentPaidToday)}</strong> = faltante <strong>{formatCurrency(shown.remainingAmount)}</strong>.</>
+          : <> · renta aplicada hoy <strong>{formatCurrency(shown.rentPaidToday)}</strong> · objetivo cubierto.</>}</p>
+      {amounts && amounts.rentFromTodayPayments !== null && Math.abs(amounts.rentFromTodayPayments - shown.rentPaidToday) > .005 ?
+        <p>La fecha de aplicación del recibo puede ser distinta de la fecha en que se recibió el pago.</p> : null}
+      {amounts && amounts.previousPendingAmount > 0 ? <details key={`${shown.clientId}:${shown.publishedAt}`}>
+        <summary>Ver pagos anteriores por revisar: {formatCurrency(amounts.previousPendingAmount)}</summary>
+        <p>{amounts.previousPayments.map(payment =>
+          `${new Intl.DateTimeFormat("es-PA", { timeZone: "America/Panama", day: "numeric", month: "short" }).format(new Date(`${payment.date}T12:00:00Z`))}: ${formatCurrency(payment.amount)}`).join(" · ")}</p>
+        <p>Total confirmado por revisar: {formatCurrency(shown.confirmedAmount)}. El faltante de ruta usa la renta aplicada hoy.</p>
+      </details> : null}
+    </div>
     {isLocalContactCopy() ? <p className="cxc-route-review-local">Prueba local: guardar aquí no cambia la ruta real.</p> : null}
     {readError ? <div className="cxc-route-review-warning" role="alert">No se pudo actualizar la información. Se conservó tu borrador.
       <button type="button" disabled={saving} onClick={onRefresh}>Reintentar actualización</button></div> : null}
