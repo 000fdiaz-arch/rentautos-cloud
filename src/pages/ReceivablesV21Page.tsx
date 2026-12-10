@@ -1950,10 +1950,12 @@ function PortfolioReceivablesV21Page({
     row, admin: routePermissions?.isAdmin === true, loaded: managementReadReady, record: collectionStatusByClient[row.id],
     confirmed: confirmedManagement[row.id], requirement: collectionRequirementByClient.get(row.id), saving: statusSavingByClient[row.id],
     saveError: managementSaveErrors[row.id], contactSaves: dailyContactSaveStatesByClient[row.id],
+    dailyContacts: contactsReady ? resolveDailyContactAttempts(confirmedManagement[row.id], todayDateKey, dailyContactCloudAttemptsByClient[row.id]) : undefined,
     routeConfirmed: (!dataOwnerUserId || activeRouteLoadedOwner === dataOwnerUserId) && !activeRouteError
       && activeVisibleRouteItems.some(item => item.clientId === row.id && item.releaseAmount > 0 && !!item.routeAssignment?.trim())
   })])), [baseRows, routePermissions?.isAdmin, managementReadReady, collectionStatusByClient, confirmedManagement, collectionRequirementByClient,
-    statusSavingByClient, managementSaveErrors, dailyContactSaveStatesByClient, dataOwnerUserId, activeRouteLoadedOwner, activeRouteError, activeVisibleRouteItems]);
+    statusSavingByClient, managementSaveErrors, dailyContactSaveStatesByClient, contactsReady, todayDateKey, dailyContactCloudAttemptsByClient,
+    dataOwnerUserId, activeRouteLoadedOwner, activeRouteError, activeVisibleRouteItems]);
   const physicalUnitKey = (value: string) => value.replace(/[^a-z0-9]/gi, "").toUpperCase();
   const currentPhysicalRow = (visibleUnitCode ? baseRows.find(row => physicalUnitKey(row.unitId) === physicalUnitKey(visibleUnitCode)) : undefined)
     ?? baseRows.find(row => row.id === visibleUnitId);

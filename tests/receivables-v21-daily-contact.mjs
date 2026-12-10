@@ -11,10 +11,10 @@ window.contactRows=[];window.contactRequests=[];
 const clients=["E01","E02"].map((unitId,i)=>({id:"client-"+unitId,unitId,name:"Cliente "+unitId,status:"activo",
  rentAmount:364,frequency:"biweekly",installmentsAgreed:60,installmentsPaid:10,installmentsRemaining:50,
  balance:i?100:0,advanceBalance:0,savings:0,otherCharges:[],createdAt:"2026-09-01T12:00:00Z"}));
-function App(){const[version,setVersion]=useState(0),[readOnly,setReadOnly]=useState(false);
- window.fixture={remount:()=>setVersion(v=>v+1),setReadOnly};
- return <div className="cxc-v21-production"><ReceivablesV21Page key={version} clients={clients} payments={[]}
- dataOwnerUserId="fixture-owner" readOnly={readOnly} routePermissions={{isAdmin:true,currentUserId:"admin"}}
+function App(){const[version,setVersion]=useState(0),[readOnly,setReadOnly]=useState(false),[isAdmin,setIsAdmin]=useState(true),[clientRows,setClientRows]=useState(clients);
+ window.fixture={remount:()=>setVersion(v=>v+1),setReadOnly,setIsAdmin,setClientRows};
+ return <div className="cxc-v21-production"><ReceivablesV21Page key={version} clients={clientRows} payments={[]}
+ dataOwnerUserId="fixture-owner" readOnly={readOnly} routePermissions={{isAdmin,currentUserId:isAdmin?"admin":"c7aa8241-3de1-44e0-a2f7-533e672d3f19"}}
  lateFeeSettings={{active:false,dailyAmount:0,chargeLabel:"Mora",selectedUnits:[]}} /></div>}
 createRoot(document.getElementById("root")).render(<App/>);`;
 const built=await build({stdin:{contents,resolveDir:process.cwd(),loader:"tsx"},bundle:true,write:false,outdir:"virtual",format:"iife",jsx:"automatic",
@@ -41,7 +41,7 @@ try{
  await page.clock.install({time:new Date("2026-12-07T20:51:00Z")});
  const errors=[],external=[];page.on("pageerror",error=>errors.push(error.message));
  await page.route("**/*",route=>{if(new URL(route.request().url()).pathname==="/daily-contact")return route.fulfill({contentType:"text/html",body:'<meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style><div id="root"></div><script>'+js.replaceAll("</script","<\\/script")+'</script>'});external.push(route.request().url());return route.abort()});
- const check=shift=>page.getByRole("checkbox",{name:shift+": contactado con E01",exact:true});
+ const check=(shift,unitId="E01")=>page.getByRole("checkbox",{name:shift+": contactado con "+unitId,exact:true});
  const unit=()=>page.locator(".ar-essential-unit").innerText();
  const count=index=>page.locator(".ar-contact-counter > strong").nth(index).innerText();
  const request=n=>page.waitForFunction(n=>window.contactRequests.length===n,n);
@@ -80,6 +80,45 @@ try{
  await page.getByText("Registrar contacto opcional",{exact:true}).click();
  assert.equal(await check("Mañana").isDisabled(),true);
  assert.equal(await page.evaluate(()=>window.contactRequests.length),5);
+ // A collector can advance with today's confirmed morning check and a Pending result.
+ await page.goto("http://127.0.0.1:5174/daily-contact");
+ await page.getByText("Sin cobro pendiente",{exact:true}).waitFor();
+ await page.evaluate(()=>{
+  window.fixture.setClientRows(rows=>rows.map(row=>({...row,unitId:row.unitId.replace("E","A"),balance:100})));
+  window.fixture.setIsAdmin(false);
+ });
+ const next=page.getByRole("button",{name:"Siguiente",exact:true});
+ const result=()=>page.getByRole("combobox",{name:"Gestión de A01",exact:true});
+ const morningCheck=check("Mañana","A01");
+ await page.waitForFunction(()=>document.querySelector('.ar-ledger-unit-navigation button:last-child')?.disabled);
+ assert.equal(await result().inputValue(),"pending");
+ await morningCheck.click();await request(1);
+ assert.equal(await next.isDisabled(),true,"An unconfirmed check must keep navigation blocked");
+ await respond(0,true);await page.locator(".ar-daily-contact-save-state.is-error").waitFor();
+ assert.equal(await next.isDisabled(),true);assert.equal(await morningCheck.isChecked(),false);
+ await morningCheck.click();await request(2);await respond(1);
+ await page.waitForFunction(()=>!document.querySelector('.ar-ledger-unit-navigation button:last-child').disabled);
+ assert.equal(await result().inputValue(),"pending","Checking Morning must not close the management result");
+ assert.equal(await page.getByRole("textbox",{name:"Notas de A01",exact:true}).inputValue(),"");
+ await next.click();assert.equal(await unit(),"A02");
+ await page.evaluate(()=>window.fixture.remount());
+ await morningCheck.waitFor();
+ await page.waitForFunction(()=>!document.querySelector('.ar-ledger-unit-navigation button:last-child').disabled);
+ assert.equal(await morningCheck.isChecked(),true,"A saved check still unlocks after reloading the page component");
+ assert.equal(await result().inputValue(),"pending");
+ await morningCheck.click();await request(3);
+ assert.equal(await next.isDisabled(),true,"Removing a check also waits for confirmation");
+ await respond(2);
+ await page.waitForFunction(()=>!document.querySelector('.ar-daily-contact-check input')?.checked);
+ assert.equal(await next.isDisabled(),true,"An unchecked morning must block again");
+ await morningCheck.click();await request(4);await respond(3);
+ await page.waitForFunction(()=>!document.querySelector('.ar-ledger-unit-navigation button:last-child').disabled);
+ await page.clock.setSystemTime(new Date("2026-12-08T20:51:00Z"));await page.clock.runFor(60_000);
+ await page.waitForFunction(()=>document.querySelector('.ar-ledger-unit-navigation button:last-child')?.disabled
+  && !document.querySelector('.ar-daily-contact-check input')?.checked);
+ assert.equal(await result().inputValue(),"pending");
+ assert.equal(await page.evaluate(()=>window.contactRequests.length),4);
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  console.log("PASS E01 al día: contacto opcional con guardado/recarga sin exigir gestión ni aumentar pendientes; el grupo solo contiene E02 con deuda, errores/futuro/solo lectura conservan sus reglas; sin escrituras reales.");
+ console.log("PASS cobradora con deuda: Mañana confirmada habilita Siguiente con resultado Pendiente y sin nota; falla/guardado bloquean, recarga conserva, desmarcar y cambiar de día vuelven a bloquear; sin escrituras reales.");
 }finally{await browser.close()}

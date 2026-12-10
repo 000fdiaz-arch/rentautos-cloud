@@ -1,13 +1,14 @@
 import type { ReceivableRow } from "../../receivablesV21";
 import type { CollectionRequirement } from "./periodCommitment";
-import type { CollectionStatusRecord, DailyContactSaveStates } from "./receivablesTypes";
+import type { CollectionStatusRecord, DailyContactAttempts, DailyContactSaveStates } from "./receivablesTypes";
 import { operationalReviewProgress, normalizeReviewValue } from "./operationalReview";
 
 export type UnitAttention = { blocked: boolean; reason: string; retry?: boolean };
 const READY: UnitAttention = { blocked: false, reason: "" };
-export function unitAttention({ row, admin, loaded, record, confirmed, requirement, saving, saveError, contactSaves, routeConfirmed }: {
+export function unitAttention({ row, admin, loaded, record, confirmed, requirement, saving, saveError, contactSaves, dailyContacts, routeConfirmed }: {
   row: ReceivableRow; admin: boolean; loaded: boolean; record?: CollectionStatusRecord; confirmed?: CollectionStatusRecord;
-  requirement?: CollectionRequirement; saving?: boolean; saveError?: boolean; contactSaves?: DailyContactSaveStates; routeConfirmed?: boolean;
+  requirement?: CollectionRequirement; saving?: boolean; saveError?: boolean; contactSaves?: DailyContactSaveStates;
+  dailyContacts?: DailyContactAttempts; routeConfirmed?: boolean;
 }): UnitAttention {
   if (admin) return READY;
   if (saveError) return { blocked: true, reason: "No se guardó la gestión. Reintenta antes de avanzar.", retry: true };
@@ -25,7 +26,8 @@ export function unitAttention({ row, admin, loaded, record, confirmed, requireme
   if (!requirement || requirement.status === "checking") return { blocked: true, reason: "Comprobando la renta y el compromiso del período." };
   if (record?.isRouteTagged && !routeConfirmed) return { blocked: true, reason: "Completa y confirma el envío a ruta antes de avanzar." };
   if (requirement.status === "fulfilled") return READY;
-  if (!confirmed?.supportNote?.trim()) return { blocked: true, reason: "Anota la respuesta del cliente y el próximo paso para avanzar." };
+  if (dailyContacts?.morning?.result === "contacted") return READY;
+  if (!confirmed?.supportNote?.trim()) return { blocked: true, reason: "Marca el check de Mañana para avanzar o anota la gestión para enviarla a ruta." };
   if (routeConfirmed || ["contacted", "covered", "paid", "no_answer", "reminder", "call_later"].includes(confirmed.status)) return READY;
-  return { blocked: true, reason: "Marca Contactado o completa el envío a ruta para avanzar." };
+  return { blocked: true, reason: "Marca el check de Mañana o completa el envío a ruta para avanzar." };
 }

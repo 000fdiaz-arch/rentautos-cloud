@@ -908,7 +908,7 @@ function ReceivableTableRowComponent({
             <option value="pending">Pendiente</option><option value="contacted">Contactado</option>
             {savedOutcome && savedOutcome.value !== "contacted" ? <option value={savedOutcome.value}>{savedOutcome.label}</option> : null}
           </select>
-          {managementValue === "pending" && !isTodayCollectionClosed ? <small className="ar-collector-result-help">Al marcar Contactado, continúa a la siguiente pendiente.</small> : null}
+          {managementValue === "pending" && !isTodayCollectionClosed ? <small className="ar-collector-result-help">El check de Mañana guardado permite avanzar; Contactado registra el resultado.</small> : null}
         </div> : null}
       </div> : null}
     </div>;
