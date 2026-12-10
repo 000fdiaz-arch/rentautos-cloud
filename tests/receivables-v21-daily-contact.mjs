@@ -66,6 +66,9 @@ try{
  await check("Mañana").click();await request(3);await respond(2);
  await page.waitForFunction(()=>document.querySelector('.ar-daily-contact-header strong')?.textContent==="0/3");assert.equal(await count(0),"1");
  await check("Tarde").click();await request(4);await respond(3);
+ await page.waitForFunction(()=>document.querySelector('.ar-essential-unit')?.textContent==="E02");
+ await page.getByRole("button",{name:"Anterior",exact:true}).click();
+ await page.getByText("Registrar contacto opcional",{exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('.ar-daily-contact-header strong')?.textContent==="1/3");assert.equal(await count(1),"1");
  await page.evaluate(()=>window.fixture.remount());await page.getByText("Registrar contacto opcional",{exact:true}).click();await check("Tarde").waitFor();
  await page.waitForFunction(()=>document.querySelector('.ar-daily-contact-header strong')?.textContent==="1/3");
@@ -118,7 +121,61 @@ try{
   && !document.querySelector('.ar-daily-contact-check input')?.checked);
  assert.equal(await result().inputValue(),"pending");
  assert.equal(await page.evaluate(()=>window.contactRequests.length),4);
+ // Afternoon in Ver todas must advance once after the save, independently of the result selector.
+ await page.goto("http://127.0.0.1:5174/daily-contact");
+ await page.getByText("Sin cobro pendiente",{exact:true}).waitFor();
+ await page.evaluate(()=>{
+  window.fixture.setClientRows(rows=>[...rows,{...rows[0],id:"client-E03",unitId:"E03"}].map(row=>({...row,unitId:row.unitId.replace("E","A"),balance:100})));
+  window.fixture.setIsAdmin(false);
+ });
+ const waitUnit=id=>page.waitForFunction(id=>document.querySelector('.ar-essential-unit')?.textContent===id,id);
+ const previous=page.getByRole('button',{name:'Anterior',exact:true});
+ await waitUnit('A01');
+ let write=0;
+ for (const id of ['A01','A02','A03']) {
+  await check('Mañana',id).click();await request(++write);await respond(write-1);
+  await page.waitForFunction(()=>!document.querySelector('.ar-daily-contact-save-state.is-saving'));
+  assert.equal(await unit(),id,'Morning keeps its existing manual navigation');
+  if(id!=='A03') {await next.click();await waitUnit(id==='A01'?'A02':'A03');}
+ }
+ await previous.click();await waitUnit('A02');await previous.click();await waitUnit('A01');
+ await check('Tarde','A01').click();await request(++write);
+ assert.equal(await unit(),'A01','Afternoon waits for confirmed persistence');
+ await respond(write-1,true);await page.locator('.ar-daily-contact-save-state.is-error').waitFor();
+ assert.equal(await unit(),'A01','A failed afternoon save cannot navigate');
+ await check('Tarde','A01').click();await request(++write);await respond(write-1);await waitUnit('A02');
+ await page.clock.runFor(3000);assert.equal(await unit(),'A02','Saving advances exactly one unit');
+ assert.equal(await page.getByRole('combobox',{name:'Gestión de A02',exact:true}).inputValue(),'pending');
+ await previous.click();await waitUnit('A01');
+ assert.equal(await check('Tarde','A01').isChecked(),true);
+ await check('Tarde','A01').click();await request(++write);await respond(write-1);
+ await page.waitForFunction(()=>!document.querySelectorAll('.ar-daily-contact-check input')[1].checked);
+ assert.equal(await unit(),'A01','Removing an afternoon check cannot navigate');
+ // The pending-turn group keeps its existing cursor: no additional skip.
+ await page.getByRole('button',{name:'Contacto por la tarde: 3 pendientes',exact:true}).click();await waitUnit('A01');
+ await check('Tarde','A01').click();await request(++write);await respond(write-1);await waitUnit('A02');
+ await page.clock.runFor(1000);assert.equal(await unit(),'A02');
+ await page.getByRole('button',{name:'Ver todas',exact:true}).click();await waitUnit('A01');
+ await next.click();await waitUnit('A02');await next.click();await waitUnit('A03');
+ await check('Tarde','A03').click();await request(++write);await respond(write-1);
+ await page.waitForFunction(()=>document.querySelector('.ar-daily-contact-header strong')?.textContent==='2/3');
+ await page.clock.runFor(1000);assert.equal(await unit(),'A03','Last unit never wraps to the first');
+ await page.evaluate(()=>window.fixture.remount());await waitUnit('A01');
+ await page.clock.runFor(1000);assert.equal(await unit(),'A01','Loaded afternoon checks cannot request navigation');
+ // ADMIN may navigate while saving. An old acknowledgement must not move them again,
+ // even if they return to the source unit before the response arrives.
+ await page.evaluate(()=>window.fixture.setIsAdmin(true));
+ await next.click();await waitUnit('A02');
+ await check('Tarde','A02').click();await request(++write);
+ await previous.click();await waitUnit('A01');await next.click();await waitUnit('A02');
+ await respond(write-1);await page.clock.runFor(1000);
+ assert.equal(await unit(),'A02','Manual navigation cancels the pending automatic advance');
+ // A normal ADMIN check still advances after confirmation.
+ await check('Tarde','A02').click();await request(++write);await respond(write-1);
+ await page.waitForFunction(()=>!document.querySelectorAll('.ar-daily-contact-check input')[1].checked);
+ await check('Tarde','A02').click();await request(++write);await respond(write-1);await waitUnit('A03');
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+ console.log('PASS Tarde en Ver todas: avance único tras confirmación para cobrador y ADMIN; error, desmarcar, recarga y navegación manual no saltan; última unidad no vuelve al inicio y grupo de Tarde no duplica el avance.');
  console.log("PASS E01 al día: contacto opcional con guardado/recarga sin exigir gestión ni aumentar pendientes; el grupo solo contiene E02 con deuda, errores/futuro/solo lectura conservan sus reglas; sin escrituras reales.");
  console.log("PASS cobradora con deuda: Mañana confirmada habilita Siguiente con resultado Pendiente y sin nota; falla/guardado bloquean, recarga conserva, desmarcar y cambiar de día vuelven a bloquear; sin escrituras reales.");
 }finally{await browser.close()}

@@ -16,3 +16,15 @@ Validación: `tests/receivables-v21-contacted-advance.mjs` utiliza la página re
 guardados diferidos en memoria. Comprueba confirmación, fallo, nota obligatoria,
 borradores nuevos, cancelación, ADMIN, última unidad y grupos sin doble salto.
 No escribe en producción.
+
+## Avance al marcar Tarde
+
+En «Ver todas», marcar el check de Tarde también solicita pasar a la siguiente
+unidad después de confirmar su guardado. Conserva los bloqueos de atención y
+no cambia el resultado de gestión. Desmarcar, un error, cambiar de grupo o día
+y navegar manualmente cancelan la solicitud. La última unidad no vuelve al inicio.
+Los grupos de pendientes mantienen su avance por salida del grupo, sin doble salto.
+
+Validación: `tests/receivables-v21-daily-contact.mjs` comprueba guardado diferido,
+fallo y reintento, desmarcado, recarga, última unidad, cobrador, ADMIN y navegación
+manual antes de una confirmación tardía. Usa un backend aislado sin escrituras reales.

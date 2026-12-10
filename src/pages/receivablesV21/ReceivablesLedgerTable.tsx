@@ -237,6 +237,7 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   const [customRouteEditorByClient, setCustomRouteEditorByClient] = useState<Record<string, boolean>>({});
   const [routeAmountDraftByClient, setRouteAmountDraftByClient] = useState<Record<string, string>>({});
   const [contactAdvance, setContactAdvance] = useState<{ clientId: string; group: string } | null>(null);
+  const [afternoonAdvance, setAfternoonAdvance] = useState<{ clientId: string; group: string; date: string } | null>(null);
   const rowIds = useMemo(() => rows.map(row => row.id), [rows]);
   const [selection, setSelection] = useState<UnitSelection>(() => ({ group: navigationGroupKey, rowId: rowIds[0] ?? null, rowIds }));
   const keepCurrent = selection.rowId && unitAttentionByClient?.get(selection.rowId)?.blocked && rowIds.includes(selection.rowId);
@@ -282,7 +283,26 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   const stableOnSupportNoteChange = useStableEvent(onSupportNoteChange);
   const stableOnContactTimeChange = useStableEvent(onContactTimeChange);
   const stableOnPersistPendingChanges = useStableEvent(onPersistPendingChanges);
-  const stableOnDailyContactAttemptChange = useStableEvent(onDailyContactAttemptChange);
+  const stableOnDailyContactAttemptChange = useStableEvent((clientId: string, shift: DailyContactShift, result: DailyContactResult | "pending") => {
+    setAfternoonAdvance(autoAdvanceOnContact && shift === "afternoon" && result === "contacted"
+      ? { clientId, group: navigationGroupKey, date: todayDateKey } : null);
+    onDailyContactAttemptChange(clientId, shift, result);
+  });
+  useEffect(() => {
+    if (!afternoonAdvance) return;
+    const { clientId, group, date } = afternoonAdvance;
+    const saveState = dailyContactSaveStatesByClient[clientId]?.afternoon;
+    if (!autoAdvanceOnContact || group !== navigationGroupKey || date !== todayDateKey
+      || currentSelection.rowId !== clientId || saveState === "error") {
+      setAfternoonAdvance(null); return;
+    }
+    if (saveState === "saving" || dailyContactCloudAttemptsByClient[clientId]?.afternoon?.result !== "contacted"
+      || attention?.blocked) return;
+    const nextRow = rows[rows.findIndex(row => row.id === clientId) + 1];
+    if (nextRow) setSelection({ group: navigationGroupKey, rowId: nextRow.id, rowIds });
+    setAfternoonAdvance(null);
+  }, [afternoonAdvance, autoAdvanceOnContact, navigationGroupKey, todayDateKey, currentSelection.rowId,
+    dailyContactSaveStatesByClient, dailyContactCloudAttemptsByClient, attention?.blocked, rows, rowIds]);
   const stableOnOperationalReviewChange = useStableEvent(onOperationalReviewChange);
   const stableOnOpenRoutePreparation = useStableEvent(onOpenRoutePreparation);
   const stableOnOpenRoute = useStableEvent(onOpenRoute);
@@ -308,6 +328,7 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
     if (attention?.blocked) return;
     const nextRow = rows[Math.max(0, Math.min(rows.length - 1, nextIndex))];
     if (!nextRow) return;
+    setAfternoonAdvance(null);
     onPersistPendingChanges();
     setSelection({ group: navigationGroupKey, rowId: nextRow.id, rowIds });
     window.requestAnimationFrame(() => {
