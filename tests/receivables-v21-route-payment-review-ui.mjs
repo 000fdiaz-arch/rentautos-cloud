@@ -59,6 +59,14 @@ try{
  // A read failure blocks a collector; retry works without inventing an empty queue.
  await page.evaluate(()=>window.controls.setActor({id:'ambar',scope:'ambar',admin:false}));await readCount(10);await respond(9,[],true);await dialog.getByRole('button',{name:'Reintentar consulta',exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Siguiente unidad',exact:true}).count(),0);
  await dialog.getByRole('button',{name:'Reintentar consulta',exact:true}).click();await readCount(11);await respond(10,[]);await dialog.waitFor({state:'detached'});
+ // A decision is mandatory; writing is optional for keep, edit and removal.
+ for(const[action,label]of[['keep','Debe pagar más'],['edit','Editar instrucciones y monto'],['remove','Sacar de ruta']]){
+  let readIndex=await page.evaluate(()=>window.reads.length);await page.evaluate(()=>window.sourceChanged());await readCount(readIndex+1);await respond(readIndex,[row('A03',{sourceKey:'optional-'+action})]);await dialog.getByRole('heading',{name:'A03 Cliente A03',exact:true}).waitFor();assert.equal(await submit.isEnabled(),false);
+  assert.equal(await dialog.getByLabel('Instrucciones o acuerdo de la revisión',{exact:true}).inputValue(),'');await dialog.getByRole('button',{name:label,exact:true}).click();if(action==='edit')await dialog.getByLabel('Nuevo monto que falta cobrar en ruta',{exact:true}).fill('45');assert.equal(await submit.isEnabled(),true);
+  let saveIndex=await page.evaluate(()=>window.saves.length);await submit.click();await page.waitForFunction(n=>window.saves.length===n,saveIndex+1);assert.equal(await page.evaluate(i=>window.saves[i].decision.note,saveIndex),'');assert(await dialog.isVisible());
+  if(action==='keep'){await saved(saveIndex,true);await dialog.getByRole('alert').waitFor();assert(await dialog.isVisible());assert.equal(await dialog.getByLabel('Instrucciones o acuerdo de la revisión',{exact:true}).inputValue(),'');saveIndex++;await submit.click();await page.waitForFunction(n=>window.saves.length===n,saveIndex+1);}
+  readIndex=await page.evaluate(()=>window.reads.length);await saved(saveIndex);await readCount(readIndex+1);assert(await dialog.isVisible(),'No advance before the confirmed queue refresh');await respond(readIndex,[]);await dialog.waitFor({state:'detached'});
+ }
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- console.log('PASS modal real: tres carteras, bloqueo de navegación/Escape/fondo, instrucciones+monto, error conserva borrador, confirmación antes de desbloquear, nuevo abono/conflicto reabre, ADMIN libre, reintento y tres formatos; cero llamadas reales.');
+ console.log('PASS modal real: mantener, editar y retirar sin nota; decisión obligatoria, error sin nota conserva el modal y permite reintentar; bloqueo, confirmación antes de avanzar, conflictos, ADMIN y tres formatos; cero llamadas reales.');
 }finally{await browser.close()}

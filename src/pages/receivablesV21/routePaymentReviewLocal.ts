@@ -10,7 +10,7 @@ import { validateRoutePaymentDecision, type RoutePaymentReview, type RoutePaymen
 
 type Event = { amount: number; at: string; rent?: number };
 type LocalSnapshot = RoutePaymentReview & { events: Record<string, Event> };
-type LocalDecision = { sourceVersion: string; events: Record<string, Event>; decision: RoutePaymentDecision; releaseAmount: number; savedAt: string };
+type LocalDecision = { sourceVersion: string; events: Record<string, Event>; decision: RoutePaymentDecision; instructions?: string; releaseAmount: number; savedAt: string };
 const keyFor = (owner: string) => `rentautos.cxc-v21.route-payment-decisions.v1:${owner}`;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 function readDecisions(owner: string): Record<string, LocalDecision> {
@@ -60,7 +60,7 @@ export function localRoutePaymentSnapshots(items: (ActiveRouteItem & { cloudVers
       routeVersion, sourceKey: JSON.stringify({ events: eventKeys.map(id => [id, events[id]]), businessDate: today, rentPaidToday, hasUnconfirmedPart }), events,
       confirmedAmount: changed.reduce((sum, id) => sum + Math.max(0, events[id].amount - (saved?.events[id]?.amount ?? 0)), 0),
       lastConfirmedAt: new Date(latest).toISOString(), rentPaidToday, releaseAmount,
-      remainingAmount: Math.max(0, Math.round((releaseAmount - rentPaidToday) * 100) / 100), instructions: saved?.decision.note ?? item.comment ?? "",
+      remainingAmount: Math.max(0, Math.round((releaseAmount - rentPaidToday) * 100) / 100), instructions: saved?.instructions ?? (saved?.decision.note || item.comment || ""),
       routeAssignment: item.routeAssignment ?? "", zone: item.zone ?? "",
       hasUnconfirmedPart });
   }
@@ -110,7 +110,7 @@ export async function saveLocalRoutePaymentDecision(owner: string, review: Route
   const current = (await load(owner, new AbortController().signal)).find(r => r.clientId === review.clientId && r.publishedAt === review.publishedAt);
   if (!current || current.sourceKey !== review.sourceKey || current.routeVersion !== review.routeVersion) throw new Error("El pago o la ruta cambió. Actualiza la revisión antes de guardar.");
   const decisions = readDecisions(owner);
-  decisions[idFor(review)] = { sourceVersion: current.routeVersion, events: current.events, decision,
+  decisions[idFor(review)] = { sourceVersion: current.routeVersion, events: current.events, decision, instructions: decision.note || current.instructions,
     releaseAmount: decision.action === "edit" ? Math.round((current.rentPaidToday + decision.remainingAmount!) * 100) / 100 : current.releaseAmount,
     savedAt: new Date().toISOString() };
   localStorage.setItem(keyFor(owner), JSON.stringify({ version: 1, decisions }));

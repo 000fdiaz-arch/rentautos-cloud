@@ -9,7 +9,7 @@ export type RoutePaymentDecision = { action: "keep" | "edit" | "remove"; note: s
 export function validateRoutePaymentDecision(review: RoutePaymentReview, decision: RoutePaymentDecision): RoutePaymentDecision {
   const note = decision.note.trim();
   if (!["keep", "edit", "remove"].includes(decision.action)) throw new Error("Selecciona qué debe pasar con la unidad.");
-  if (!note || note.length > 2000) throw new Error("Escribe las instrucciones o lo acordado, hasta 2.000 caracteres.");
+  if (note.length > 2000) throw new Error("La nota puede tener hasta 2.000 caracteres.");
   if (decision.action === "keep" && review.remainingAmount <= 0) throw new Error("Ya se cubrió lo solicitado. Retira la unidad o edita lo que debe cobrarse.");
   if (decision.action === "edit") {
     if (review.hasUnconfirmedPart) throw new Error("Falta confirmar una parte del pago. Puedes mantener o retirar la unidad; el monto se podrá editar cuando se confirme.");

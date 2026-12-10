@@ -11,10 +11,14 @@ assert.deepEqual(run(),[]);assert.deepEqual(run([{...payment,paymentMethod:'Desc
 assert.deepEqual(run([{...payment,clientUnit:'B03'}]),[]);assert.deepEqual(run([{...payment,createdAt:'2026-12-11T15:00:00Z'}]),[]);
 assert.deepEqual(run([payment],[],{}, {...route,inCustody:true}),[]);assert.deepEqual(run([payment],[],{}, {...route,removedAt:at}),[]);
 const a=run([payment,payment])[0];assert.equal(a.confirmedAmount,30);assert.equal(a.remainingAmount,72);assert.equal(parse([a])[0].unitId,'A03');
-assert.throws(()=>parse([{...a,remainingAmount:'72'}]));assert.throws(()=>validate(a,{action:'edit',note:'Cobrar',remainingAmount:-1}));assert.throws(()=>validate(a,{action:'edit',note:'Cobrar',remainingAmount:1.999}));assert.throws(()=>validate(a,{action:'remove',note:'  '}));
+assert.throws(()=>parse([{...a,remainingAmount:'72'}]));assert.throws(()=>validate(a,{action:'edit',note:'Cobrar',remainingAmount:-1}));assert.throws(()=>validate(a,{action:'edit',note:'Cobrar',remainingAmount:1.999}));assert.throws(()=>validate(a,{action:'remove',note:'x'.repeat(2001)}));
+for(const action of ['keep','edit','remove'])assert.equal(validate(a,{action,note:'  \n\t',remainingAmount:45}).note,'','Writing is optional for every action');
 const key=JSON.stringify(['A03',pub]),decisions={[key]:{sourceVersion:'v1',events:a.events,decision:{action:'edit',note:'Solo 45 más',remainingAmount:45},releaseAmount:73,savedAt:at}};
 assert.deepEqual(run([payment],[],decisions),[]);
 let next=run([payment,{...payment,id:'two',amountReceived:10,appliedToRent:8}],[],decisions)[0];assert.equal(next.confirmedAmount,10);assert.equal(next.remainingAmount,37);assert.equal(next.instructions,'Solo 45 más');
+const noNote={[key]:{...decisions[key],decision:{action:'keep',note:''},instructions:'Solo 45 más'}};
+assert.equal(run([payment,{...payment,id:'two'}],[],noNote)[0].instructions,'Solo 45 más','Blank follow-up keeps previously edited local instructions');
+assert.equal(run([payment,{...payment,id:'two'}],[],{[key]:{...decisions[key],decision:{action:'keep',note:''}}})[0].instructions,'Cobrar renta','Blank legacy decisions preserve original instructions');
 assert.deepEqual(run([payment,{...payment,id:'two'}],[],{[key]:{...decisions[key],decision:{action:'remove',note:'Retirar'}}}),[]);
 const report={id:'report',user_id:'owner',client_id:'A03',published_at:pub,status:'review',cash_amount:20,confirmed_cash_amount:0,bank_amount:30,confirmed_bank_amount:0,reported_at:at};
 assert.deepEqual(run([],[report]),[]);

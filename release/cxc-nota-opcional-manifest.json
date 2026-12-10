@@ -1,0 +1,55 @@
+{
+  "baseline": "dpl_g41NJhPq3BKozFJzBuWzFxy66wsR",
+  "baseCommit": "a7eb100ac60ceb25a51cd35e8e8b652ca1822d8b",
+  "baselineFiles": 1066,
+  "feature": [
+    {
+      "file": "src/pages/receivablesV21/RoutePaymentReviewGate.tsx",
+      "sha256": "74ff6df753cf3b3fa7ec487bf868323c989cab7979588fbe6d23c0a0f4283836"
+    },
+    {
+      "file": "src/pages/receivablesV21/routePaymentReview.ts",
+      "sha256": "ace8432e87ad1e2d6fb962cdfa5e9e2063653defc90ff6f07db3472e1db138bc"
+    },
+    {
+      "file": "src/pages/receivablesV21/routePaymentReviewLocal.ts",
+      "sha256": "b5bc87c71005fd7f7d3f44da454613400c37c08cd18c19508bb82c367a0a8adc"
+    },
+    {
+      "file": "tests/receivables-v21-route-payment-review-db.mjs",
+      "sha256": "1288eb16e407bb05eb4a4fcf22191e92487d48a4122c30ea0a16b400ff17e75a"
+    },
+    {
+      "file": "tests/receivables-v21-route-payment-review-local.mjs",
+      "sha256": "a2d963b12831ae1ae0111b5c026248038895788ca7da62b53bc1df66f86a8c64"
+    },
+    {
+      "file": "tests/receivables-v21-route-payment-review-ui.mjs",
+      "sha256": "74b4def174e78bb5ff0493b31b334f607d08fcb4cb810f4d4a5b645ef3fd7320"
+    },
+    {
+      "file": "supabase/migrations/20261210000200_cxc_v21_optional_route_review_note.sql",
+      "sha256": "2bb393f003deaec6b79c53e50e018dfd8f5f08f292595028dadd3663cbd1f1d6"
+    },
+    {
+      "file": "docs/cxc-v21-revision-pagos-ruta.md",
+      "sha256": "8694f7a23fc4a855385245eb2e50ccbff633bf2e05305641db7a52b9a6f9756f"
+    },
+    {
+      "file": "tests/receivables-v21-route-production-adapter.mjs",
+      "sha256": "7b36262682667019a19f4a14c4c6c575e0f3a6a3df0b188f99af7ce068db432f"
+    }
+  ],
+  "migration": "20261210000200",
+  "preparedAt": "2026-12-10T18:48:37.272Z",
+  "validation": {
+    "tests": 31,
+    "passed": true,
+    "productionBuild": true,
+    "sourceIsolation": true,
+    "privateDeploymentInputs": 0
+  },
+  "databaseMigrations": [
+    "20261210000200"
+  ]
+}

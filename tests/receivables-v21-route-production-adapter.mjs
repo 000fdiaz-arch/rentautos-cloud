@@ -16,7 +16,8 @@ try{
  const save=decision=>page.evaluate(async({review,decision})=>{try{await window.api.saveRoutePaymentDecision('owner',review,decision);return{ok:true};}catch(e){return{ok:false,message:e.message,code:e.code};}},{review:row,decision});
  assert.deepEqual(await save({action:'edit',note:'  Cobrar 45 adicionales  ',remainingAmount:45}),{ok:true});
  assert.deepEqual(calls.at(-1),{name:'resolve_cxc_v21_route_payment_review',body:{p_user_id:'owner',p_client_id:row.clientId,p_published_at:row.publishedAt,p_source_key:'source1',p_route_version:'v1',p_action:'edit',p_note:'Cobrar 45 adicionales',p_remaining_amount:45}});
- for(const action of['keep','remove']){assert((await save({action,note:'Decisión confirmada'})).ok);assert.equal(calls.at(-1).body.p_remaining_amount,null);}
+ for(const action of['keep','remove'])for(const note of['Decisión confirmada','  ']){assert((await save({action,note})).ok);assert.equal(calls.at(-1).body.p_remaining_amount,null);assert.equal(calls.at(-1).body.p_note,note.trim());}
+ assert((await save({action:'edit',note:'',remainingAmount:45})).ok);assert.equal(calls.at(-1).body.p_note,'');
  const before=calls.length;assert.equal((await save({action:'edit',note:'Cambio inválido',remainingAmount:-1})).ok,false);assert.equal(calls.length,before,'Reject invalid amounts before writing');
  mode='badAck';assert.equal((await save({action:'keep',note:'Mantener'})).ok,false,'An incomplete response cannot unlock the modal');
  mode='stale';const stale=await save({action:'remove',note:'Retirar'});assert.equal(stale.ok,false);assert.equal(stale.code,'40001');

@@ -15,17 +15,18 @@ localhost una compilación de producción usa RPC y no guarda decisiones de prue
 Después de instalar se verifican las lecturas autenticadas por cartera y los
 permisos de las funciones. No se decide sobre pagos reales para probar el despliegue.
 
-Mejora preparada el 10 de diciembre de 2026, en local. No se hizo commit, push,
-deploy ni se aplicó SQL contra Supabase. En DEV/localhost las decisiones son una
-copia local y se leen los datos reales sin modificar Ruta, pagos o gestión cloud.
+La integración base está publicada. El ajuste del 10 de diciembre que permite
+decidir sin escribir una nota se incluye en esta entrega autorizada.
+En DEV/localhost las decisiones son una copia local. En producción, esta entrega
+requiere aplicar la migración nueva antes de publicar la interfaz actualizada.
 
 ## Flujo
 
 El modal utiliza la tarjeta, los estilos y los botones de Cobro en ruta, con
 unidad, ruta, zona, pago, faltante y comentario. Las acciones «Debe pagar más»,
 «Editar instrucciones y monto» y «Sacar de ruta» comparten el componente
-`RouteCollectionDecisionActions` con la pantalla de ruta. La nota y el botón de
-guardado conservan la revisión obligatoria; ADMIN mantiene la excepción.
+`RouteCollectionDecisionActions` con la pantalla de ruta. La decisión y el botón
+de guardado conservan la revisión obligatoria; ADMIN mantiene la excepción.
 
 Al abrir Cuentas por cobrar 2.1 se comprueban los pagos confirmados de las unidades
 que continúan activas en Ruta en calle. La cartera actual de Supabase determina
@@ -38,13 +39,18 @@ clic fuera y recargar no completan una revisión. Los errores de lectura ofrecen
 reintento y no se convierten en una lista vacía. ADMIN puede abrir las revisiones
 desde el contador y cerrar el diálogo sin decidir. Lectura no obliga a guardar.
 
-Cada unidad ofrece tres acciones, con nota/instrucciones obligatorias:
+Cada unidad ofrece tres acciones, con nota/instrucciones opcionales:
 
 - Mantener en ruta: conservar el monto y continuar cobrando el faltante.
 - Editar instrucciones y monto: el importe introducido es lo que falta cobrar,
   después de lo aplicado a renta hoy; no es el total original de ruta.
 - Retirar: cerrar la ruta y quitar su preparación de gestión, conservar notas y
-  guardar el motivo. No puede volver a publicarse por una preparación antigua.
+  guardar el motivo si se escribió. No puede volver a publicarse por una preparación antigua.
+
+No escribir conserva el comentario de ruta y las notas anteriores. Las tres
+decisiones permiten continuar sin texto, después de confirmar el guardado. El
+monto continúa siendo obligatorio y válido cuando se elige editarlo. El límite
+de una nota escrita sigue siendo 2.000 caracteres.
 
 La decisión, la ruta y la nota se guardan en una sola transacción. El diálogo
 espera confirmación y una nueva lectura antes de continuar. El retiro conserva
@@ -78,6 +84,12 @@ carteras de 2.1 y de las tablas operativas existentes. Se debe aplicar únicamen
 esta migración antes de desplegar la nueva interfaz, cuando se autorice publicar;
 sin sus funciones la interfaz de producción bloquea al cobrador con reintento.
 El preflight de 2.1 comprueba estas dependencias sin ejecutar escrituras.
+
+Para activar las notas opcionales en una instalación que ya tiene la integración,
+se debe aplicar `20261210000200_cxc_v21_optional_route_review_note.sql` y publicar
+la interfaz actualizada. La migración reemplaza la función de decisión y conserva
+autorización por cartera, comprobación de versión, auditoría y atomicidad. No se
+reescribe la migración base ya aplicada ni se cambia el historial financiero.
 
 No se agregan permisos generales de edición de ruta al cobrador: la operación
 permite decidir solo sobre un pago confirmado de una unidad de su cartera, con

@@ -165,11 +165,12 @@ function ReviewForm({ review, count, readOnly, readError, onSave, onRefresh }: {
     {action === "edit" ? <label className="route-collection-field cxc-route-review-field">Nuevo monto que falta cobrar en ruta
       <input aria-label="Nuevo monto que falta cobrar en ruta" inputMode="decimal" type="number" step="0.01" min="0.01" value={amount} disabled={saving || readOnly} onChange={e => setAmount(e.target.value)} />
       <small>Es el faltante a cobrar, después del pago confirmado. No cambia el recibo ni la deuda del cliente.</small></label> : null}
-    <label className="route-collection-field cxc-route-review-field">{action === "edit" || action === "keep" ? "Instrucciones para el equipo de ruta" : "Motivo y acuerdo con el cliente"}
-      <textarea aria-label="Instrucciones o acuerdo de la revisión" maxLength={2000} rows={3} value={note} disabled={saving || readOnly} onChange={e => setNote(e.target.value)} placeholder="Escribe qué debe hacerse después de este pago." /></label>
+    <label className="route-collection-field cxc-route-review-field">{action === "edit" || action === "keep" ? "Instrucciones para el equipo de ruta (opcional)" : "Motivo y acuerdo con el cliente (opcional)"}
+      <textarea aria-label="Instrucciones o acuerdo de la revisión" maxLength={2000} rows={3} value={note} disabled={saving || readOnly} onChange={e => setNote(e.target.value)} placeholder="Puedes agregar una nota si hace falta." />
+      <small>Si lo dejas vacío, se conservan las instrucciones actuales.</small></label>
     {error ? <div role="alert" className="cxc-route-review-warning"><span>{error}</span><button type="button" onClick={onRefresh} disabled={saving}>Actualizar revisión</button></div> : null}
     {readOnly ? <p>Tu cuenta tiene acceso de lectura. Un cobrador con permiso de edición debe atender esta revisión.</p> : null}
     <footer className="modal-actions"><span>{isLocalContactCopy() ? "La decisión se guardará en esta copia local." : "La revisión termina cuando el guardado se confirme."}</span>
-      <button type="submit" className="button primary" disabled={saving || readOnly || readError || changed || !action || !note.trim()}>{saving ? "Guardando decisión…" : "Guardar decisión y continuar"}</button></footer>
+      <button type="submit" className="button primary" disabled={saving || readOnly || readError || changed || !action}>{saving ? "Guardando decisión…" : "Guardar decisión y continuar"}</button></footer>
   </form>;
 }

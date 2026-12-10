@@ -35,6 +35,7 @@ try{
  await db.query('insert into public.clients_cloud values($1,$2,$3)',[owner,'A03',{balance:800,installmentsPaid:10}]);
  const financialBefore=(await db.query('select * from public.payments_cloud order by id')).rows,clientsBefore=(await db.query('select * from public.clients_cloud')).rows;
  const sql=fs.readFileSync('supabase/migrations/20261210000100_cxc_v21_confirmed_route_payment_reviews.sql','utf8');await db.exec(sql);await db.exec(sql);
+ const optionalNoteSql=fs.readFileSync('supabase/migrations/20261210000200_cxc_v21_optional_route_review_note.sql','utf8');await db.exec(optionalNoteSql);await db.exec(optionalNoteSql);
  const actor=async id=>{await db.exec('reset role');await db.query("select set_config('test.uid',$1,false)",[id]);await db.exec('set role authenticated')};
  const read=async()=>(await db.query('select public.read_cxc_v21_route_payment_reviews($1)as rows',[owner])).rows[0].rows;
  const save=(r,action='keep',note='Continuar cobrando el faltante',amount=null)=>db.query('select public.resolve_cxc_v21_route_payment_review($1,$2,$3,$4,$5,$6,$7,$8)as result',[owner,r.clientId,r.publishedAt,r.sourceKey,r.routeVersion,action,note,amount]);
@@ -43,7 +44,7 @@ try{
  await actor(yomira);assert.deepEqual((await read()).map(r=>r.unitId),['E03','T03']);
  await actor(owner);assert.equal((await read()).length,4);
  await actor(ambar);await assert.rejects(save({...a,sourceKey:'stale'}),/cambió/);await assert.rejects(save({...a,routeVersion:'stale'}),/cambió/);
- await assert.rejects(save(a,'keep','  '),/escribe/);await assert.rejects(save(a,'keep','\n\t'),/escribe/);await assert.rejects(save(a,'edit','Cambiar',-1),/monto/);await assert.rejects(save(a,'edit','Cambiar',1.005),/monto/);
+ await assert.rejects(save(a,'keep','x'.repeat(2001)),/2.000/);await assert.rejects(save(a,'invalid',''),/Selecciona/);await assert.rejects(save(a,'edit','Cambiar',-1),/monto/);await assert.rejects(save(a,'edit','Cambiar',1.005),/monto/);
  await assert.rejects(db.query('update public.cxc_v21_route_payment_decisions set seen_events=$1',[{}]),/permission denied/);
  // A failure after route and note updates must roll back the entire decision.
  await db.exec(`reset role;create function fail_decision()returns trigger language plpgsql as $$begin raise exception 'forced failure';end$$;create trigger fail_decision before insert on public.cxc_v21_route_payment_decisions for each row execute function fail_decision();set role authenticated`);
@@ -72,10 +73,23 @@ try{
  await db.exec('reset role');const mixed='66666666-6666-4666-8666-666666666666';await db.query("insert into public.route_payment_reports(id,user_id,client_id,published_at,status,cash_amount,confirmed_cash_amount,bank_amount,reported_at)values($1,$2,'T03',$3,'review',20,20,30,$4)",[mixed,owner,pub,at]);
  await actor(yomira);let t=(await read()).find(r=>r.unitId==='T03');assert(t.hasUnconfirmedPart);await assert.rejects(save(t,'edit','Cambiar',10),/completamente confirmado/);await save(t);assert.equal((await read()).some(r=>r.unitId==='T03'),false);
  await db.exec('reset role');await db.query("update public.route_payment_reports set confirmed_bank_amount=30,bank_confirmed_visually_at=$1,status='confirmed' where id=$2",[at,mixed]);await actor(yomira);t=(await read()).find(r=>r.unitId==='T03');assert.equal(t.confirmedAmount,30);assert.equal(t.hasUnconfirmedPart,false);
+ // All three decisions accept omitted writing and preserve earlier instructions.
+ for(const example of [{unit:'A13',user:ambar,action:'keep',note:'  '},{unit:'C13',user:ambar,action:'edit',note:null,amount:45},{unit:'B13',user:jose,action:'remove',note:'\n\t'},{unit:'E13',user:yomira,action:'keep',note:''}]){
+  await db.exec('reset role');const instructions='Instrucciones anteriores de ruta',supportNote=' Nota anterior\nSin duplicar ',managementComment='Instrucciones anteriores de gestión';
+  await db.query('insert into public.active_route_items_cloud(user_id,client_id,data)values($1,$2,$3)',[owner,example.unit,{clientId:example.unit,unitId:example.unit,clientName:'Cliente '+example.unit,publishedAt:pub,routeStartedAt:pub,releaseAmount:100,comment:instructions}]);
+  await db.query('insert into public.street_management_items_cloud(user_id,client_id,data)values($1,$2,$3)',[owner,example.unit,{isRouteTagged:true,supportNote,managementComment,routeReleaseAmount:100}]);await payment('paid-'+example.unit,example.unit);
+  const paymentsBefore=(await db.query('select * from public.payments_cloud order by id')).rows;
+  await actor(example.user);const review=(await read()).find(r=>r.unitId===example.unit);assert(review);const saved=await save(review,example.action,example.note,example.amount??null);assert(saved.rows[0].result.savedAt);assert.equal((await read()).some(r=>r.unitId===example.unit),false);
+  await db.exec('reset role');const routeData=(await db.query('select data from public.active_route_items_cloud where client_id=$1',[example.unit])).rows[0].data,record=(await db.query('select data from public.street_management_items_cloud where client_id=$1',[example.unit])).rows[0].data;
+  assert.equal(routeData.comment,instructions,'Blank writing must not erase route instructions');assert.equal(record.supportNote,supportNote,'Blank writing must not trim, duplicate or erase previous notes');assert.equal(routeData.paymentReviewHistory.at(-1).note,'');
+  if(example.action==='remove'){assert(routeData.removedAt);assert.equal(record.isRouteTagged,false);}else{assert.equal(record.managementComment,managementComment);assert.equal(routeData.releaseAmount,example.action==='edit'?73:100);}
+  assert.deepEqual((await db.query('select * from public.payments_cloud order by id')).rows,paymentsBefore);assert.deepEqual((await db.query('select * from public.clients_cloud')).rows,clientsBefore);
+ }
+ await actor(yomira);
  // Reassignment is enforced by the server, including an already-open dialog.
  const oldE=(await read()).find(r=>r.unitId==='E03');await db.exec('reset role');config.collectors[0].groups.push('E');config.collectors[2].groups=['T'];await db.query('update public.receivables_portfolios_cloud set data=$1',[config]);await actor(yomira);await assert.rejects(save(oldE),/no pertenece/);assert.equal((await read()).some(r=>r.unitId==='E03'),false);
  await db.exec("reset role;set test.readonly='true'");await actor(ambar);const e=(await read())[0];await assert.rejects(save(e),/No tienes permiso/);
  await db.exec("reset role;set test.readonly='false';update public.user_profiles set is_active=false where id='"+ambar+"'");await actor(ambar);await assert.rejects(read(),/No tienes acceso/);
  await db.exec('reset role;set role anon');await assert.rejects(read(),/permission denied/);
- console.log('PASS SQL aislado: carteras/ADMIN, eventos confirmados y nuevos abonos, banco sin duplicar al liquidar, renta neta, edición/retiro con notas, guardado atómico y rollback, conflictos, reasignación, lectura y cuentas inactivas; cero escrituras remotas.');
+ console.log('PASS SQL aislado: decisiones sin nota (vacía, espacios o NULL) conservan instrucciones y notas; carteras/ADMIN, banco sin duplicar, renta neta, guardado atómico y rollback, conflictos y permisos; cero escrituras remotas.');
 }finally{await db.close()}
