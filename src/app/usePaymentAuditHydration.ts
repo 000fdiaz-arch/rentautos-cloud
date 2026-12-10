@@ -10,11 +10,13 @@ export function usePaymentAuditHydration(ownerUserId: string | undefined, enable
 
   useEffect(() => {
     if (!ownerUserId || !enabled) return;
+    if (state.owner === ownerUserId && state.ready) return;
     let cancelled = false;
     setState({ owner: ownerUserId, ready: false, error: "" });
     void (async () => {
       try {
-        // Read all pages, then commit the whole snapshot before mounting Payments.
+        // Only bank assignment needs this complete snapshot. Other payment tabs
+        // remain usable while the audit is loading or unavailable.
         const rows = await loadCloudManualAssignmentAudit(ownerUserId);
         if (cancelled) return;
         await writeIndexedDb("manual_assignment_audit.v1", rows);
@@ -32,7 +34,7 @@ export function usePaymentAuditHydration(ownerUserId: string | undefined, enable
   }, [ownerUserId, enabled, attempt]);
 
   return {
-    ready: !ownerUserId || (enabled && state.owner === ownerUserId && state.ready),
+    ready: !ownerUserId || (state.owner === ownerUserId && state.ready),
     error: state.owner === ownerUserId ? state.error : "",
     retry: () => setAttempt(value => value + 1)
   };

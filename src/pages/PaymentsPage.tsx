@@ -32,6 +32,7 @@ import usePendingCards from "./payments/usePendingCards";
 import PendingBankReview from "./payments/PendingBankReview";
 import usePendingBankWorkflow from "./payments/usePendingBankWorkflow";
 import usePaymentsNavigation from "./payments/usePaymentsNavigation";
+import { usePaymentAuditHydration } from "../app/usePaymentAuditHydration";
 import { getPaymentSaveErrorMessage } from "./payments/paymentPersistenceErrors";
 import { buildManualPaymentTransaction } from "./payments/manualPaymentWorkflow";
 import { CASH_TEAM_REQUIRED_MESSAGE, hasCollectionDelta } from "../cashTeamRules";
@@ -132,6 +133,7 @@ export default function PaymentsPage({
   currentActor = "Usuario",
   readOnly = false
 }: Props) {
+  const navigation = usePaymentsNavigation();
   const [form, setForm] = useState<PaymentForm>({
     clientId: "",
     dateApplied: getBusinessDateKey(),
@@ -167,12 +169,14 @@ export default function PaymentsPage({
     setReopenReason,
     operationalDateKey,
     cashClosingCloudStatus,
+    cashHistoryReady,
     isDateClosed,
     verifyDateClosedInCloud,
     handleCloseCashForDate,
     openReopenDialog,
     handleConfirmReopen
   } = useCashClosing({
+    historyEnabled: navigation.isCashClosingOpen,
     clients,
     payments,
     lateFeeSettings,
@@ -215,7 +219,8 @@ export default function PaymentsPage({
     historySectionRef,
     activePaymentTab,
     selectPaymentTab
-  } = usePaymentsNavigation();
+  } = navigation;
+  const paymentAudit = usePaymentAuditHydration(dataOwnerUserId ?? undefined, isPendingOpen && !readOnly);
 
   function replacePendingBankItems(items: PendingBankItem[]): void {
     if (readOnly) return;
@@ -585,6 +590,7 @@ export default function PaymentsPage({
     handleSendPendingToInsurance,
     handleSavePendingClientTravelFund
   } = usePendingBankWorkflow({
+    manualAssignmentAuditReady: paymentAudit.ready,
     clients,
     activeClients,
     bankRules,
@@ -1001,6 +1007,7 @@ export default function PaymentsPage({
         isClosingCash={isClosingCash}
         cashClosingInfo={cashClosingInfo}
         cashClosingError={cashClosingError}
+        isHistoryLoading={!cashHistoryReady}
         lastCloseReport={lastCloseReport}
         cashClosings={cashClosings}
         cashClosingAudit={cashClosingAudit}
@@ -1098,9 +1105,15 @@ export default function PaymentsPage({
         />
 
         {/* -- Pending bank items -- */}
+        {isPendingOpen && !paymentAudit.ready && (
+          <section className="panel" role={paymentAudit.error ? "alert" : "status"} ref={pendingSectionRef}>
+            <p className="hint">{paymentAudit.error || "Cargando auditoria de pagos..."}</p>
+            {paymentAudit.error && <button type="button" className="button ghost" onClick={paymentAudit.retry}>Volver a intentar</button>}
+          </section>
+        )}
         <PendingBankPanel
         pendingSectionRef={pendingSectionRef}
-        isPendingOpen={isPendingOpen}
+        isPendingOpen={isPendingOpen && paymentAudit.ready}
         pendingBankItems={pendingBankItems}
         pendingImportError={pendingImportError}
         pendingErrors={errors}

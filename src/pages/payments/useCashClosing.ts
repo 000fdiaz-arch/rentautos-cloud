@@ -42,6 +42,7 @@ import type {
 } from "./paymentTypes";
 
 type Options = {
+  historyEnabled?: boolean;
   clients: Client[];
   payments: Payment[];
   lateFeeSettings: LateFeeSettings;
@@ -70,6 +71,7 @@ function dedupeCashClosings(rows: CashClosing[]): CashClosing[] {
 }
 
 export default function useCashClosing({
+  historyEnabled = true,
   clients,
   payments,
   lateFeeSettings,
@@ -94,8 +96,10 @@ export default function useCashClosing({
     dataOwnerUserId ? "loading" : (isSupabaseOnlyMode ? "loading" : "ready")
   );
   const [verifiedCloudClosedDates, setVerifiedCloudClosedDates] = useState<string[]>([]);
+  const [cashHistoryOwnerReady, setCashHistoryOwnerReady] = useState("");
+  const cashHistoryReady = !dataOwnerUserId || cashHistoryOwnerReady === dataOwnerUserId;
 
-  async function loadCashClosingCloudState(ownerUserId: string): Promise<void> {
+  async function loadCashClosingCloudState(ownerUserId: string, includeHistory = true, isCurrent = () => true): Promise<void> {
     const today = getBusinessDateKey();
     const todayDate = parseDateKey(today);
     let ledgerFromDate = today;
@@ -106,32 +110,34 @@ export default function useCashClosing({
     }
     const [cloudClosings, cloudAudit, cloudRuns, ledgerSummaries] = await Promise.all([
       loadCloudCashClosings(ownerUserId),
-      loadCloudCashClosingAudit(ownerUserId),
-      loadCloudChargeRuns(ownerUserId),
+      includeHistory ? loadCloudCashClosingAudit(ownerUserId) : Promise.resolve(null),
+      includeHistory ? loadCloudChargeRuns(ownerUserId) : Promise.resolve(null),
       loadCashSummaryRange(ledgerFromDate, today, ownerUserId).catch((error) => {
         console.error("No se pudieron cargar cierres del ledger de caja.", error);
         return [];
       })
     ]);
+    if (!isCurrent()) return;
     const normalizedClosings = dedupeCashClosings(cloudClosings);
     const normalizedAudit = cloudAudit
-      .filter((event) => typeof event.id === "string" && typeof event.date === "string" && typeof event.createdAt === "string")
+      ?.filter((event) => typeof event.id === "string" && typeof event.date === "string" && typeof event.createdAt === "string")
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const normalizedRuns = cloudRuns
-      .filter((run) => typeof run.id === "string" && typeof run.targetDate === "string")
+      ?.filter((run) => typeof run.id === "string" && typeof run.targetDate === "string")
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const normalizedLedgerClosedDates = ledgerSummaries
       .filter((summary) => summary.status === "closed" && typeof summary.opening_date === "string")
       .map((summary) => summary.opening_date)
       .sort((a, b) => b.localeCompare(a));
     setCashClosings(normalizedClosings);
-    setCashClosingAudit(normalizedAudit);
-    setChargeRuns(normalizedRuns);
+    if (normalizedAudit) setCashClosingAudit(normalizedAudit);
+    if (normalizedRuns) setChargeRuns(normalizedRuns);
+    if (includeHistory) setCashHistoryOwnerReady(ownerUserId);
     setCashLedgerClosedDates(normalizedLedgerClosedDates);
     if (!isSupabaseOnlyMode) {
       await saveCashClosings(normalizedClosings);
-      await saveCashClosingAudit(normalizedAudit);
-      await saveChargeRuns(normalizedRuns);
+      if (normalizedAudit) await saveCashClosingAudit(normalizedAudit);
+      if (normalizedRuns) await saveChargeRuns(normalizedRuns);
     }
   }
 
@@ -151,24 +157,33 @@ export default function useCashClosing({
       console.error("No se pudo verificar el cierre anterior desde nube.", error);
       if (active) setCashClosingCloudStatus("error");
     });
-    void loadCashClosingCloudState(dataOwnerUserId).catch((error) => {
-      console.error("No se pudieron cargar cierres de caja desde nube.", error);
-      if (active) setCashClosingError("No se pudo cargar el historial de cierres desde nube. Actualiza e intenta de nuevo.");
-    });
     return () => {
       active = false;
     };
   }, [dataOwnerUserId]);
 
   useEffect(() => {
+    if (!dataOwnerUserId) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return loadCashClosingCloudState(dataOwnerUserId, historyEnabled, () => active);
+    }).catch((error) => {
+      console.error("No se pudieron cargar cierres de caja desde nube.", error);
+      if (active) setCashClosingError("No se pudo cargar el historial de cierres desde nube. Actualiza e intenta de nuevo.");
+    });
+    return () => { active = false; };
+  }, [dataOwnerUserId, historyEnabled]);
+
+  useEffect(() => {
     if (!dataOwnerUserId || !supabase) return;
     const client = supabase;
+    let active = true;
     let reloadTimer: number | null = null;
     const scheduleReload = () => {
       if (reloadTimer !== null) window.clearTimeout(reloadTimer);
       reloadTimer = window.setTimeout(() => {
         reloadTimer = null;
-        void loadCashClosingCloudState(dataOwnerUserId).catch((error) => {
+        void loadCashClosingCloudState(dataOwnerUserId, historyEnabled, () => active).catch((error) => {
           console.error("No se pudo refrescar cierre de caja desde nube.", error);
         });
       }, 300);
@@ -182,10 +197,11 @@ export default function useCashClosing({
       .on("postgres_changes", { event: "*", schema: "public", table: "cash_day_closings", filter: `owner_user_id=eq.${dataOwnerUserId}` }, scheduleReload)
       .subscribe();
     return () => {
+      active = false;
       if (reloadTimer !== null) window.clearTimeout(reloadTimer);
       void client.removeChannel(channel);
     };
-  }, [dataOwnerUserId]);
+  }, [dataOwnerUserId, historyEnabled]);
 
   async function persistCashClosings(next: CashClosing[]): Promise<void> {
     const normalized = dedupeCashClosings(next);
@@ -582,6 +598,10 @@ async function handleCloseCashForDate(): Promise<void> {
     setCashClosingInfo("");
     return;
   }
+  if (!cashHistoryReady) {
+    setCashClosingError("Espera a que termine de cargar el historial de cierres antes de cerrar caja.");
+    return;
+  }
   if (isDateClosed(date)) {
     setCashClosingDate(nextUnclosedDateKey);
     setLastCloseReport(null);
@@ -714,6 +734,10 @@ async function handleCloseCashForDate(): Promise<void> {
 }
 
 function openReopenDialog(date: string): void {
+  if (!cashHistoryReady) {
+    setCashClosingError("Espera a que termine de cargar el historial de cierres antes de reabrir caja.");
+    return;
+  }
   setReopenTargetDate(date);
   setReopenReason("");
   setCashClosingError("");
@@ -891,6 +915,7 @@ async function handleConfirmReopen(): Promise<void> {
     setReopenReason,
     operationalDateKey,
     cashClosingCloudStatus,
+    cashHistoryReady,
     isDateClosed,
     verifyDateClosedInCloud,
     handleCloseCashForDate,

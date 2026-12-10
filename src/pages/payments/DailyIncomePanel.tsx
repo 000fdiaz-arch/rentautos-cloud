@@ -174,9 +174,9 @@ export default function DailyIncomePanel({
     setSelectedCashIds([]);
   }, [incomeView, dateKey, search, teamFilter, methodFilter, destinationFilter, statusFilter, deliveryFilter, isOpen, pendingFilters.search, pendingFilters.team]);
 
-  const viewPayments = useMemo(() => payments.filter(payment =>
+  const viewPayments = useMemo(() => isOpen ? payments.filter(payment =>
     (payment.paymentMethod === "Efectivo") === (incomeView === "cash")
-  ), [payments, incomeView]);
+  ) : [], [payments, incomeView, isOpen]);
   const rawGroups = useMemo(() => buildDailyIncomeGroups(viewPayments, dateKey, bankRules), [viewPayments, dateKey, bankRules]);
   const destinationOptions = useMemo(() => {
     const bankGroups = rawGroups.filter((group) => group.key.startsWith("bank:"));
@@ -235,7 +235,7 @@ export default function DailyIncomePanel({
   const allPendingSelected = cashPendingRows.length > 0 && selectedCashRows.length === cashPendingRows.length;
   const deliveredFromPrevious = useMemo(() => buildDeliveredFromPreviousRows(filteredPayments, dateKey), [filteredPayments, dateKey]);
   const deliveredFromPreviousTotal = deliveredFromPrevious.reduce((sum, payment) => sum + payment.amountReceived, 0);
-  const pendingCashByTeam = useMemo(() => buildPendingCashRowsByDelta(payments, dateKey, (payment) => resolvePaymentDelta(payment, routeDeltaByReportId)), [payments, dateKey, routeDeltaByReportId]);
+  const pendingCashByTeam = useMemo(() => buildPendingCashRowsByDelta(isOpen ? payments : [], dateKey, (payment) => resolvePaymentDelta(payment, routeDeltaByReportId)), [payments, dateKey, routeDeltaByReportId, isOpen]);
   const pendingCashTeamSummary = (["delta1", "delta2", "delta3"] as const).map((team) => ({
     team,
     payments: pendingCashByTeam[team],
@@ -252,11 +252,12 @@ export default function DailyIncomePanel({
   const deliveryPayments = payments.filter(payment => deliveryIds.includes(payment.id));
   const isDeliveryCorrection = deliveryPayments.some(isMoneyDelivered);
   const shareSourcePayments = useMemo(() => {
+    if (!isOpen) return [];
     if (shareScope === "filtered") return filteredPayments;
     if (shareScope === "cash") return payments.filter((payment) => payment.paymentMethod === "Efectivo");
     if (shareScope === "pending") return payments.filter((payment) => payment.moneyDelivered === false || getDailyIncomeStatus(payment) === "pending");
     return payments;
-  }, [filteredPayments, payments, shareScope]);
+  }, [filteredPayments, payments, shareScope, isOpen]);
   const shareGroups = useMemo(() => buildDailyIncomeGroups(shareSourcePayments, dateKey, bankRules), [shareSourcePayments, dateKey, bankRules]);
   const sharePendingDeliveries = useMemo(() => buildPendingDeliveryRows(shareSourcePayments, dateKey), [shareSourcePayments, dateKey]);
   const shareDeliveredFromPrevious = useMemo(() => buildDeliveredFromPreviousRows(shareSourcePayments, dateKey), [shareSourcePayments, dateKey]);

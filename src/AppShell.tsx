@@ -63,7 +63,6 @@ import { appPageFromPathname, appPagePath, isCanonicalAppPagePath } from "./app/
 import { appPageLoaders } from "./app/pageLoaders";
 import { useBackupManager } from "./app/useBackupManager";
 import { useCoreCloudSync } from "./app/useCoreCloudSync";
-import { usePaymentAuditHydration } from "./app/usePaymentAuditHydration";
 import { useControlUnitsRows } from "./pages/controlUnits/useControlUnitsRows";
 import { useLeadCloudData } from "./app/useLeadCloudData";
 import { usePendingLeadReviewCount } from "./app/usePendingLeadReviewCount";
@@ -325,7 +324,6 @@ export default function AppShell({
     ready: otherChargesRetentionCheckpointsReady,
     error: otherChargesRetentionCheckpointsError
   } = useOtherChargesRetentionCheckpoints(cloudReady || (page === "payments" && pageReady) ? cloudDataUserId : undefined);
-  const paymentAudit = usePaymentAuditHydration(cloudDataUserId, canViewPayments && cloudReady);
   const pendingLeadReviewCount = usePendingLeadReviewCount(cloudDataUserId, canViewLeads && cloudReady);
   const incidentAgendaNotices = useIncidentAgendaRecords(cloudDataUserId, canViewIncidents && cloudReady);
 
@@ -1158,18 +1156,12 @@ export default function AppShell({
             ownerUserId={cloudDataUserId}
           />
         )}
-        {page === "payments" && canViewPayments && !paymentAudit.ready && (
-          <section className="panel" role={paymentAudit.error ? "alert" : "status"}>
-            <p className="hint">{paymentAudit.error || "Cargando auditoria de pagos..."}</p>
-            {paymentAudit.error && <button type="button" className="button ghost" onClick={paymentAudit.retry}>Volver a intentar</button>}
-          </section>
-        )}
-        {page === "payments" && canViewPayments && paymentAudit.ready && !otherChargesRetentionCheckpointsReady && (
+        {page === "payments" && canViewPayments && !otherChargesRetentionCheckpointsReady && (
           <section className="panel">
             <p className="hint">{otherChargesRetentionCheckpointsError || "Comprobando el ultimo descuento de Otros cargos..."}</p>
           </section>
         )}
-        {page === "payments" && canViewPayments && paymentAudit.ready && otherChargesRetentionCheckpointsReady && (
+        {page === "payments" && canViewPayments && otherChargesRetentionCheckpointsReady && (
           <PaymentsPage
             clients={clients}
             bankRules={bankRules}

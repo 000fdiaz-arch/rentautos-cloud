@@ -26,6 +26,7 @@ import { getPaymentSaveErrorMessage } from "./paymentPersistenceErrors";
 import { roundMoney } from "./paymentRules";
 
 type Options = {
+  manualAssignmentAuditReady?: boolean;
   clients: Client[];
   activeClients: Client[];
   bankRules: BankRule[];
@@ -53,6 +54,7 @@ type Options = {
 
 export default function usePendingBankWorkflow(options: Options) {
   const {
+    manualAssignmentAuditReady = true,
     clients,
     activeClients,
     bankRules,
@@ -83,7 +85,8 @@ export default function usePendingBankWorkflow(options: Options) {
   const [pendingApplyingFolio, setPendingApplyingFolio] = useState<string | null>(null);
   const [pendingOtherChargesInput, setPendingOtherChargesInput] = useState<Record<string, string>>({});
   const [pendingManualOverrideForcedOtherCharges, setPendingManualOverrideForcedOtherCharges] = useState(false);
-  const [manualAssignmentAudit, setManualAssignmentAudit] = useState<ManualBankAssignmentAudit[]>(() => loadManualBankAssignmentAudit());
+  const [manualAssignmentAudit, setManualAssignmentAudit] = useState<ManualBankAssignmentAudit[]>(() => dataOwnerUserId ? [] : loadManualBankAssignmentAudit());
+  const [auditLoadedFor, setAuditLoadedFor] = useState<string | null>(null);
   const [pendingTravelFundInputByFolio, setPendingTravelFundInputByFolio] = useState<Record<string, string>>({});
   const [isPendingImporting, setIsPendingImporting] = useState(false);
   const [bulkPendingApplyingCount, setBulkPendingApplyingCount] = useState(0);
@@ -100,16 +103,20 @@ export default function usePendingBankWorkflow(options: Options) {
   }
 
   useEffect(() => {
+    setAuditLoadedFor(null);
+    if (!manualAssignmentAuditReady) return;
     let cancelled = false;
     void loadManualBankAssignmentAuditFromIndexedDb()
       .then((items) => {
-        if (!cancelled && items.length > 0) setManualAssignmentAudit(items);
+        if (cancelled) return;
+        if (dataOwnerUserId || items.length > 0) setManualAssignmentAudit(items);
+        setAuditLoadedFor(dataOwnerUserId ?? "local");
       })
       .catch((error) => console.error("No se pudo cargar auditoria manual desde IndexedDB.", error));
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [manualAssignmentAuditReady, dataOwnerUserId]);
 
   async function processBankCSV(text: string): Promise<void> {
     const result = await importBankCsv(text, {
@@ -228,6 +235,10 @@ export default function usePendingBankWorkflow(options: Options) {
   }
 
   function handlePendingUnitChange(item: PendingBankItem, nextClientId: string): void {
+    if (!manualAssignmentAuditReady || auditLoadedFor !== (dataOwnerUserId ?? "local")) {
+      setErrors(["Espera a que termine de cargar la auditoria antes de cambiar la asignacion."]);
+      return;
+    }
     const previous = item.suggestedClientId ? clients.find((client) => client.id === item.suggestedClientId) ?? null : null;
     const selected = clients.find((client) => client.id === nextClientId) ?? null;
     replacePendingBankItems(pendingBankItems.map((row) => row.folio === item.folio
@@ -253,7 +264,7 @@ export default function usePendingBankWorkflow(options: Options) {
       nextClientName: selected?.name,
       reason: "Asignacion manual desde pendientes"
     };
-    const nextAudit = [event, ...manualAssignmentAudit].slice(0, 2000);
+    const nextAudit = [event, ...manualAssignmentAudit];
     setManualAssignmentAudit(nextAudit);
     saveManualBankAssignmentAudit(nextAudit);
   }

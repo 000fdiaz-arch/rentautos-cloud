@@ -214,7 +214,8 @@ export default function PaymentHistoryPanel({
     setIsDailyAttentionLoading(true);
     void loadCloudDailyPaymentAttention(dataOwnerUserId, operationalDateKey)
       .then((attention) => {
-        if (!cancelled) setDailyAttentionPaymentIds(new Set(attention.paymentIds));
+        if (!cancelled) setDailyAttentionPaymentIds(current => current.size === attention.paymentIds.length
+          && attention.paymentIds.every(id => current.has(id)) ? current : new Set(attention.paymentIds));
       })
       .catch(() => {
         if (!cancelled) setDailyAttentionError("No se pudo cargar el seguimiento de llamados.");
@@ -231,7 +232,8 @@ export default function PaymentHistoryPanel({
     if (!isHistoryOpen || !dataOwnerUserId) return;
     return subscribeCloudDailyPaymentAttention(dataOwnerUserId, () => {
       void loadCloudDailyPaymentAttention(dataOwnerUserId, operationalDateKey)
-        .then((attention) => setDailyAttentionPaymentIds(new Set(attention.paymentIds)))
+        .then((attention) => setDailyAttentionPaymentIds(current => current.size === attention.paymentIds.length
+          && attention.paymentIds.every(id => current.has(id)) ? current : new Set(attention.paymentIds)))
         .catch(() => setDailyAttentionError("No se pudo sincronizar el seguimiento de llamados."));
     });
   }, [dataOwnerUserId, isHistoryOpen, operationalDateKey]);

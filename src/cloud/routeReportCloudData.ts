@@ -144,7 +144,7 @@ async function loadRoutePaymentReportsUncached(ownerId: string, options: RoutePa
     let query = getCloudClient().from("route_payment_reports").select("*")
       .eq("user_id", ownerId).neq("status", "cancelled").order("reported_at", { ascending: false })
       .order("id").range(offset, offset + PAGE_SIZE - 1);
-    if (options.reviewRelevantOnly) query = query.or("status.eq.review,bank_confirmed_visually_at.not.is.null");
+    if (options.reviewRelevantOnly) query = query.or("status.eq.review,and(bank_confirmed_visually_at.not.is.null,bank_settled_payment_id.is.null)");
     else if (options.reviewOnly || options.pendingCashOnly) query = query.eq("status", "review");
     if (options.pendingCashOnly) query = query.gt("cash_amount", 0).eq("confirmed_cash_amount", 0);
     const { data, error } = await query;

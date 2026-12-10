@@ -11,6 +11,7 @@ import type {
 } from "./paymentTypes";
 
 type Props = {
+  isHistoryLoading?: boolean;
   cashSectionRef: RefObject<HTMLElement>;
   isCashClosingOpen: boolean;
   cashClosingActor: string;
@@ -32,6 +33,7 @@ type Props = {
 type CashPanelTab = "cierre" | "reporte" | "historial" | "auditoria" | "cargos";
 
 export default function CashClosingPanel({
+  isHistoryLoading = false,
   cashSectionRef,
   isCashClosingOpen,
   cashClosingActor,
@@ -68,6 +70,7 @@ export default function CashClosingPanel({
             </div>
             {isCashClosingOpen && (
             <>
+            {isHistoryLoading && <p className="hint" role="status">Cargando historial de cierres...</p>}
             <div className="cash-view-tabs" style={{ marginTop: 12 }}>
               {cashTabs
                 .filter((tab) => tab.visible || tab.id === activeCashTab)
@@ -116,7 +119,7 @@ export default function CashClosingPanel({
                     type="button"
                     className="button primary"
                     onClick={() => void handleCloseCashForDate()}
-                    disabled={isClosingCash || Boolean(dateError)}
+                    disabled={isClosingCash || isHistoryLoading || Boolean(dateError)}
                   >
                     {isClosingCash ? "Cerrando..." : "Cerrar caja del dia"}
                   </button>

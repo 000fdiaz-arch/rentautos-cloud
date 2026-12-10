@@ -81,30 +81,45 @@ export default function useNotifiedPayments(clients: Client[], activeClients: Cl
 
     let active = true;
     let reloadSequence = 0;
+    let inFlight: Promise<void> | null = null;
+    let reloadAfterCurrent = false;
 
-    const reloadFromCloud = async (): Promise<void> => {
-      if (mutationInFlight.current) return;
+    const reloadFromCloud = (changed = false): Promise<void> => {
+      if (mutationInFlight.current || !active) return Promise.resolve();
+      if (inFlight) {
+        reloadAfterCurrent ||= changed;
+        return inFlight;
+      }
       const requestSequence = ++reloadSequence;
       const requestVersion = mutationVersion.current;
-      try {
-        const rows = parseNotifiedPayments(await loadCloudNotifiedPayments(ownerUserId));
-        if (!active || requestSequence !== reloadSequence || requestVersion !== mutationVersion.current) return;
-        await writeLocalStorageFromCloud(NOTIFIED_PAYMENTS_KEY, JSON.stringify(rows));
-        if (!active || requestSequence !== reloadSequence || requestVersion !== mutationVersion.current) return;
-        currentRows.current = rows;
-        setNotifiedPayments(rows);
-      } catch (cause) {
-        if (!active || requestSequence !== reloadSequence) return;
-        console.warn("No se pudieron actualizar los pagos notificados desde la nube.", cause);
-      }
+      inFlight = (async () => {
+        try {
+          const rows = parseNotifiedPayments(await loadCloudNotifiedPayments(ownerUserId));
+          if (!active || requestSequence !== reloadSequence || requestVersion !== mutationVersion.current) return;
+          await writeLocalStorageFromCloud(NOTIFIED_PAYMENTS_KEY, JSON.stringify(rows));
+          if (!active || requestSequence !== reloadSequence || requestVersion !== mutationVersion.current) return;
+          currentRows.current = rows;
+          setNotifiedPayments(rows);
+        } catch (cause) {
+          if (!active || requestSequence !== reloadSequence) return;
+          console.warn("No se pudieron actualizar los pagos notificados desde la nube.", cause);
+        }
+      })().finally(() => {
+        inFlight = null;
+        if (reloadAfterCurrent && active) {
+          reloadAfterCurrent = false;
+          void reloadFromCloud();
+        }
+      });
+      return inFlight;
     };
-    refreshFromCloud.current = reloadFromCloud;
+    refreshFromCloud.current = () => reloadFromCloud(true);
 
     const reloadWhenVisible = (): void => {
       if (!document.hidden) void reloadFromCloud();
     };
 
-    void reloadFromCloud();
+    void Promise.resolve().then(() => { if (active) return reloadFromCloud(); });
 
     const channel = supabase
       .channel(`payments-notified-live-${ownerUserId}`)
@@ -119,13 +134,13 @@ export default function useNotifiedPayments(clients: Client[], activeClients: Cl
           mutationVersion.current += 1;
           if (eventType === "DELETE") {
             setNotifiedPayments((current) => current.filter((row) => row.id !== rowId));
-            void reloadFromCloud();
+            void reloadFromCloud(true);
             return;
           }
           const parsed = parseNotifiedPayments([rawRow?.data])[0];
           if (!parsed) return;
           setNotifiedPayments((current) => [...current.filter((row) => row.id !== rowId), parsed]);
-          void reloadFromCloud();
+          void reloadFromCloud(true);
         }
       )
       .subscribe((status) => {
