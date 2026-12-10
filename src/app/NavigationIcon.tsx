@@ -26,11 +26,6 @@ const shapes: Record<IconName, ReactNode> = {
     <rect x="9" y="2" width="6" height="5" rx="1" />
     <path d="M8 12h.01M11 12h5M8 17h.01M11 17h5" />
   </>,
-  receivables_v2: <>
-    <path d="M8 3H6a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-2" />
-    <rect x="8" y="1" width="8" height="5" rx="1.5" />
-    <path d="m8 13 3 3 5-6" />
-  </>,
   receivables_v21: <>
     <path d="M9 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3" />
     <rect x="9" y="2" width="6" height="5" rx="1" />

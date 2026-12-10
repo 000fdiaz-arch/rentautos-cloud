@@ -194,7 +194,8 @@ try {
 
   for (const [path, module] of [
     ["/clientes", "ClientsPage"], ["/leads", "LeadsPage"], ["/pagos", "PaymentsPage"],
-    ["/cuentas-por-cobrar", "ReceivablesPage"], ["/cuentas-por-cobrar-2", "ReceivablesV2Page"],
+    ["/cuentas-por-cobrar", "ReceivablesPage"], ["/cuentas-por-cobrar-2", "ReceivablesV21Page"],
+    ["/cuentas-por-cobrar-2-1", "ReceivablesV21Page"],
     ["/ruta-en-calle", "RouteSearchPage"], ["/control-de-siniestros", "IncidentsControlPage"],
     ["/configuraciones", "SettingsPage"]
   ]) {

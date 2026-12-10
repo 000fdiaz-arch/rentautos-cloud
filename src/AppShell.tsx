@@ -87,7 +87,6 @@ import "./styles.css";
 const ClientsPage = lazy(appPageLoaders.clients);
 const LeadsPage = lazy(appPageLoaders.leads);
 const PaymentsPage = lazy(appPageLoaders.payments);
-const ReceivablesV2Page = lazy(appPageLoaders.receivables_v2);
 const ReceivablesV21Page = lazy(appPageLoaders.receivables_v21);
 const ReceivablesPage = lazy(appPageLoaders.receivables);
 const RouteSearchPage = lazy(appPageLoaders.route_search);
@@ -219,28 +218,12 @@ export default function AppShell({
     clients: canViewClients,
     payments: canViewPayments,
     receivables: canViewReceivables,
-    receivables_v2: canViewReceivables,
     receivables_v21: canViewReceivables,
     route_search: canViewRouteSearch,
     incidents: canViewIncidents,
     control_units: canViewControlUnits,
     settings: canViewSettingsPage
   } satisfies Record<AppPage, boolean>;
-  const receivablesModalClosePage: AppPage = canViewClients
-    ? "clients"
-    : canViewPayments
-      ? "payments"
-      : canViewRouteSearch
-        ? "route_search"
-        : canViewLeads
-          ? "leads"
-          : canViewControlUnits
-            ? "control_units"
-            : canViewIncidents
-              ? "incidents"
-              : canViewSettingsPage
-                ? "settings"
-                : "receivables";
   const cloudMirrorHydrationKeys = useMemo(() => {
     const keys = new Set<string>();
     if (canViewPayments) {
@@ -1261,59 +1244,6 @@ export default function AppShell({
               return true;
             }}
           /></div>
-        )}
-        {page === "receivables_v2" && canViewReceivables && (
-          <div className="modal-overlay ar-receivables-module-overlay">
-            <section
-              className="modal ar-receivables-module-modal"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="ar-receivables-module-title"
-            >
-              <div className="modal-header ar-receivables-module-header">
-                <div>
-                  <span className="ar-receivables-module-kicker">Gestión individual</span>
-                  <h2 id="ar-receivables-module-title">Cuentas por cobrar 2.0</h2>
-                </div>
-                {receivablesModalClosePage !== "receivables" ? (
-                  <button
-                    type="button"
-                    className="modal-close"
-                    onClick={() => navigateToPage(receivablesModalClosePage)}
-                    aria-label="Cerrar cuentas por cobrar"
-                  >
-                    ×
-                  </button>
-                ) : null}
-              </div>
-              <div className="ar-receivables-module-body">
-                <ReceivablesV2Page
-                  onClientSnapshot={applyVerifiedReceivableClient}
-                  otherChargesRetentionByClient={otherChargesRetentionByClient}
-                  otherChargesRetentionCheckpointsByClient={otherChargesRetentionCheckpointsByClient}
-                  onFleetClientStatusSync={handleFleetClientStatusSync}
-                  clients={clients}
-                  payments={payments}
-                  lateFeeSettings={lateFeeSettings}
-                  onClientsChange={persistClients}
-                  dataOwnerUserId={cloudDataUserId}
-                  readOnly={isReadOnlyReceivables}
-                  isPaymentHistoryLoaded={fullPaymentHistoryLoaded}
-                  onRefreshPayments={refreshPaymentsFromSource}
-                  streetManagementData={parseLocalJson("cobrapp.cxc-v2.street_management.v1", {}) as Record<string, unknown>}
-                  routePermissions={{ isAdmin, canDeclarePayment: canDeclareRoutePayments, paymentsLoading: !cloudReady, currentUserId: userId, currentUserEmail: userEmail, canReportPayment: canReportRoutePayments,
-                    canConfirmBankPayment: isAdmin && canEditPayments && canReportRoutePayments, onConfirmBankPayment: confirmRouteBankPayment,
-                    canConfirmCaptures: isAdmin && canEditRouteSearch,
-                    initialRouteFilter: operatorRouteFilter,
-                    readOnly: !canEditRouteSearch, canRemoveFromRoute: canRemoveRouteItems, onRegisterPayment: (input) => registerRoutePayment(input) }}
-                  onStreetManagementPersist={async (value) => {
-                    writeStorageValue("cobrapp.cxc-v2.street_management.v1", JSON.stringify(value));
-                    return true;
-                  }}
-                />
-              </div>
-            </section>
-          </div>
         )}
         {page === "route_search" && canViewRouteSearch && (
           <RouteSearchPage

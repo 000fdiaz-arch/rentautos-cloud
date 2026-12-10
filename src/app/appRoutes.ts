@@ -1,11 +1,10 @@
-export type AppPage = "clients" | "leads" | "payments" | "receivables" | "receivables_v2" | "receivables_v21" | "route_search" | "incidents" | "control_units" | "settings";
+export type AppPage = "clients" | "leads" | "payments" | "receivables" | "receivables_v21" | "route_search" | "incidents" | "control_units" | "settings";
 
 const APP_PAGE_PATHS: Record<AppPage, string> = {
   leads: "/leads",
   clients: "/clientes",
   payments: "/pagos",
   receivables: "/cuentas-por-cobrar",
-  receivables_v2: "/cuentas-por-cobrar-2",
   receivables_v21: "/cuentas-por-cobrar-2-1",
   route_search: "/ruta-en-calle",
   incidents: "/control-de-siniestros",
@@ -24,6 +23,8 @@ export function appPagePath(page: AppPage): string {
 
 export function appPageFromPathname(pathname: string): AppPage | null {
   const normalized = normalizePathname(pathname);
+  // Keep existing bookmarks useful after retiring Cuentas por cobrar 2.0.
+  if (normalized === "/cuentas-por-cobrar-2") return "receivables_v21";
   const match = (Object.entries(APP_PAGE_PATHS) as Array<[AppPage, string]>)
     .find(([, pagePath]) => pagePath === normalized);
   return match?.[0] ?? null;
