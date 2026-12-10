@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {build} from 'esbuild';
+import {chromium} from 'playwright';
+const contents=`import React,{useState}from'react';import{createRoot}from'react-dom/client';
+import{RoutePaymentReviewGate}from'./src/pages/receivablesV21/RoutePaymentReviewGate';import './src/styles.css';
+const config={version:1,collectors:[{id:'ambar',name:'Ambar',userId:'ambar',groups:['A','C'],emails:[]},{id:'jose',name:'José',userId:'jose',groups:['B','D'],emails:[]},{id:'yomira',name:'Yomira',userId:'yomira',groups:['E','T'],emails:[]}]};
+function App(){const[actor,setActor]=useState({id:'ambar',scope:'ambar',admin:false}),[owner,setOwner]=useState('owner');window.controls={setActor,setOwner};
+return <><nav><a href='/other'>Otra pantalla</a></nav><RoutePaymentReviewGate owner={owner} identity={actor.id} scope={actor.scope} config={config} admin={actor.admin}>
+<h1>Cobranza de {actor.id}</h1><button onClick={()=>window.advanced=true}>Siguiente unidad</button></RoutePaymentReviewGate></>}
+createRoot(document.getElementById('root')).render(<App/>);`;
+const built=await build({stdin:{contents,resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,outdir:'virtual',format:'iife',jsx:'automatic',loader:{'.svg':'dataurl','.png':'dataurl'},define:{'import.meta.env':'{"PROD":true,"DEV":false}'},plugins:[{name:'isolated-review',setup(b){
+ b.onResolve({filter:/routePaymentReviewData$/},()=>({path:'data',namespace:'fixture'}));
+ b.onResolve({filter:/lib\/supabase$/},()=>({path:'client',namespace:'fixture'}));
+ b.onLoad({filter:/.*/,namespace:'fixture'},({path})=>({contents:path==='data'?`
+ window.reads=[];window.saves=[];
+ export function readRoutePaymentReviews(owner,signal){return new Promise((resolve,reject)=>window.reads.push({owner,resolve,reject,signal}))}
+ export function saveRoutePaymentDecision(owner,review,decision){return new Promise((resolve,reject)=>window.saves.push({owner,review,decision,resolve,reject}))}
+ `:`export const supabase={channel(){const c={on(type,filter,fn){window.sourceChanged=fn;return c},subscribe(){return c}};return c},removeChannel(){return Promise.resolve()}};`}));
+}}]});
+const js=built.outputFiles.find(f=>f.path.endsWith('.js')).text,css=built.outputFiles.find(f=>f.path.endsWith('.css')).text;
+const row=(unit,patch={})=>({clientId:unit,unitId:unit,name:'Cliente '+unit,publishedAt:'2026-12-09T10:00:00Z',routeVersion:'version-1',sourceKey:'source-1',confirmedAmount:30,lastConfirmedAt:'2026-12-10T15:00:00Z',rentPaidToday:28,releaseAmount:100,remainingAmount:72,instructions:'Cobrar lo pendiente',hasUnconfirmedPart:false,...patch});
+const browser=await chromium.launch();
+try{
+ const page=await browser.newPage({viewport:{width:1366,height:768}});page.setDefaultTimeout(8000);const errors=[],external=[];
+ page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',route=>{if(new URL(route.request().url()).pathname==='/route-review-test')return route.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:Arial;margin:16px}'+css+'</style><div id="root"></div><script>'+js.replaceAll('</script','<\\/script')+'</script>'});external.push(route.request().url());return route.abort()});
+ const dialog=page.getByRole('dialog',{name:'Revisar pagos confirmados de tu cartera',exact:true}),submit=dialog.getByRole('button',{name:'Guardar decisión y continuar',exact:true});
+ const readCount=n=>page.waitForFunction(n=>window.reads.length>=n,n);
+ const respond=(i,rows,error=false)=>page.evaluate(({i,rows,error})=>error?window.reads[i].reject(Error('Sin conexión')):window.reads[i].resolve(rows),{i,rows,error});
+ const saved=(i,error=false)=>page.evaluate(({i,error})=>error?window.saves[i].reject(Error('No se pudo guardar; reintenta')):window.saves[i].resolve(),{i,error});
+ await page.goto('http://127.0.0.1:5174/route-review-test');await dialog.getByRole('heading',{name:'Comprobando pagos confirmados…',exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Siguiente unidad',exact:true}).count(),0);
+ await readCount(1);await respond(0,[row('A03'),row('B03'),row('E03')]);await dialog.getByRole('heading',{name:'A03 Cliente A03'}).waitFor();assert.equal(await dialog.getByText('1 unidad por revisar',{exact:true}).count(),1);
+ assert.equal(await dialog.getByRole('button',{name:'Cerrar revisión de pagos'}).count(),0);await page.keyboard.press('Escape');assert(await dialog.isVisible());
+ const outside=await page.getByRole('link',{name:'Otra pantalla'}).evaluate(el=>{const r=el.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}});await page.mouse.click(outside.x,outside.y);assert(await dialog.isVisible());assert(page.url().endsWith('/route-review-test'));
+ assert.equal(await submit.isEnabled(),false);await dialog.getByRole('button',{name:'Editar instrucciones y monto',exact:true}).click();await dialog.getByLabel('Nuevo monto que falta cobrar en ruta',{exact:true}).fill('45');
+ await dialog.getByLabel('Instrucciones o acuerdo de la revisión',{exact:true}).fill('Cobrar 45 adicionales y llamar al llegar.');await submit.click();await page.waitForFunction(()=>window.saves.length===1);
+ assert.equal(await dialog.getByRole('button',{name:'Guardando decisión…',exact:true}).isEnabled(),false);assert.equal(await page.getByRole('button',{name:'Siguiente unidad',exact:true}).count(),0);
+ const write=await page.evaluate(()=>({decision:window.saves[0].decision,unit:window.saves[0].review.unitId,source:window.saves[0].review.sourceKey}));assert.equal(write.unit,'A03');assert.deepEqual(write.decision,{action:'edit',note:'Cobrar 45 adicionales y llamar al llegar.',remainingAmount:45});
+ await saved(0,true);await dialog.getByRole('alert').waitFor();assert.equal(await dialog.getByLabel('Instrucciones o acuerdo de la revisión',{exact:true}).inputValue(),'Cobrar 45 adicionales y llamar al llegar.');assert(await dialog.isVisible());
+ await submit.click();await page.waitForFunction(()=>window.saves.length===2);await saved(1);await readCount(2);assert(await dialog.isVisible(),'Do not clear the obligation optimistically before the backend refresh');
+ await respond(1,[]);await dialog.waitFor({state:'detached'});await page.getByRole('button',{name:'Siguiente unidad',exact:true}).click();assert.equal(await page.evaluate(()=>window.advanced),true);
+ // A new confirmed payment is compulsory even after the previous one was reviewed.
+ await page.evaluate(()=>window.sourceChanged());await readCount(3);await respond(2,[row('A03',{sourceKey:'source-2',confirmedAmount:10,remainingAmount:35})]);await dialog.getByRole('heading',{name:'A03 Cliente A03'}).waitFor();
+ await dialog.getByRole('button',{name:'Debe pagar más',exact:true}).click();await dialog.getByLabel('Instrucciones o acuerdo de la revisión',{exact:true}).fill('Continuar con el faltante.');
+ await page.evaluate(()=>window.sourceChanged());await readCount(4);await respond(3,[row('A03',{sourceKey:'source-3',confirmedAmount:15,remainingAmount:30})]);
+ await dialog.getByText('El pago o la ruta cambió. Se conservó lo que escribiste.',{exact:false}).waitFor();assert.equal(await submit.isEnabled(),false);assert.equal(await dialog.getByLabel('Instrucciones o acuerdo de la revisión',{exact:true}).inputValue(),'Continuar con el faltante.');
+ await dialog.getByRole('button',{name:'Actualizar importes e instrucciones',exact:true}).click();assert(await submit.isEnabled());
+ await page.evaluate(()=>window.sourceChanged());await readCount(5);await respond(4,[],true);await dialog.getByRole('button',{name:'Reintentar actualización',exact:true}).waitFor();
+ assert.equal(await dialog.getByLabel('Instrucciones o acuerdo de la revisión',{exact:true}).inputValue(),'Continuar con el faltante.');assert.equal(await submit.isEnabled(),false);
+ await dialog.getByRole('button',{name:'Reintentar actualización',exact:true}).click();await readCount(6);await respond(5,[row('A03',{sourceKey:'source-3',confirmedAmount:15,remainingAmount:30})]);await dialog.getByRole('button',{name:'Reintentar actualización',exact:true}).waitFor({state:'detached'});assert(await submit.isEnabled());
+ // Mobile/tablet/desktop: the modal itself can scroll; its fields never have nested scroll containers.
+ await fs.promises.mkdir('artifacts',{recursive:true});
+ for(const [width,height] of [[1366,768],[820,1180],[390,844]]){await page.setViewportSize({width,height});assert(await dialog.evaluate(el=>el.getBoundingClientRect().width<=innerWidth));assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.screenshot({path:'artifacts/cxc-route-review-'+width+'.png',fullPage:true});}
+ // José and Yomira get their own queue; neither can dismiss it.
+ for(const [id,scope,unit,n] of [['jose','jose','B03',7],['yomira','yomira','E03',8]]){await page.evaluate(actor=>window.controls.setActor(actor),{id,scope,admin:false});await readCount(n);await respond(n-1,[row('A03'),row(unit)]);await dialog.getByRole('heading',{name:unit+' Cliente '+unit}).waitFor();assert.equal(await dialog.getByText('1 unidad por revisar',{exact:true}).count(),1);await page.keyboard.press('Escape');assert(await dialog.isVisible());}
+ // ADMIN sees the counter and can continue without making a decision.
+ await page.evaluate(()=>window.controls.setActor({id:'admin',scope:'all',admin:true}));await readCount(9);await respond(8,[row('A03'),row('B03')]);await dialog.waitFor({state:'detached'});
+ await page.getByRole('button',{name:'Pagos por revisar 2',exact:true}).click();await dialog.getByRole('button',{name:'Cerrar revisión de pagos'}).waitFor();await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});assert(await page.getByRole('button',{name:'Siguiente unidad',exact:true}).isEnabled());
+ // A read failure blocks a collector; retry works without inventing an empty queue.
+ await page.evaluate(()=>window.controls.setActor({id:'ambar',scope:'ambar',admin:false}));await readCount(10);await respond(9,[],true);await dialog.getByRole('button',{name:'Reintentar consulta',exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Siguiente unidad',exact:true}).count(),0);
+ await dialog.getByRole('button',{name:'Reintentar consulta',exact:true}).click();await readCount(11);await respond(10,[]);await dialog.waitFor({state:'detached'});
+ assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+ console.log('PASS modal real: tres carteras, bloqueo de navegación/Escape/fondo, instrucciones+monto, error conserva borrador, confirmación antes de desbloquear, nuevo abono/conflicto reabre, ADMIN libre, reintento y tres formatos; cero llamadas reales.');
+}finally{await browser.close()}

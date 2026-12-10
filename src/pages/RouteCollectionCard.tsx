@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import RouteVehicleDetails from "./RouteVehicleDetails";
+import { RouteCollectionDecisionActions } from "./RouteCollectionDecisionActions";
 import type { ActiveRouteItem } from "../cloudData";
 import type { RoutePaymentReport } from "../cloud/routeReportCloudData";
 import type { RouteCaptureEvent } from "../cloud/routeCaptureCloudData";
@@ -252,7 +253,8 @@ export default function RouteCollectionCard(props: Props) {
     </div> : null}
     <div className="route-collection-actions">
       {view === "confirmed" && report && props.hasReceipt ? <button type="button" className="button primary" disabled={props.receiptLoading} onClick={props.onReceipt}>{props.receiptLoading ? "Abriendo…" : "Ver recibo"}</button> : null}
-      {view === "partial" && canRemove && !acknowledged ? <button type="button" className="button primary" disabled={saving} onClick={props.onKeep}>Debe pagar más</button> : null}
+      {view === "partial" ? <RouteCollectionDecisionActions canKeep={canRemove && !acknowledged} canRemove={canRemove && props.hasActiveRoute}
+        disabled={saving} onKeep={props.onKeep} onRemove={props.onRemove} /> : null}
       {view === "review" && report && props.canConfirmBank ? <button type="button" className="button primary" disabled={saving || props.bankConfirmationSaving} onClick={props.onConfirmBank}>{props.bankConfirmationSaving ? "Confirmando…" : "Confirmado en banco"}</button> : null}
       {view === "work" && props.canDeclareCustody && props.hasActiveRoute && !item.inCustody ? <button type="button" className="button route-collection-custody-button" disabled={saving} onClick={props.onCustody}>
         <strong>Declarar en custodia</strong><span>Solo si el auto fue despojado del conductor</span>
@@ -268,7 +270,7 @@ export default function RouteCollectionCard(props: Props) {
       {view === "custody" && canReport ? <button type="button" className="button primary" disabled={saving} onClick={props.onCustody}>Sacar de custodia</button> : null}
 
         {props.canReturnReport ? <button type="button" className="button ghost" disabled={saving} onClick={props.onReturnReport}>No confirmado</button> : null}
-      {view !== "work" && canRemove && props.hasActiveRoute && (!report || view === "partial") ? <button type="button" className="button ghost route-collection-remove" disabled={saving} onClick={props.onRemove}>Sacar de ruta</button> : null}
+      {view !== "work" && view !== "partial" && canRemove && props.hasActiveRoute && !report ? <button type="button" className="button ghost route-collection-remove" disabled={saving} onClick={props.onRemove}>Sacar de ruta</button> : null}
     </div>
     {view === "work" && (props.showAssignedDelta !== false || (canEdit && !report)) ? <details className="route-collection-edit"><summary>{props.showAssignedDelta !== false ? "Asignación y comentario" : "Comentario"}</summary><div className="route-collection-edit-fields">
     {props.showAssignedDelta !== false ? (

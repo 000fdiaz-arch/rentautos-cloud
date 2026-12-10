@@ -11,7 +11,8 @@ const contents=fs.readFileSync("tests/receivables-v21-daily-contact.mjs","utf8")
  .replace('balance:i?100:0','balance:100')
  .replace('function App(){const[version',`function App(){const[actor,setActor]=useState(${JSON.stringify(ambar)});const[version`)
  .replace('window.fixture={remount:','window.fixture={setActor,remount:')
- .replace('routePermissions={{isAdmin:true,currentUserId:"admin"}}','routePermissions={actor}');
+ .replace(/routePermissions=\{\{isAdmin,currentUserId:isAdmin\?"admin":"[^"]+"\}\}/,'routePermissions={actor}');
+assert(contents.includes('routePermissions={actor}'), 'The shift fixture must run as the collector, not ADMIN');
 const built=await build({stdin:{contents,resolveDir:process.cwd(),loader:"tsx"},bundle:true,write:false,outdir:"virtual",format:"iife",jsx:"automatic",
  define:{"import.meta.env":"{}"},loader:{".png":"dataurl",".svg":"dataurl"},plugins:[{name:"memory-contact-api",setup(b){
  b.onResolve({filter:/cloudClient$/},()=>({path:"cloud",namespace:"fixture"}));

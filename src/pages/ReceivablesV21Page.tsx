@@ -14,6 +14,7 @@ import { useCollectorPortfolios } from "./receivablesV21/useCollectorPortfolios"
 import { CollectorPortfolioManager } from "./receivablesV21/CollectorPortfolioManager";
 import { CollectorPortfolioInventory, type PortfolioEditorState } from "./receivablesV21/CollectorPortfolioInventory";
 import { CollectorPortfolioHeader } from "./receivablesV21/CollectorPortfolioHeader";
+import { RoutePaymentReviewGate } from "./receivablesV21/RoutePaymentReviewGate";
 import { DailyContactCopyNotice } from "./receivablesV21/DailyContactCopyNotice";
 import { contactShiftAccess } from "./receivablesV21/contactShiftAccess";
 import { collectionRequirements, extraCommitmentReads } from "./receivablesV21/periodCommitment";
@@ -507,9 +508,11 @@ export default function ReceivablesV21Page(props: Props) {
   if (!scope) return <section className="panel ar-ledger-panel ar-ledger-panel--essential" aria-label="Cuentas por cobrar 2.1">
     <div className="ar-empty-results" role="status"><strong>No tienes una cartera asignada</strong><span>Solicita al administrador que revise la asignación de tu usuario.</span></div>
   </section>;
-  return <PortfolioReceivablesV21Page key={`${identity}:${props.dataOwnerUserId ?? "local"}:${scope}:${portfolios.revision}`} {...props}
+  return <RoutePaymentReviewGate owner={props.dataOwnerUserId} identity={identity} scope={scope} config={portfolioConfig} admin={isAdmin} readOnly={props.readOnly}>
+    <PortfolioReceivablesV21Page key={`${identity}:${props.dataOwnerUserId ?? "local"}:${scope}:${portfolios.revision}`} {...props}
     clients={clients} payments={payments} portfolioScope={scope} portfolioConfig={portfolioConfig} onOrganizePortfolios={canOrganize ? () => setOrganizing({ status: "loading", groups: [], attempt: 0 }) : undefined}
-    onPortfolioChange={value => setPreview({ identity, scope: value })} />;
+    onPortfolioChange={value => setPreview({ identity, scope: value })} />
+  </RoutePaymentReviewGate>;
 }
 
 function PortfolioReceivablesV21Page({
