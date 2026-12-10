@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 const tests = [
-  "unit-attention", "unit-attention-ui", "period-commitment", "period-management", "unpaid-balance",
+  "unit-attention", "unit-attention-ui", "contacted-advance", "period-commitment", "period-management", "unpaid-balance",
   "payments-today", "contact-copy", "contact-copy-refresh", "daily-contact", "shift-access", "contact-filters",
   "portfolios", "portfolios-cloud", "portfolios-db", "clear-management-db", "clear-management-ui", "production-contacts", "next-action", "operational-review",
   "unit-status", "payment-history", "weekly-rent", "no-inner-scroll", "aging-access",

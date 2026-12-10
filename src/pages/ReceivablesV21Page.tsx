@@ -3954,6 +3954,10 @@ function PortfolioReceivablesV21Page({
               actionLabel: "Ver todas"
             }}
             collectionStatusByClient={collectionStatusByClient}
+            confirmedManagementByClient={confirmedManagement}
+            managementSavingByClient={statusSavingByClient}
+            managementSaveErrorsByClient={managementSaveErrors}
+            autoAdvanceOnContact={contactCounterFilter === "all"}
             dailyContactCloudAttemptsByClient={dailyContactCloudAttemptsByClient}
             dailyContactSaveStatesByClient={dailyContactSaveStatesByClient}
             collectionRequirementByClient={collectionRequirementByClient}

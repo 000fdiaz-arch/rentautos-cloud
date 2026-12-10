@@ -1,0 +1,36 @@
+{
+  "baseline": "dpl_Ee43B7StktrzrHkw1haeBDgbfBcr",
+  "baseCommit": "cf719dfccdd88eb6bdd991186f7f0c9f90d743df",
+  "baselineFiles": 1063,
+  "feature": [
+    {
+      "file": "src/pages/ReceivablesV21Page.tsx",
+      "sha256": "c973109d0f84405e617996b812dd9300bbe9adcce3e39269c760cb6641afbac6"
+    },
+    {
+      "file": "src/pages/receivablesV21/ReceivablesLedgerTable.tsx",
+      "sha256": "55572256ea6afd1b8ab0192edf39dcf79dc84dbaa4970da2690bbe1cc9905084"
+    },
+    {
+      "file": "tests/receivables-v21-contacted-advance.mjs",
+      "sha256": "2d6e57e5c80ab7d2a5e000919f5514f768af87f470d3c4a975eeef0f53022687"
+    },
+    {
+      "file": "docs/cxc-v21-contactado-avance.md",
+      "sha256": "b19a263481b901a5f9c0b4a991b67b2fc8b91eadac30aca13986515f7dac0011"
+    },
+    {
+      "file": "scripts/test-cxc-v21.mjs",
+      "sha256": "5eaebffd3dbc5cee2fb7763a15bd08f52a33413ea860eff6e55c1b0113a66208"
+    }
+  ],
+  "preparedAt": "2026-12-10T18:15:39.683Z",
+  "validation": {
+    "tests": 31,
+    "passed": true,
+    "productionBuild": true,
+    "sourceIsolation": true,
+    "privateDeploymentInputs": 0
+  },
+  "databaseMigrations": []
+}

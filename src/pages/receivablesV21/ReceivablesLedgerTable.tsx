@@ -61,6 +61,10 @@ type Props = {
   navigationGroupLabel?: string;
   emptyState?: { title: string; description: string; actionLabel: string };
   collectionStatusByClient: Record<string, CollectionStatusRecord>;
+  confirmedManagementByClient?: Record<string, CollectionStatusRecord>;
+  managementSavingByClient?: Record<string, boolean>;
+  managementSaveErrorsByClient?: Record<string, boolean>;
+  autoAdvanceOnContact?: boolean;
   dailyContactCloudAttemptsByClient: Record<string, DailyContactCloudAttempts>;
   dailyContactSaveStatesByClient: Record<string, DailyContactSaveStates>;
   contactShiftAccess?: ContactShiftAccess;
@@ -181,6 +185,10 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   navigationGroupLabel,
   emptyState,
   collectionStatusByClient,
+  confirmedManagementByClient,
+  managementSavingByClient,
+  managementSaveErrorsByClient,
+  autoAdvanceOnContact = false,
   dailyContactCloudAttemptsByClient,
   dailyContactSaveStatesByClient,
   contactShiftAccess,
@@ -228,6 +236,7 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
 }: Props) {
   const [customRouteEditorByClient, setCustomRouteEditorByClient] = useState<Record<string, boolean>>({});
   const [routeAmountDraftByClient, setRouteAmountDraftByClient] = useState<Record<string, string>>({});
+  const [contactAdvance, setContactAdvance] = useState<{ clientId: string; group: string } | null>(null);
   const rowIds = useMemo(() => rows.map(row => row.id), [rows]);
   const [selection, setSelection] = useState<UnitSelection>(() => ({ group: navigationGroupKey, rowId: rowIds[0] ?? null, rowIds }));
   const keepCurrent = selection.rowId && unitAttentionByClient?.get(selection.rowId)?.blocked && rowIds.includes(selection.rowId);
@@ -242,7 +251,26 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   useEffect(() => { onVisibleUnitChange?.(visibleRows[0]?.id ?? null, visibleRows[0]?.unitId); }, [visibleRows[0]?.id, visibleRows[0]?.unitId, onVisibleUnitChange]);
   const stableOnSelectDetail = useStableEvent(onSelectDetail);
   const stableOnEditUnitStatus = useStableEvent((row: ReceivableRow) => onEditUnitStatus?.(row));
-  const stableOnCollectionCutStatusChange = useStableEvent(onCollectionCutStatusChange);
+  const stableOnCollectionCutStatusChange = useStableEvent((cutKey: CollectionCutKey, clientId: string, nextStatus: string) => {
+    setContactAdvance(autoAdvanceOnContact && nextStatus === "contacted" && collectionStatusByClient[clientId]?.status !== "contacted"
+      ? { clientId, group: navigationGroupKey } : null);
+    onCollectionCutStatusChange(cutKey, clientId, nextStatus);
+  });
+  useEffect(() => {
+    if (!contactAdvance) return;
+    const { clientId, group } = contactAdvance;
+    const record = collectionStatusByClient[clientId];
+    if (!autoAdvanceOnContact || group !== navigationGroupKey || currentSelection.rowId !== clientId || record?.status !== "contacted") {
+      setContactAdvance(null); return;
+    }
+    const confirmed = confirmedManagementByClient?.[clientId];
+    if (managementSavingByClient?.[clientId] || managementSaveErrorsByClient?.[clientId] || attention?.blocked
+      || confirmed?.status !== "contacted" || JSON.stringify(record) !== JSON.stringify(confirmed)) return;
+    const nextRow = rows[rows.findIndex(row => row.id === clientId) + 1];
+    if (nextRow) setSelection({ group: navigationGroupKey, rowId: nextRow.id, rowIds });
+    setContactAdvance(null);
+  }, [contactAdvance, autoAdvanceOnContact, navigationGroupKey, currentSelection.rowId, collectionStatusByClient,
+    confirmedManagementByClient, managementSavingByClient, managementSaveErrorsByClient, attention?.blocked, rows, rowIds]);
   const stableOnCollectionCutCommentChange = useStableEvent(onCollectionCutCommentChange);
   const stableOnRouteTagChange = useStableEvent(onRouteTagChange);
   const stableOnRouteManagementTypeChange = useStableEvent(onRouteManagementTypeChange);
