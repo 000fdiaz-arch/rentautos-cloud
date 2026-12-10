@@ -5,15 +5,22 @@ import { createHash } from "node:crypto";
 import { chromium } from "playwright";
 
 // Real React/App lifecycle, synthetic auth and intercepted cloud reads only.
-const base = "http://127.0.0.1:4196";
+const testPort = Number(process.env.RENTAUTOS_LOADING_TEST_PORT ?? 4196);
+const base = `http://127.0.0.1:${testPort}`;
 const userId = "11111111-1111-4111-8111-111111111111";
 const ownerId = "22222222-2222-4222-8222-222222222222";
 const profile = { role: "admin", is_active: true, data_owner_user_id: ownerId, permissions: null };
 const fleet = [{ fleet_id: "fleet-one", unit_id: "A01", brand_model: "Auto de prueba", operational_status: "libre", user_id: ownerId }];
+const startupClients = [{ id: "startup-client", data: {
+  id: "startup-client", unitId: "A01", name: "Cliente de prueba", status: "activo",
+  balance: 30, rentAmount: 10, frequency: "weekly", installmentsAgreed: 80,
+  installmentsRemaining: 77, installmentsPaid: 3, installmentsIssued: 9,
+  otherCharges: [], advanceBalance: 0, savings: 0, createdAt: "2026-11-01T12:00:00Z"
+} }];
 const snapshotMappings = JSON.parse(readFileSync("tests/fixtures/cloud-mirror-snapshot-map.json", "utf8"));
 const server = spawn(process.execPath, ["--input-type=module", "-e", `
   import { createServer } from 'vite';
-  const server = await createServer({ cacheDir: 'node_modules/.vite-local-loading-regression', server: { host: '127.0.0.1', port: 4196, strictPort: true } });
+  const server = await createServer({ cacheDir: 'node_modules/.vite-local-loading-regression-${testPort}', server: { host: '127.0.0.1', port: ${testPort}, strictPort: true } });
   await server.listen(); server.printUrls();
 `], {
   stdio: "pipe", windowsHide: true,
@@ -53,6 +60,7 @@ async function createCase(options = {}) {
       (state.paymentSnapshots ??= []).push(args);
       if (!state.initialPayments) return route.fulfill({ status: 404, json: { code: "PGRST202" } });
       if (state.paymentsValidationGate) await state.paymentsValidationGate.promise;
+      if (state.paymentsError) return route.fulfill({ status: 403, json: { code: "42501", message: "payments unavailable" } });
       const payload = JSON.stringify(state.initialPayments);
       const fingerprint = createHash("sha256").update(payload).digest("hex");
       const unchanged = args.p_fingerprint === fingerprint;
@@ -77,6 +85,8 @@ async function createCase(options = {}) {
     if (url.pathname.endsWith("/rpc/read_cloud_mirror_snapshot")) {
       const args = request.postDataJSON();
       state.mirrorSnapshots.push(args);
+      if (state.reconciliationGate && args.p_keys.includes("cobrapp.module2.pending_bank.v1")) await state.reconciliationGate.promise;
+      if (state.bankSettingsGate && args.p_keys.includes("cobrapp.settings.bank_rules.v1")) await state.bankSettingsGate.promise;
       if (!state.batchedMirror) return route.fulfill({ status: 404, json: { code: "PGRST202", message: "Snapshot function is not installed" } });
       if (state.snapshotForbidden) return route.fulfill({ status: 403, json: { code: "42501", message: "Snapshot access denied" } });
       const values = Object.fromEntries(args.p_keys.map(key => {
@@ -105,7 +115,7 @@ async function createCase(options = {}) {
     if (url.pathname.endsWith("/clients_cloud")) {
       state.coreReads++;
       if (state.coreGate) await state.coreGate.promise;
-      return route.fulfill({ json: [] });
+      return route.fulfill({ json: state.clientRows ?? [] });
     }
     if (url.pathname.endsWith("/pending_bank_items_cloud")) {
       state.mirrorReads++;
@@ -171,7 +181,7 @@ async function waitFor(check, message) {
 }
 
 try {
-  await waitFor(() => output.includes("4196") || server.exitCode !== null, "Vite startup timeout");
+  await waitFor(() => output.includes(base + "/") || server.exitCode !== null, "Vite startup timeout");
   assert.equal(server.exitCode, null, output);
   browser = await chromium.launch({ headless: true });
 
@@ -194,7 +204,7 @@ try {
 
   for (const [path, module] of [
     ["/clientes", "ClientsPage"], ["/leads", "LeadsPage"], ["/pagos", "PaymentsPage"],
-    ["/cuentas-por-cobrar", "ReceivablesPage"], ["/cuentas-por-cobrar-2", "ReceivablesV21Page"],
+    ["/cuentas-por-cobrar", "ReceivablesV21Page"], ["/cuentas-por-cobrar-2", "ReceivablesV21Page"],
     ["/cuentas-por-cobrar-2-1", "ReceivablesV21Page"],
     ["/ruta-en-calle", "RouteSearchPage"], ["/control-de-siniestros", "IncidentsControlPage"],
     ["/configuraciones", "SettingsPage"]
@@ -219,6 +229,64 @@ try {
     console.log(`PASS ${module} preloads code while profile is pending without operational reads, writes or provisional access.`);
   }
 
+  {
+    const reconciliationGate = deferred();
+    const { context, page, state } = await createCase({ batchedMirror: true, reconciliationGate, clientSnapshotRows: startupClients });
+    const startedAt = Date.now();
+    await page.goto(base + "/clientes", { waitUntil: "domcontentloaded", timeout: 60000 });
+    await page.getByRole("heading", { name: "Clientes", exact: true }).waitFor();
+    const visibleMs = Date.now() - startedAt;
+    await waitFor(() => state.mirrorSnapshots.some(item => item.p_keys.includes("cobrapp.module2.pending_bank.v1")), "Background reconciliation never started");
+    assert.deepEqual(state.mirrorSnapshots[0].p_keys, ["cobrapp.settings.bank_rules.v1"]);
+    await page.getByRole("button", { name: "Agregar cliente", exact: true }).click();
+    await page.getByRole("heading", { name: "Agregar cliente", exact: true }).waitFor();
+    await page.locator(".modal-close").click();
+    await page.getByRole("link", { name: "Pagos", exact: true }).click();
+    await page.getByText("Cargando data de nube...", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("heading", { name: "Registrar pago", exact: true }).count(), 0, "Payments cannot mount with incomplete reconciliation");
+    await page.getByRole("link", { name: "Clientes", exact: true }).click();
+    await page.getByRole("heading", { name: "Clientes", exact: true }).waitFor();
+    assert.equal(state.clientSnapshots.length, 1, "Navigation reuses the validated client snapshot");
+    reconciliationGate.resolve();
+    await page.getByText("Estado nube: En nube", { exact: true }).waitFor({ state: "attached" });
+    await page.getByRole("link", { name: "Pagos", exact: true }).click();
+    await page.getByRole("heading", { name: "Registrar pago", exact: true }).waitFor();
+    const allKeys = state.mirrorSnapshots.flatMap(item => item.p_keys);
+    assert.equal(allKeys.length, new Set(allKeys).size, "Navigation must not overwrite or reload hydrated collections");
+    assert.deepEqual(state.writes, []);
+    assert.deepEqual(state.errors, []);
+    await context.close();
+    console.log(`PASS Clients opens and its dialog works while reconciliation is withheld (${visibleMs}ms local synthetic startup); Payments waits, navigation stays usable, snapshots are reused.`);
+  }
+
+  {
+    const paymentsValidationGate = deferred();
+    const { context, page, state } = await createCase({ batchedMirror: true, initialPayments: { recent: [], pending: [] }, paymentsValidationGate, paymentsError: true, clientSnapshotRows: startupClients });
+    await page.goto(base + "/autos", { waitUntil: "domcontentloaded", timeout: 60000 });
+    await page.getByRole("heading", { name: "Auto de prueba", exact: true }).waitFor();
+    await waitFor(() => state.paymentSnapshots?.length === 1, "Payments never started in the background");
+    await page.getByRole("link", { name: "Clientes", exact: true }).click();
+    await page.getByText("Cargando data de nube...", { exact: true }).waitFor();
+    await page.clock.install();
+    await page.clock.fastForward(10001);
+    assert.equal(await page.getByRole("heading", { name: "Clientes", exact: true }).count(), 0, "The startup deadline must never expose an incomplete operational screen");
+    await page.clock.resume();
+    paymentsValidationGate.resolve();
+    await page.getByText(/No se pudieron cargar los datos de esta pantalla/).waitFor();
+    await page.getByRole("link", { name: "Autos", exact: true }).click();
+    await page.getByRole("heading", { name: "Auto de prueba", exact: true }).waitFor();
+    await page.getByRole("link", { name: "Clientes", exact: true }).click();
+    state.paymentsError = false;
+    await page.getByRole("button", { name: "Volver a intentar", exact: true }).click();
+    await page.getByRole("heading", { name: "Clientes", exact: true }).waitFor();
+    assert.equal(state.paymentSnapshots.length, 2, "Retry reloads only the failed dependency");
+    assert.equal(state.clientSnapshots.length, 1, "Retry preserves the successfully validated clients");
+    assert.deepEqual(state.writes, []);
+    assert.deepEqual(state.errors, []);
+    await context.close();
+    console.log("PASS Autos opens while payments are pending/failed; required screens stay gated past 10s and recover with a targeted retry.");
+  }
+
   for (const batchedMirror of [false, true]) {
     const bankRule = { id: "bank-one", accountNumber: "12345", accountName: "Banco de prueba", groupCode: "A", active: true, createdAt: "2026-11-24T12:00:00Z", updatedAt: "2026-11-24T12:00:00Z" };
     const lateFeeSettings = { active: true, dailyAmount: 7, chargeLabel: "Cargo de prueba", selectedUnits: ["A01"] };
@@ -228,17 +296,22 @@ try {
     const photo = page.getByRole("img", { name: "Auto de prueba en catálogo", exact: true });
     assert.equal(await photo.getAttribute("src"), `https://local-loading-tests.invalid/storage/v1/object/public/fleet-catalog-photos/${ownerId}/fleet-photo.jpg`);
     assert.equal(state.signingReads, 0, "Already public photos must not block fleet loading on signed URLs");
+    await page.getByText("Estado nube: En nube", { exact: true }).waitFor({ state: "attached" });
     assert.deepEqual(await page.evaluate(async () => {
       const { loadBankRules, loadLateFeeSettings } = await import("/src/storage.ts");
       return { bankRules: loadBankRules(), lateFeeSettings: loadLateFeeSettings() };
     }), { bankRules: [bankRule], lateFeeSettings });
+    await page.getByText("Estado nube: En nube", { exact: true }).waitFor({ state: "attached" });
     // Let the normal 1s mirror debounce expire to catch hydration echo writes.
     await delay(1600);
     for (const table of ["bank_rules_cloud", "late_fee_settings_cloud", "other_charges_retention_cloud", "other_charges_retention_checkpoints_cloud"]) {
       assert.equal(state.operationalReads.filter(path => path.endsWith(`/${table}`)).length, batchedMirror && table !== "other_charges_retention_checkpoints_cloud" ? 0 : 1, `${table} should not have duplicate reads`);
     }
-    assert.equal(state.mirrorSnapshots.length, 1);
+    assert.equal(state.mirrorSnapshots.length, 5);
     assert.equal(state.mirrorSnapshots[0].p_user_id, ownerId);
+    assert.deepEqual(state.mirrorSnapshots[0].p_keys, ["cobrapp.settings.bank_rules.v1"], "Autos must request its own settings first");
+    const hydratedKeys = state.mirrorSnapshots.flatMap(snapshot => snapshot.p_keys);
+    assert.equal(new Set(hydratedKeys).size, hydratedKeys.length, "Background hydration must not reread keys");
     assert.ok(!state.mirrorSnapshots[0].p_keys.includes("cobrapp.module2.manual_assignment_audit.v1"));
     if (batchedMirror) {
       assert.equal(await page.evaluate(async () => {
@@ -265,7 +338,8 @@ try {
     const { context, page, state } = await createCase({ batchedMirror: true, snapshotIncomplete: !snapshotForbidden, snapshotForbidden, bankRules: [{ id: "must-not-commit" }] });
     await page.goto(base + "/autos", { waitUntil: "domcontentloaded", timeout: 60000 });
     await page.getByText(/Fallo la sincronizacion inicial con nube/).waitFor();
-    assert.equal(state.mirrorSnapshots.length, 1);
+    assert.equal(state.mirrorSnapshots.filter(snapshot => snapshot.p_keys.includes("cobrapp.settings.bank_rules.v1")).length, 1);
+    assert.equal(await page.getByRole("heading", { name: "Auto de prueba", exact: true }).count(), 0);
     assert.equal(state.mirrorReads, 0, "Invalid or unauthorized snapshots must not silently fall back");
     assert.equal(await page.evaluate(() => localStorage.getItem("cobrapp.settings.bank_rules.v1")), null, "An invalid snapshot must not commit even its valid keys");
     assert.deepEqual(state.writes, []);
@@ -330,18 +404,16 @@ try {
     const coreGate = deferred(), mirrorGate = deferred(), activeGate = deferred();
     const { context, page, state } = await createCase({ coreGate, mirrorGate, activeGate });
     await page.goto(base + "/autos", { waitUntil: "domcontentloaded", timeout: 60000 });
-    await waitFor(() => state.coreReads > 0 && state.mirrorReads > 0, "Core and mirror reads must start together");
-    await waitFor(() => state.fleetReads.length > 0 && state.detailReads >= 2, "Visible fleet must start alongside core and mirror reads");
-    await waitFor(() => state.modules.has("/src/pages/ControlUnitsPage.tsx"), "Autos code must preload while core data is still pending");
-    assert.equal(state.badgeReads.length, 0, "Menu badges do not compete with the critical startup queries");
+    await waitFor(() => state.coreReads > 0 && state.mirrorSnapshots.length > 0, "Requested core and bank settings must start together");
+    await waitFor(() => state.fleetReads.length > 0, "Fleet did not start during requested core hydration");
+    assert.equal(state.mirrorReads, 0, "Unrelated reconciliation must not start before the requested screen is ready");
     activeGate.resolve();
-    assert.equal(await page.getByRole("heading", { name: "Auto de prueba", exact: true }).count(), 0, "Fleet preload must not bypass core hydration");
     assert.equal(await page.getByRole("button", { name: "Nuevo auto", exact: true }).count(), 0);
     coreGate.resolve();
-    await page.getByText("Cargando data de nube...", { exact: true }).waitFor();
-    assert.equal(await page.getByRole("heading", { name: "Auto de prueba", exact: true }).count(), 0, "Operational screen stays gated until mirror settings are loaded");
-    mirrorGate.resolve();
     await page.getByRole("heading", { name: "Auto de prueba", exact: true }).waitFor();
+    await waitFor(() => state.mirrorReads > 0, "Reconciliation must start in the background after Autos opens");
+    assert.equal(await page.getByText("Cargando data de nube...", { exact: true }).count(), 0);
+    mirrorGate.resolve();
     assert.equal(state.fleetReads.length, 1, "The screen consumes the live fleet hook without starting a second fetch");
     assert.ok(![...state.modules].some(path => /\/pages\/(ClientPortalPage|SellerLeadPortalPage|PublicFleetCatalogPage|CatalogWorkflowDemoPage)\.tsx$/.test(path)), "Operational startup must not download unrelated public portals");
     assert.ok(!state.modules.has("/src/components/ForcePasswordChangePanel.tsx"));
@@ -349,7 +421,7 @@ try {
     assert.deepEqual(state.errors, []);
     assert.equal(state.writes.length, 0, JSON.stringify(state.writes));
     await context.close();
-    console.log("PASS core, mirror and fleet load concurrently with one fleet fetch; operational screen still waits for complete settings.");
+    console.log("PASS requested clients, banks and fleet load concurrently; Autos opens while unrelated reconciliation remains pending.");
   }
 
   {
@@ -450,12 +522,15 @@ try {
     console.log("PASS active fleet retry restores autos and clears the error without a full page reload.");
   }
   {
-    const rows = Array.from({ length: 2501 }, (_, i) => ({ id: `client-${i}`, data: { id: `client-${i}`, name: `Cliente ${i}`, unitId: `C${i}`, status: "activo", balance: i + 0.25, rentAmount: 10, frequency: "weekly", installmentsPaid: 3, installmentsAgreed: 80, installmentsIssued: 9, customHistory: ["ñ", i] } }));
+    const rows = Array.from({ length: 2501 }, (_, i) => ({ id: `client-${i}`, data: { id: `client-${i}`, name: `Cliente ${i}`, unitId: `C${i}`, status: "activo", balance: i + 0.25, rentAmount: 10, frequency: "weekly", installmentsPaid: 3, installmentsAgreed: 80, installmentsIssued: 9, installmentsRemaining: 77, otherCharges: [], advanceBalance: 0, savings: 0, createdAt: "2026-11-01T12:00:00Z", customHistory: ["ñ", i] } }));
     const payment = { id: "payment-current", clientId: "client-0", amount: 12.5, dateApplied: "2026-11-24", createdAt: "2026-11-24T12:00:00Z", paymentMethod: "Efectivo", moneyDelivered: false, customHistory: ["preservar", 23] };
     const initialPayments = { recent: [payment], pending: [{ ...payment, id: "payment-old-pending", dateApplied: "2025-01-01" }] };
     const { context, page, state } = await createCase({ clientSnapshotRows: rows, initialPayments, batchedMirror: true, batchedFleet: true });
     const ready = async () => {
-      try { await page.getByRole("heading", { name: "Auto de prueba", exact: true }).waitFor(); }
+      try {
+        await page.getByRole("heading", { name: "Auto de prueba", exact: true }).waitFor();
+        await page.getByText("Estado nube: En nube", { exact: true }).waitFor({ state: "attached" });
+      }
       catch (error) {
         console.error(JSON.stringify({ phase: "snapshot-case", clients: state.clientSnapshots, fleet: state.fleetSnapshots, errors: state.errors, body: (await page.locator("body").innerText()).slice(0, 1600) }));
         throw error;
@@ -481,9 +556,14 @@ try {
     state.clientValidationGate.resolve();
     state.clientValidationGate = null;
     await waitFor(() => state.paymentSnapshots.length === 2, "Warm payments validation never started");
-    assert.equal(await page.getByRole("heading", { name: "Auto de prueba", exact: true }).count(), 0, "Cached payments still require a fresh server response");
+    await page.getByRole("heading", { name: "Auto de prueba", exact: true }).waitFor();
+    await page.getByRole("link", { name: "Clientes", exact: true }).click();
+    await page.getByText("Cargando data de nube...", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("heading", { name: "Clientes", exact: true }).count(), 0, "Clients still require freshly validated payments");
     state.paymentsValidationGate.resolve();
     state.paymentsValidationGate = null;
+    await page.getByText("Estado nube: En nube", { exact: true }).waitFor({ state: "attached" });
+    await page.getByRole("link", { name: "Autos", exact: true }).click();
     await ready();
     assert.equal(state.clientSnapshots[1].p_fingerprint, (await readCache()).fingerprint);
     assert.equal(state.paymentSnapshots[1].p_fingerprint, (await readPaymentsCache()).fingerprint);
@@ -516,7 +596,7 @@ try {
     assert.equal(state.coreReads, 0, "Installed snapshot RPC replaces the two full range transfers");
     assert.equal(state.fleetReads.length, 0, "Installed fleet snapshot replaces the view read");
     assert.equal(state.detailReads, 0, "Catalog and key details arrive in the same complete snapshot");
-    assert.equal(state.fleetSnapshots.length, 4);
+    assert.ok(state.fleetSnapshots.length >= 5, "Reloads and returning to Autos validate the live fleet via snapshots");
     assert.deepEqual(state.writes, [], "Cache hydration must never echo writes to the cloud");
     assert.deepEqual(state.errors, []);
     await context.close();

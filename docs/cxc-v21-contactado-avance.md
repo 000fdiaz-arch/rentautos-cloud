@@ -1,0 +1,18 @@
+# Avance al guardar Contactado
+
+Cambio del 10 de diciembre de 2026. Publicación autorizada después de las pruebas.
+
+En «Ver todas», cambiar Resultado del contacto a Contactado solicita pasar a la
+unidad siguiente. La tabla espera el registro confirmado, sin errores, guardados
+en curso ni diferencias con el borrador actual. Conserva los bloqueos de atención
+del usuario no ADMIN. La navegación manual de ADMIN sigue disponible.
+
+Cambiar a Pendiente, navegar a otra unidad o cambiar de grupo cancela la solicitud;
+una confirmación tardía no salta otra unidad. La última unidad no regresa a la
+primera. Cargar registros que ya estaban Contactado tampoco solicita avance.
+Los grupos de pendientes conservan su avance existente por salida del grupo.
+
+Validación: `tests/receivables-v21-contacted-advance.mjs` utiliza la página real con
+guardados diferidos en memoria. Comprueba confirmación, fallo, nota obligatoria,
+borradores nuevos, cancelación, ADMIN, última unidad y grupos sin doble salto.
+No escribe en producción.

@@ -82,6 +82,7 @@ const INDEXED_DB_ARRAY_KEY_MAP: Partial<Record<ArrayKey, string>> = {
 type InitializeCloudMirrorOptions = {
   skipKeys?: string[];
   hydrateKeys?: string[];
+  isCurrent?: () => boolean;
 };
 
 function asArrayKey(key: string): ArrayKey | null {
@@ -245,7 +246,7 @@ async function saveSingletonKey(userId: string, key: SingletonKey, raw: string |
   if (error) throw error;
 }
 
-async function hydrateMirrorSnapshot(userId: string, keys: string[]): Promise<boolean> {
+async function hydrateMirrorSnapshot(userId: string, keys: string[], isCurrent: () => boolean): Promise<boolean> {
   if (!supabase || keys.length === 0) return true;
   const { data, error } = await supabase.rpc("read_cloud_mirror_snapshot", { p_user_id: userId, p_keys: keys });
   if (error) {
@@ -254,6 +255,7 @@ async function hydrateMirrorSnapshot(userId: string, keys: string[]): Promise<bo
     if (error.code === "PGRST202" || error.code === "42883") return false;
     throw error;
   }
+  if (!isCurrent()) return true;
   const snapshot = data as { version?: unknown; values?: unknown } | null;
   const values = snapshot?.values;
   if (snapshot?.version !== 1 || !isPlainRecord(values) || Object.keys(values).length !== keys.length) {
@@ -341,7 +343,7 @@ function installStorageSync(): void {
   onMirrorStorageWrite((key, value) => scheduleSync(key, value));
 }
 
-async function hydrateArrayKey(userId: string, key: ArrayKey): Promise<void> {
+async function hydrateArrayKey(userId: string, key: ArrayKey, isCurrent: () => boolean): Promise<void> {
   if (!supabase) return;
   const table = ARRAY_TABLE_MAP[key];
   const rows: unknown[] = [];
@@ -359,7 +361,7 @@ async function hydrateArrayKey(userId: string, key: ArrayKey): Promise<void> {
     if (batch.length < PAGE_SIZE) break;
     from += PAGE_SIZE;
   }
-  await storeHydratedArrayKey(key, rows);
+  if (isCurrent()) await storeHydratedArrayKey(key, rows);
 }
 
 async function storeHydratedArrayKey(key: ArrayKey, rows: unknown[]): Promise<void> {
@@ -372,7 +374,7 @@ async function storeHydratedArrayKey(key: ArrayKey, rows: unknown[]): Promise<vo
   await writeStorageValue(key, JSON.stringify(rows), false);
 }
 
-async function hydrateSingletonKey(userId: string, key: SingletonKey): Promise<void> {
+async function hydrateSingletonKey(userId: string, key: SingletonKey, isCurrent: () => boolean): Promise<void> {
   if (!supabase) return;
   const table = SINGLETON_TABLE_MAP[key];
   const { data, error } = await supabase
@@ -381,7 +383,7 @@ async function hydrateSingletonKey(userId: string, key: SingletonKey): Promise<v
     .eq("user_id", userId)
     .maybeSingle();
   if (error) throw error;
-  await storeHydratedSingletonKey(key, data);
+  if (isCurrent()) await storeHydratedSingletonKey(key, data);
 }
 
 async function storeHydratedSingletonKey(key: SingletonKey, data: unknown): Promise<void> {
@@ -404,21 +406,24 @@ async function storeHydratedSingletonKey(key: SingletonKey, data: unknown): Prom
 }
 
 export async function initializeCloudMirror(userId: string, options?: InitializeCloudMirrorOptions): Promise<void> {
+  const isCurrent = options?.isCurrent ?? (() => true);
   await initializeMirrorStorage();
+  if (!isCurrent()) return;
   currentUserId = userId;
   installStorageSync();
   const skipKeys = new Set(options?.skipKeys ?? []);
   const hydrateKeys = options?.hydrateKeys ? new Set(options.hydrateKeys) : null;
   const shouldHydrate = (key: string): boolean => !skipKeys.has(key) && (!hydrateKeys || hydrateKeys.has(key));
   const keys = [...Object.keys(ARRAY_TABLE_MAP), ...Object.keys(SINGLETON_TABLE_MAP)].filter(shouldHydrate);
-  if (await hydrateMirrorSnapshot(userId, keys)) return;
+  if (await hydrateMirrorSnapshot(userId, keys, isCurrent)) return;
+  if (!isCurrent()) return;
   await Promise.all([
     ...Object.keys(ARRAY_TABLE_MAP)
       .filter(shouldHydrate)
-      .map((key) => hydrateArrayKey(userId, key as ArrayKey)),
+      .map((key) => hydrateArrayKey(userId, key as ArrayKey, isCurrent)),
     ...Object.keys(SINGLETON_TABLE_MAP)
       .filter(shouldHydrate)
-      .map((key) => hydrateSingletonKey(userId, key as SingletonKey))
+      .map((key) => hydrateSingletonKey(userId, key as SingletonKey, isCurrent))
   ]);
 }
 

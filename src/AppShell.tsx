@@ -87,8 +87,7 @@ import "./styles.css";
 const ClientsPage = lazy(appPageLoaders.clients);
 const LeadsPage = lazy(appPageLoaders.leads);
 const PaymentsPage = lazy(appPageLoaders.payments);
-const ReceivablesV21Page = lazy(appPageLoaders.receivables_v21);
-const ReceivablesPage = lazy(appPageLoaders.receivables);
+const ReceivablesV21Page = lazy(appPageLoaders.receivables);
 const RouteSearchPage = lazy(appPageLoaders.route_search);
 const IncidentsControlPage = lazy(appPageLoaders.incidents);
 const SettingsPage = lazy(appPageLoaders.settings);
@@ -218,7 +217,6 @@ export default function AppShell({
     clients: canViewClients,
     payments: canViewPayments,
     receivables: canViewReceivables,
-    receivables_v21: canViewReceivables,
     route_search: canViewRouteSearch,
     incidents: canViewIncidents,
     control_units: canViewControlUnits,
@@ -272,11 +270,6 @@ export default function AppShell({
   const [bankRules, setBankRules] = useState<BankRule[]>(() => loadBankRules());
   const [lateFeeSettings, setLateFeeSettings] = useState<LateFeeSettings>(() => loadLateFeeSettings());
   const [otherChargesRetentionByClient, setOtherChargesRetentionByClient] = useState<OtherChargesRetentionByClient>(() => loadOtherChargesRetentionByClient());
-  const {
-    checkpoints: otherChargesRetentionCheckpointsByClient,
-    ready: otherChargesRetentionCheckpointsReady,
-    error: otherChargesRetentionCheckpointsError
-  } = useOtherChargesRetentionCheckpoints(cloudDataUserId);
   const leads = useLeadCloudData(cloudDataUserId, canViewLeads, page === "leads");
   const leadEvaluations = leads.evaluations;
   const [fullPaymentHistoryLoaded, setFullPaymentHistoryLoaded] = useState<boolean>(false);
@@ -299,6 +292,10 @@ export default function AppShell({
   const {
     cloudReady,
     cloudBootTimedOut,
+    pageReady,
+    pageLoadError,
+    clientsReady,
+    retryPageLoad,
     syncStatus,
     syncErrorMessage,
     lastSyncAt,
@@ -310,6 +307,7 @@ export default function AppShell({
     refreshPaymentsFromSource
   } = useCoreCloudSync({
     enabled: shouldSyncCoreData,
+    page,
     userId,
     ownerUserId: cloudDataUserId,
     isReadOnly: isReadOnlyReceivables,
@@ -322,6 +320,11 @@ export default function AppShell({
     setFullPaymentHistoryLoaded,
     onSettingsReload: reloadSettingsFromLocalCache
   });
+  const {
+    checkpoints: otherChargesRetentionCheckpointsByClient,
+    ready: otherChargesRetentionCheckpointsReady,
+    error: otherChargesRetentionCheckpointsError
+  } = useOtherChargesRetentionCheckpoints(cloudReady || (page === "payments" && pageReady) ? cloudDataUserId : undefined);
   const paymentAudit = usePaymentAuditHydration(cloudDataUserId, canViewPayments && cloudReady);
   const pendingLeadReviewCount = usePendingLeadReviewCount(cloudDataUserId, canViewLeads && cloudReady);
   const incidentAgendaNotices = useIncidentAgendaRecords(cloudDataUserId, canViewIncidents && cloudReady);
@@ -384,6 +387,7 @@ export default function AppShell({
 
   const navigateToPage = useCallback((nextPage: AppPage, replace = false): void => {
     if (!pageVisibility[nextPage]) return;
+    void appPageLoaders[nextPage]().catch(() => {});
     setPage(nextPage);
     const nextPath = appPagePath(nextPage);
     if (window.location.pathname === nextPath) return;
@@ -481,9 +485,8 @@ export default function AppShell({
     };
   }, [canViewRouteSearch, cloudDataUserId, cloudReady]);
 
-  // Core bootstrap already hydrates the complete settings snapshot and calls
-  // reloadSettingsFromLocalCache before cloudReady. Reading/saving it again here
-  // would duplicate requests and echo server values back through the mirror.
+  // Each startup group reloads its settings from the cache after hydration.
+  // No second cloud read or echo write is needed when navigating to a page.
 
   function handleStartCashClientPayment(payload: {
     dateApplied: string;
@@ -557,7 +560,7 @@ export default function AppShell({
 
   async function persistClients(next: Client[]): Promise<void> {
     if (!canEditClients && !canEditPayments && !canEditSettings && !canEditReceivables && !canEditIncidents) return;
-    if (userId && !cloudReady) return;
+    if (userId && !clientsReady) throw new Error("Los clientes aun se estan cargando.");
     const previousClients = clients;
     const previousPayments = payments;
     const normalizedNextClients = next.map(withResolvedInstallmentIssuance);
@@ -582,7 +585,7 @@ export default function AppShell({
 
   async function persistPayments(next: Payment[]): Promise<void> {
     if (!canEditPayments) return;
-    if (userId && !cloudReady) return;
+    if (userId && !pageReady) throw new Error("Los pagos aun se estan cargando.");
     const teamError = getPendingCashChangeError(payments, next);
     if (teamError) { setSyncStatus("error"); setSyncErrorMessage(teamError); return; }
     const previousClients = clients;
@@ -815,7 +818,7 @@ export default function AppShell({
 
   async function persistDeletedPayments(nextClients: Client[], nextPayments: Payment[], deletedPaymentIds: string[], historyPayments: Payment[] = []): Promise<boolean> {
     if (!canEditPayments) return false;
-    if (userId && !cloudReady) return false;
+    if (userId && !pageReady) return false;
     const previousClients = clients;
     const previousPayments = [...new Map([...historyPayments, ...payments].map(payment => [payment.id, payment])).values()];
     const normalizedNextClients = nextClients.map(withResolvedInstallmentIssuance);
@@ -1080,17 +1083,6 @@ export default function AppShell({
     await onSignOut?.();
   }
 
-  if (userId && !cloudReady && !cloudBootTimedOut && page !== "leads") {
-    return (
-      <main className="auth-page">
-        <section className="auth-card">
-          <h1>Rentautos</h1>
-          <p>Cargando data de nube...</p>
-        </section>
-      </main>
-    );
-  }
-
   return (
     <>
       <AppNavigation
@@ -1131,7 +1123,13 @@ export default function AppShell({
             </button>
           </div>
         )}
-        <Suspense fallback={<section className="panel"><p className="hint">Cargando modulo...</p></section>}>
+        {!pageReady ? (
+          <section className="panel" role={pageLoadError ? "alert" : "status"}>
+            <p className="hint">{pageLoadError || "Cargando data de nube..."}</p>
+            {cloudBootTimedOut && !pageLoadError && <p className="hint">La carga esta tardando mas de lo habitual. Puedes abrir otra pantalla mientras termina.</p>}
+            {pageLoadError && <button type="button" className="button ghost" onClick={retryPageLoad}>Volver a intentar</button>}
+          </section>
+        ) : <Suspense fallback={<section className="panel"><p className="hint">Cargando modulo...</p></section>}>
         {page === "clients" && canViewClients && (
           <ClientsPage
             clients={clients}
@@ -1197,29 +1195,6 @@ export default function AppShell({
           />
         )}
         {page === "receivables" && canViewReceivables && (
-          <div className="cxc-production"><ReceivablesPage
-            clients={clients}
-            payments={payments}
-            lateFeeSettings={lateFeeSettings}
-            onClientsChange={persistClients}
-            dataOwnerUserId={cloudDataUserId}
-            readOnly={isReadOnlyReceivables}
-            isPaymentHistoryLoaded={fullPaymentHistoryLoaded}
-            onRefreshPayments={refreshPaymentsFromSource}
-            streetManagementData={parseLocalJson("cobrapp.module3.street_management.v1", {}) as Record<string, unknown>}
-            routePermissions={{ isAdmin, canDeclarePayment: canDeclareRoutePayments, paymentsLoading: !cloudReady, currentUserId: userId, currentUserEmail: userEmail, canReportPayment: canReportRoutePayments,
-              canConfirmBankPayment: isAdmin && canEditPayments && canReportRoutePayments, onConfirmBankPayment: confirmRouteBankPayment,
-              canConfirmCaptures: isAdmin && canEditRouteSearch,
-              initialRouteFilter: operatorRouteFilter,
-              readOnly: !canEditRouteSearch, canRemoveFromRoute: canEditRouteSearch, onRegisterPayment: registerRoutePayment }}
-            onStreetManagementPersist={async (value) => {
-              writeStorageValue("cobrapp.module3.street_management.v1", JSON.stringify(value));
-              setHasPendingChanges(true);
-              return true;
-            }}
-          /></div>
-        )}
-        {page === "receivables_v21" && canViewReceivables && (
           <div className="cxc-v21-production"><ReceivablesV21Page
             otherChargesRetentionByClient={otherChargesRetentionByClient}
             clients={clients}
@@ -1233,7 +1208,7 @@ export default function AppShell({
             isPaymentHistoryLoaded={fullPaymentHistoryLoaded}
             onRefreshPayments={refreshPaymentsFromSource}
             streetManagementData={parseLocalJson("cobrapp.module3.street_management.v1", {}) as Record<string, unknown>}
-            routePermissions={{ isAdmin, canDeclarePayment: canDeclareRoutePayments, paymentsLoading: !cloudReady, currentUserId: userId, currentUserEmail: userEmail, canReportPayment: canReportRoutePayments,
+            routePermissions={{ isAdmin, canDeclarePayment: canDeclareRoutePayments, paymentsLoading: !pageReady, currentUserId: userId, currentUserEmail: userEmail, canReportPayment: canReportRoutePayments,
               canConfirmBankPayment: isAdmin && canEditPayments && canReportRoutePayments, onConfirmBankPayment: confirmRouteBankPayment,
               canConfirmCaptures: isAdmin && canEditRouteSearch,
               initialRouteFilter: operatorRouteFilter,
@@ -1249,7 +1224,7 @@ export default function AppShell({
           <RouteSearchPage
             isAdmin={isAdmin}
             canDeclarePayment={canDeclareRoutePayments}
-            paymentsLoading={!cloudReady}
+            paymentsLoading={!pageReady}
             currentUserId={userId}
             currentUserEmail={userEmail}
             canConfirmBankPayment={isAdmin && canEditPayments && canReportRoutePayments}
@@ -1314,7 +1289,7 @@ export default function AppShell({
             lastBackupAt={lastBackupAt}
           />
         )}
-        </Suspense>
+        </Suspense>}
       </main>
     </>
   );

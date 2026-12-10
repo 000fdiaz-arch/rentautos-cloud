@@ -19,6 +19,6 @@ export function CollectorPortfolioHeader({ scope, isAdmin, onChange, onClearMana
     {agingReport}
     {onOrganize ? <button type="button" className="ar-organize-portfolios" onClick={onOrganize}>Organizar carteras</button> : null}
     {onClearManagement ? <button type="button" className="ar-clear-management" onClick={onClearManagement} disabled={clearDisabled}
-      title={scope !== "all" ? "Selecciona Todos para limpiar la gestión general." : localContactCopy ? "Desmarcar solo los checks de esta copia local" : "Limpiar estados y checklist de gestión"}>{localContactCopy ? "Limpiar checks de prueba" : "Limpiar gestión"}</button> : null}
+      title={localContactCopy ? "Desmarcar solo los checks de esta copia local" : scope === "all" ? "Limpiar estados y checklist de todas las carteras" : `Limpiar solo la gestión de ${portfolioLabel(scope, config)}`}>{localContactCopy ? "Limpiar checks de prueba" : "Limpiar gestión"}</button> : null}
   </div>;
 }

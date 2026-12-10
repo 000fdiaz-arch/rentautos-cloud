@@ -91,14 +91,18 @@ export async function saveDailyContactAttempt(owner: string, clientId: string, d
   persist({ ...snapshot, revision: snapshot.revision + 1, localChanges: [...new Set([...(snapshot.localChanges ?? []), identity(attempt)])], attempts: [...snapshot.attempts.filter(row => identity(row) !== identity(attempt)), attempt] });
   return attempt;
 }
-export async function clearDailyContactAttempts(owner: string, date: string): Promise<void> {
-  if (!isLocalContactCopy()) return clearSource(owner, date);
+export async function clearDailyContactAttempts(owner: string, date: string, clientIds?: ReadonlySet<string>): Promise<void> {
+  if (!isLocalContactCopy()) {
+    if (clientIds) throw new Error("La limpieza de cartera debe guardarse con la operación de gestión.");
+    return clearSource(owner, date);
+  }
   await copyContactsFromOriginal(owner, date);
   const snapshot = readContactCopy(owner, date)!;
   const attempts = [...snapshot.attempts];
   // Clearing is an explicit override, including shifts absent from the source.
-  for (const clientId of new Set(attempts.map(row => row.clientId))) for (const shift of ["morning", "afternoon", "night"] as const) {
+  for (const clientId of new Set(attempts.map(row => row.clientId).filter(id => !clientIds || clientIds.has(id)))) for (const shift of ["morning", "afternoon", "night"] as const) {
     if (!attempts.some(row => row.clientId === clientId && row.shift === shift)) attempts.push({ userId: owner, clientId, contactDate: date, shift, result: "pending", updatedAt: new Date().toISOString() });
   }
-  persist({ ...snapshot, revision: snapshot.revision + 1, localChanges: attempts.map(identity), attempts: attempts.map(row => ({ ...row, result: "pending", updatedAt: new Date().toISOString() })) });
+  const changed = attempts.filter(row => !clientIds || clientIds.has(row.clientId));
+  persist({ ...snapshot, revision: snapshot.revision + 1, localChanges: [...new Set([...(snapshot.localChanges ?? []), ...changed.map(identity)])], attempts: attempts.map(row => clientIds && !clientIds.has(row.clientId) ? row : ({ ...row, result: "pending", updatedAt: new Date().toISOString() })) });
 }

@@ -1,0 +1,94 @@
+{
+  "preparedAt": "2026-12-10T16:21:12.125Z",
+  "baseline": "dpl_Hmco3y7jbuZGi24SYVa58MUnmGwf",
+  "feature": [
+    {
+      "file": "src/pages/ReceivablesV21Page.tsx",
+      "sha256": "7f60fcfc4c7c8617cdc5ab30d57db664eeccad870b165cebfae1d391daca1989"
+    },
+    {
+      "file": "src/pages/RouteCollectionCard.tsx",
+      "sha256": "95992b29908a9f99a631988c7738839bd899de4382718730e170af39e8b3f0af"
+    },
+    {
+      "file": "src/pages/RouteCollectionDecisionActions.tsx",
+      "sha256": "9f7ede208aea0af9fc811a6074b9af08e17131751c1eac3a60b11423b8fb9094"
+    },
+    {
+      "file": "src/lib/supabaseReadQueue.ts",
+      "sha256": "64a0fa90a87df00e538d8a85273db0bc724c61c1f8a225f19c2224042c7a9a98"
+    },
+    {
+      "file": "src/pages/receivablesV21/routePaymentReview.css",
+      "sha256": "0dff1558151ad06ef1fa0e5dc7b82591e36b0e7fe22266def7b9d82dc322f7ae"
+    },
+    {
+      "file": "src/pages/receivablesV21/routePaymentReview.ts",
+      "sha256": "91d54b81aa0deac63b356b9247e99c5253befe693e75ee0dc045b3af36f46aba"
+    },
+    {
+      "file": "src/pages/receivablesV21/routePaymentReviewData.ts",
+      "sha256": "a8b4d1c5fbc87d9309be147e35ff05637a54d51aae22fea011095f7a233b4ea9"
+    },
+    {
+      "file": "src/pages/receivablesV21/RoutePaymentReviewGate.tsx",
+      "sha256": "18a1037c7f30c82246676e0ca65e038f533e8201e6b22e9a7ea08c2dcba54e7d"
+    },
+    {
+      "file": "src/pages/receivablesV21/routePaymentReviewLocal.ts",
+      "sha256": "133ece1d5a9ca11d62126c204dd1c745be0a08942c3821aa28dfe738a0a62292"
+    },
+    {
+      "file": "supabase/migrations/20261210000100_cxc_v21_confirmed_route_payment_reviews.sql",
+      "sha256": "23f4e54cdce28fbea6b5ee25dec0113391afbcb882e36852d87a9750190a5eb6"
+    },
+    {
+      "file": "docs/cxc-v21-revision-pagos-ruta.md",
+      "sha256": "9dad003d7f97c5c70515cb320d6783d383dec37df33f26759dd07332926aa3c7"
+    },
+    {
+      "file": "scripts/check-cxc-v21-readiness.mjs",
+      "sha256": "4c359b01ddd8727ad7ebf79efe2a48a36d5863fa51d315e2f8ccb5a75671b7bd"
+    },
+    {
+      "file": "scripts/test-cxc-v21.mjs",
+      "sha256": "2821df0d9c86ac3d2e731c80792ddd6ca65771de034da5e0ad18a46a201ee413"
+    },
+    {
+      "file": "tests/receivables-v21-route-card-compatibility.mjs",
+      "sha256": "f9558b733115e9b262ddf73b3c39d8d6814e59c28ddc219d9619c1f944eaf538"
+    },
+    {
+      "file": "tests/receivables-v21-route-payment-review-db.mjs",
+      "sha256": "b66bd830f2a2b2d8c12e5171aea7d8d530c1766a1116b18c6380a8c9473c23fa"
+    },
+    {
+      "file": "tests/receivables-v21-route-payment-review-local.mjs",
+      "sha256": "d647392d7ad3f4307b3ca4aae5cf91bbeb0f3c93327c528e9a00e626f03bac49"
+    },
+    {
+      "file": "tests/receivables-v21-route-payment-review-ui.mjs",
+      "sha256": "d76ce23a06bebe8790242315f2091fc62b46ae2a4041c60bf3455ea92106f418"
+    },
+    {
+      "file": "tests/receivables-v21-shift-access.mjs",
+      "sha256": "a80567f3f4fa641d0dc6072800daf5dabe7ac47565c1b9185f3dbeee82bbc4ed"
+    },
+    {
+      "file": "tests/receivables-v21-route-production-adapter.mjs",
+      "sha256": "feeb7c073bb7068e42d5048371cc8b1a551a5e72676bee22c166469511a6efa4"
+    }
+  ],
+  "baselineFiles": 1049,
+  "drift": [],
+  "validation": {
+    "tests": 30,
+    "allPassed": true,
+    "productionBuild": true,
+    "actualSchemaRehearsal": true,
+    "authenticatedRoles": 4,
+    "privateDeploymentInputs": 0,
+    "sourceIsolation": true
+  },
+  "productionBaseCommit": "aac1b8addbdbb476aeb0d01092688fb8c0d97685"
+}

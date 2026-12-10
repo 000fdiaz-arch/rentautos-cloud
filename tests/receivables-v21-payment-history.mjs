@@ -109,10 +109,11 @@ try {
   assert(await confirmation.getByRole("button",{name:"Limpiar gestion",exact:true}).isEnabled());
   await confirmation.getByRole("button",{name:"Cancelar",exact:true}).click();
   assert.equal(await page.getByRole("textbox",{name:"Notas de A04",exact:true}).inputValue(),"Conservar esta nota.");
-  await page.getByRole("button",{name:"Ambar · A, C",exact:true}).click(); assert(await clear.isDisabled());
+  await page.getByRole("button",{name:"Ambar · A, C",exact:true}).click(); await page.waitForFunction(()=>!document.querySelector('.ar-clear-management')?.disabled); assert(await clear.isEnabled());
   await page.evaluate(()=>window.fixture.setActor({isAdmin:false,currentUserId:"c7aa8241-3de1-44e0-a2f7-533e672d3f19",currentUserEmail:"ambary@auth.rentautos.local"}));
-  assert.equal(await clear.count(),0);
-  console.log("PASS Limpiar gestión visible para ADMIN, confirma por texto, cancelar conserva datos y las carteras restringidas no pueden limpiar toda la gestión.");
+  await page.getByText("Ambar · A, C",{exact:true}).waitFor();assert.equal(await clear.count(),1);
+  await clear.click();assert((await confirmation.innerText()).includes('Ambar · A, C'));assert((await confirmation.innerText()).includes('Las demás carteras no se modificarán.'));await confirmation.getByRole('button',{name:'Cancelar',exact:true}).click();
+  console.log("PASS Limpiar gestión por cartera para ADMIN y cobrador: confirmación específica, cancelar conserva datos y no permite limpieza general al cobrador.");
 
   await setup("owner-a"); await page.getByRole("button",{name:"Todos",exact:true}).click(); await page.getByRole("button",{name:"Historial de pagos",exact:true}).click();
   await page.waitForFunction(()=>window.historyRequests.length===1);

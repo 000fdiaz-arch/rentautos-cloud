@@ -11,6 +11,9 @@ import {
   syncCloudPaymentsDelta
 } from "../cloudData";
 import { getBusinessDateKey } from "../billing";
+import type { AppPage } from "./appRoutes";
+import { MIRROR_STARTUP_GROUPS, PAGE_STARTUP_REQUIREMENTS } from "./startupRequirements";
+import { useProgressiveStartup, type StartupJob } from "./useProgressiveStartup";
 import { disableCloudMirror, initializeCloudMirror } from "../cloudMirror";
 import { supabase } from "../lib/supabase";
 import { isSupabaseOnlyMode } from "../persistenceMode";
@@ -41,25 +44,13 @@ const CORE_DATA_FALLBACK_POLL_MS = 30 * 60_000;
 const INITIAL_PAYMENTS_LIMIT = 300;
 const CLOUD_BOOT_BLOCK_MS = 10_000;
 const PERF_LOGS_ENABLED = import.meta.env.VITE_PERF_LOGS === "1";
-const CLOUD_MIRROR_BOOTSTRAP_SKIP_KEYS = [
-  "cobrapp.module1.clients.v1",
-  "cobrapp.module2.payments.v1",
-  // Loaded separately after startup; Payments waits for the complete audit.
-  "cobrapp.module2.manual_assignment_audit.v1",
-  "cobrapp.module2.charge_runs.v1",
-  "cobrapp.module3.collection_closures.v1",
-  "cobrapp.clients.daily_collection.v1",
-  "cobrapp.clients.daily_collection_am_seals.v1",
-  "cobrapp.clients.daily_collection_pm_seals.v1",
-  "cobrapp.clients.daily_collection_close_seals.v1",
-  "cobrapp.clients.daily_collection_promises.v1",
-  "cobrapp.clients.daily_collection_street_actions.v1"
-];
+
 
 export type CoreSyncStatus = "idle" | "syncing" | "ok" | "error";
 
 type UseCoreCloudSyncOptions = {
   enabled?: boolean;
+  page: AppPage;
   userId?: string;
   ownerUserId?: string;
   isReadOnly: boolean;
@@ -96,6 +87,7 @@ async function loadRecentAndPendingCloudPayments(ownerUserId: string): Promise<P
 
 export function useCoreCloudSync({
   enabled = true,
+  page,
   userId,
   ownerUserId,
   isReadOnly,
@@ -108,7 +100,6 @@ export function useCoreCloudSync({
   setFullPaymentHistoryLoaded,
   onSettingsReload
 }: UseCoreCloudSyncOptions) {
-  const [cloudReady, setCloudReady] = useState(false);
   const [cloudBootTimedOut, setCloudBootTimedOut] = useState(false);
   const [syncStatus, setSyncStatus] = useState<CoreSyncStatus>("idle");
   const [syncErrorMessage, setSyncErrorMessage] = useState("");
@@ -120,7 +111,6 @@ export function useCoreCloudSync({
   useEffect(() => {
     if (enabled) return;
     void savePendingSnapshot(null);
-    setCloudReady(true);
     setCloudBootTimedOut(false);
     setSyncStatus("ok");
     setSyncErrorMessage("");
@@ -150,7 +140,7 @@ export function useCoreCloudSync({
 
   async function flushPendingCoreSync(): Promise<boolean> {
     if (!enabled) return true;
-    if (!ownerUserId || !cloudReady) return false;
+    if (!ownerUserId || !coreReady) return false;
     const snapshot = pendingCoreSyncRef.current;
     if (!snapshot) return true;
     if (coreSyncInFlightRef.current) return false;
@@ -274,15 +264,6 @@ export function useCoreCloudSync({
     setLastSyncAt(new Date().toLocaleTimeString());
   }
 
-  useEffect(() => {
-    if (!enabled) return;
-    if (!userId || cloudReady) {
-      setCloudBootTimedOut(false);
-      return;
-    }
-    const timer = window.setTimeout(() => setCloudBootTimedOut(true), CLOUD_BOOT_BLOCK_MS);
-    return () => window.clearTimeout(timer);
-  }, [enabled, cloudReady, userId]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -319,71 +300,82 @@ export function useCoreCloudSync({
     return () => { cancelled = true; };
   }, [enabled, ownerUserId]);
 
-  useEffect(() => {
-    if (!enabled) return;
-    if (!ownerUserId) return;
-    let cancelled = false;
-    void (async () => {
-      // StrictMode replays effects before this microtask. Start only the live
-      // bootstrap, then overlap independent core and settings reads.
-      await Promise.resolve();
-      if (cancelled) return;
-      try {
-        const localClients = isSupabaseOnlyMode ? [] : loadClients();
-        const localPayments = isSupabaseOnlyMode ? [] : loadPayments();
-        setCloudReady(false);
-        setSyncErrorMessage("");
-        setSyncStatus("syncing");
-        const [clientsResult, paymentsResult, mirrorResult] = await measureAsync("initial cloud core load", () => Promise.allSettled([
-          measureAsync("load clients", () => loadCloudClients(ownerUserId)),
-          measureAsync("load recent and pending payments", () => loadRecentAndPendingCloudPayments(ownerUserId)),
-          measureAsync("cloud mirror bootstrap", () => initializeCloudMirror(ownerUserId, {
-            skipKeys: CLOUD_MIRROR_BOOTSTRAP_SKIP_KEYS,
-            hydrateKeys: cloudMirrorHydrationKeys
-          }))
-        ]));
-        if (cancelled) return;
-        if (clientsResult.status === "rejected") throw clientsResult.reason;
-        if (paymentsResult.status === "rejected") throw paymentsResult.reason;
-        const cloudClients = clientsResult.value;
-        const cloudPayments = paymentsResult.value;
-        const bootstrapClients = isSupabaseOnlyMode
-          ? cloudClients
-          : cloudClients.length > 0 ? mergeById(clients.length > 0 ? clients : localClients, cloudClients) : clients.length > 0 ? clients : localClients;
-        const bootstrapPayments = isSupabaseOnlyMode
-          ? cloudPayments
-          : cloudPayments.length > 0 ? mergeById(payments.length > 0 ? payments : localPayments, cloudPayments) : payments.length > 0 ? payments : localPayments;
-        const duplicateRepair = isReadOnly
-          ? { clients: bootstrapClients, changed: false }
-          : repairDuplicateActiveUnits(bootstrapClients);
-        if (duplicateRepair.changed) await saveCloudClients(ownerUserId, duplicateRepair.clients);
-        setClients(duplicateRepair.clients);
-        setPayments(bootstrapPayments);
-        setFullPaymentHistoryLoaded(false);
-        onSettingsReload();
-        saveCoreCache(duplicateRepair.clients, bootstrapPayments);
-        if (mirrorResult.status === "rejected") throw mirrorResult.reason;
-        setSyncStatus("ok");
-        setSyncErrorMessage("");
-        setLastSyncAt(new Date().toLocaleTimeString());
-        setCloudReady(true);
-      } catch (error) {
-        if (cancelled) return;
-        console.error("No se pudo cargar data cloud.", error);
-        setSyncStatus("error");
-        setSyncErrorMessage(buildCloudErrorMessage("Fallo la sincronizacion inicial con nube.", error, { includeRawFallback: true }));
-        setCloudReady(true);
-      }
-    })();
-    return () => {
-      cancelled = true;
-      disableCloudMirror();
+  const startupJobs: Record<string, StartupJob> = {};
+  if (enabled && ownerUserId) {
+    startupJobs.clients = async isCurrent => {
+      const cloudClients = await measureAsync("load clients", () => loadCloudClients(ownerUserId));
+      if (!isCurrent()) return;
+      const local = isSupabaseOnlyMode ? [] : loadClients();
+      const next = isSupabaseOnlyMode ? cloudClients
+        : mergeById(clients.length > 0 ? clients : local, cloudClients);
+      const repaired = isReadOnly ? { clients: next, changed: false } : repairDuplicateActiveUnits(next);
+      if (repaired.changed) await saveCloudClients(ownerUserId, repaired.clients);
+      if (!isCurrent()) return;
+      setClients(repaired.clients);
+      if (!isSupabaseOnlyMode) saveClients(repaired.clients);
     };
-  }, [enabled, ownerUserId, isReadOnly, cloudMirrorHydrationKeys]);
+    startupJobs.payments = async isCurrent => {
+      const cloudPayments = await measureAsync("load recent and pending payments", () => loadRecentAndPendingCloudPayments(ownerUserId));
+      if (!isCurrent()) return;
+      const local = isSupabaseOnlyMode ? [] : loadPayments();
+      const next = isSupabaseOnlyMode ? cloudPayments
+        : mergeById(payments.length > 0 ? payments : local, cloudPayments);
+      setPayments(next);
+      setFullPaymentHistoryLoaded(false);
+      if (!isSupabaseOnlyMode) savePayments(next);
+    };
+    for (const [name, keys] of Object.entries(MIRROR_STARTUP_GROUPS)) {
+      const allowed = keys.filter(key => !cloudMirrorHydrationKeys || cloudMirrorHydrationKeys.includes(key));
+      if (!allowed.length) continue;
+      startupJobs[name] = async isCurrent => {
+        await measureAsync("cloud mirror " + name, () => initializeCloudMirror(ownerUserId, {
+          hydrateKeys: allowed,
+          isCurrent
+        }));
+        if (isCurrent()) onSettingsReload();
+      };
+    }
+  }
+  const startupScope = JSON.stringify([enabled, ownerUserId, isReadOnly, cloudMirrorHydrationKeys]);
+  const startup = useProgressiveStartup(startupScope, startupJobs, PAGE_STARTUP_REQUIREMENTS[page]);
+  const cloudReady = startup.ready;
+  const coreReady = startup.readyFor(["clients", "payments"]);
+  const clientsReady = startup.readyFor(["clients"]);
+  const pageReady = startup.pageReady;
+  const pageLoadError = startup.error
+    ? buildCloudErrorMessage("No se pudieron cargar los datos de esta pantalla.", startup.error, { includeRawFallback: true })
+    : "";
+
+  useEffect(() => {
+    if (startup.backgroundError) {
+      setSyncStatus("error");
+      setSyncErrorMessage(buildCloudErrorMessage("Fallo la sincronizacion inicial con nube.", startup.backgroundError, { includeRawFallback: true }));
+    } else if (cloudReady) {
+      setSyncStatus("ok");
+      setSyncErrorMessage("");
+      setLastSyncAt(new Date().toLocaleTimeString());
+    } else {
+      setSyncStatus("syncing");
+      setSyncErrorMessage("");
+    }
+  }, [cloudReady, startup.backgroundError, startupScope]);
+
+  useEffect(() => () => disableCloudMirror(), [startupScope]);
 
   useEffect(() => {
     if (!enabled) return;
-    if (!ownerUserId || !cloudReady || !supabase) return;
+    if (!userId || pageReady) {
+      setCloudBootTimedOut(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setCloudBootTimedOut(true), CLOUD_BOOT_BLOCK_MS);
+    return () => window.clearTimeout(timer);
+  }, [enabled, pageReady, userId, page]);
+
+
+  useEffect(() => {
+    if (!enabled) return;
+    if (!ownerUserId || !coreReady || !supabase) return;
     const client = supabase;
     let cancelled = false;
     let realtimeHealthy = false;
@@ -434,7 +426,7 @@ export function useCoreCloudSync({
       window.clearInterval(fallbackTimer);
       void client.removeChannel(channel);
     };
-  }, [enabled, ownerUserId, cloudReady]);
+  }, [enabled, ownerUserId, coreReady]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -505,6 +497,10 @@ export function useCoreCloudSync({
   return {
     cloudReady,
     cloudBootTimedOut,
+    pageReady,
+    pageLoadError,
+    clientsReady,
+    retryPageLoad: startup.retry,
     syncStatus,
     syncErrorMessage,
     lastSyncAt,

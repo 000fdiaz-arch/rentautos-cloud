@@ -10,7 +10,7 @@ const key=values.SUPABASE_SERVICE_ROLE_KEY;
 if(!key||!values.VITE_SUPABASE_URL)throw new Error('Falta la conexión de lectura para la comprobación. No se imprimen credenciales.');
 const client=createClient(values.VITE_SUPABASE_URL,key,{auth:{persistSession:false,autoRefreshToken:false}});
 const checks=[];
-for(const table of ['receivables_portfolios_cloud','daily_contact_attempts_cloud','street_management_items_cloud','other_charges_retention_cloud']){
+for(const table of ['receivables_portfolios_cloud','daily_contact_attempts_cloud','street_management_items_cloud','other_charges_retention_cloud','cxc_v21_route_payment_decisions']){
  // HEAD responses can hide a missing relation's error body in PostgREST clients.
  // Read at most one identifier and validate the HTTP status as well.
  const {error,status}=await client.from(table).select('user_id').eq('user_id',owner).limit(1);
@@ -21,7 +21,7 @@ try{
  const response=await fetch(values.VITE_SUPABASE_URL.replace(/\/$/,'')+'/rest/v1/',{headers:{apikey:key,Authorization:'Bearer '+key,Accept:'application/openapi+json'},signal:AbortSignal.timeout(20_000)});
  if(!response.ok)throw new Error('Schema unavailable');
  const schema=await response.json();
- for(const rpc of ['read_payment_history_page','set_fleet_unit_status','clear_cxc_v21_management'])checks.push({check:rpc,ready:!!schema.paths?.['/rpc/'+rpc]});
+ for(const rpc of ['read_payment_history_page','set_fleet_unit_status','clear_cxc_v21_management','read_cxc_v21_route_payment_reviews','resolve_cxc_v21_route_payment_review'])checks.push({check:rpc,ready:!!schema.paths?.['/rpc/'+rpc]});
 }catch{checks.push({check:'comprobación de funciones sin ejecutarlas',ready:false});}
 const tableReady=checks.find(c=>c.check==='receivables_portfolios_cloud')?.ready;
 if(tableReady){
