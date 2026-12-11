@@ -45,6 +45,7 @@ import {
   loadCloudLatestPaymentsForReceivableTargets,
   paymentMatchesTargetIdentity,
   loadCloudActiveRouteItems,
+  loadCloudActiveRouteItem,
   loadCloudStreetManagement,
   loadControlUnits,
   setControlUnitStatus,
@@ -650,6 +651,8 @@ function PortfolioReceivablesV21Page({
   const activeRouteLoadingRef = useRef(false);
   const activeRouteLoadIdRef = useRef(0);
   const activeRoutePendingDeltasRef = useRef<ActiveRouteDelta[]>([]);
+  const activeRouteRevisionRef = useRef(new Map<string, number>());
+  const routePublicationScopeRef = useRef(0);
   const saveTokenByClientRef = useRef<Record<string, number>>({});
   const dailyContactSaveTokenRef = useRef<Record<string, number>>({});
   const dailyContactSavedTimerRef = useRef<Record<string, number>>({});
@@ -974,6 +977,19 @@ function PortfolioReceivablesV21Page({
     if (serialized === JSON.stringify(confirmedManagementRef.current)) return;
     streetPersistPendingRef.current = true;
     if (persistStreetTimerRef.current) window.clearTimeout(persistStreetTimerRef.current);
+    // An explicit, complete route preparation should not wait behind the
+    // debounce used for ordinary management edits. Publication still waits
+    // for the persistence acknowledgement below.
+    const hasPreparedRouteToSave = Object.entries(collectionStatusByClient).some(([clientId, record]) => (
+      record.isRouteTagged && hasRouteReleaseAmount(record) && !!record.routeAssignment?.trim()
+      && record.updatedAt !== confirmedManagementRef.current[clientId]?.updatedAt
+      && !activeRouteItemsRef.current.some(item => item.clientId === clientId && !item.removedAt)
+    ));
+    if (hasPreparedRouteToSave) {
+      persistStreetTimerRef.current = null;
+      void enqueueStreetManagementPersist(collectionStatusByClient, serialized, dataOwnerUserId, onStreetManagementPersist);
+      return;
+    }
     persistStreetTimerRef.current = window.setTimeout(() => {
       persistStreetTimerRef.current = null;
       void enqueueStreetManagementPersist(
@@ -1080,6 +1096,7 @@ function PortfolioReceivablesV21Page({
           void loadActiveRouteFromCloud();
           return;
         }
+        activeRouteRevisionRef.current.set(delta.clientId, (activeRouteRevisionRef.current.get(delta.clientId) ?? 0) + 1);
         if (activeRouteLoadingRef.current) activeRoutePendingDeltasRef.current.push(delta);
         activeRouteItemsRef.current = applyActiveRouteDelta(activeRouteItemsRef.current, delta);
         setActiveRouteItems(activeRouteItemsRef.current);
@@ -1646,42 +1663,84 @@ function PortfolioReceivablesV21Page({
   );
   const canDownloadPublishedRoute = activeVisibleRouteItems.length > 0;
   useEffect(() => {
-    if (!dataOwnerUserId || !supabase || !clients.length || readOnly || isCollectionLocked || activeRouteLoading || activeRouteError || autoRouteBusy.current || !streetManagementLoadedRef.current) return;
-    const candidates = baseRows.filter(row => {
+    routePublicationScopeRef.current += 1;
+    return () => { routePublicationScopeRef.current += 1; };
+  }, [dataOwnerUserId, readOnly, isCollectionLocked]);
+
+  const preparedRouteCandidates = useMemo(() => {
+    if (!dataOwnerUserId || !supabase || !clients.length || readOnly || isCollectionLocked || activeRouteLoading || activeRouteError || !streetManagementLoadedRef.current) return [];
+    return baseRows.filter(row => {
       const record = collectionStatusByClient[row.id];
       return hasActiveOperationalClient(row) && collectionRequirementByClient.get(row.id)?.status === "due" && record?.isRouteTagged && hasRouteReleaseAmount(record)
         && !!record.routeAssignment?.trim() && !statusSavingByClient[row.id]
+        && !managementSaveErrors[row.id] && managementReadReady
+        && confirmedManagement[row.id]?.updatedAt === record.updatedAt
         && !activeRouteItems.some(item => item.clientId === row.id && !item.removedAt)
-        && !routeRemovalBlocksRecord(record, removedRouteItemByClient.get(row.id))
-        && !autoRouteAttempted.current.has(JSON.stringify([dataOwnerUserId, row.id, record.updatedAt, autoRouteRetry]));
+        && !routeRemovalBlocksRecord(record, removedRouteItemByClient.get(row.id));
     });
+  }, [dataOwnerUserId, clients.length, readOnly, isCollectionLocked, activeRouteLoading, activeRouteError, baseRows, collectionRequirementByClient, collectionStatusByClient, confirmedManagement, managementReadReady, managementSaveErrors, statusSavingByClient, activeRouteItems, removedRouteItemByClient]);
+  const preparedRouteCandidatesRef = useRef(new Map<string, { row: ReceivableRow; record: CollectionStatusRecord }>());
+  preparedRouteCandidatesRef.current = new Map(preparedRouteCandidates.map(row => [row.id, { row, record: collectionStatusByClient[row.id] }]));
+
+  useEffect(() => {
+    if (autoRouteBusy.current || !dataOwnerUserId) return;
+    const candidates = preparedRouteCandidates.filter(row => !autoRouteAttempted.current.has(
+      JSON.stringify([dataOwnerUserId, row.id, collectionStatusByClient[row.id].updatedAt, autoRouteRetry])
+    ));
     if (!candidates.length) return;
-    const timer = window.setTimeout(() => {
-      autoRouteBusy.current = true; setAutoRouteSending(true);
-      void (async () => {
-        try {
-          for (const row of candidates) {
-            const record = collectionStatusByClient[row.id];
-            const key = JSON.stringify([dataOwnerUserId, row.id, record.updatedAt, autoRouteRetry]);
-            autoRouteAttempted.current.add(key);
-            const item = buildActiveRouteItem(row, record, new Date().toISOString());
-            if (!item) continue;
-            try {
-              const { error } = await supabase!.rpc("publish_prepared_route_item", { p_user_id: dataOwnerUserId, p_item: item, p_expected_updated_at: record.updatedAt });
-              if (error) throw error;
-              setAutoRouteErrors(current => { const next = { ...current }; delete next[row.id]; return next; });
-              setRouteExportMessage(row.unitId + " · Enviada a ruta.");
-            } catch (cause) {
-              console.error("No se pudo enviar la unidad a ruta.", cause);
-              setAutoRouteErrors(current => ({ ...current, [row.id]: row.unitId }));
+    const scope = routePublicationScopeRef.current;
+    const isCurrentScope = () => scope === routePublicationScopeRef.current && dataOwnerUserIdRef.current === dataOwnerUserId;
+    autoRouteBusy.current = true; setAutoRouteSending(true);
+    void (async () => {
+      let nextIndex = 0;
+      const publishNext = async (): Promise<void> => {
+        while (nextIndex < candidates.length && isCurrentScope()) {
+          const row = candidates[nextIndex++];
+          const record = collectionStatusByClient[row.id];
+          const currentPreparation = preparedRouteCandidatesRef.current.get(row.id);
+          // A queued unit may have been edited or withdrawn while another
+          // publication was running. Let the next render re-evaluate it.
+          if (!currentPreparation || JSON.stringify(currentPreparation.record) !== JSON.stringify(record)
+            || latestCollectionStatusByClientRef.current[row.id]?.updatedAt !== record.updatedAt
+            || confirmedManagementRef.current[row.id]?.updatedAt !== record.updatedAt) continue;
+          const key = JSON.stringify([dataOwnerUserId, row.id, record.updatedAt, autoRouteRetry]);
+          autoRouteAttempted.current.add(key);
+          const item = buildActiveRouteItem(currentPreparation.row, record, new Date().toISOString());
+          if (!item) continue;
+          try {
+            const { error } = await supabase!.rpc("publish_prepared_route_item", { p_user_id: dataOwnerUserId, p_item: item, p_expected_updated_at: record.updatedAt });
+            if (error) throw error;
+            if (!isCurrentScope()) return;
+            // Read only the confirmed unit, including authoritative custody
+            // columns. Never overwrite a newer Realtime event with this read.
+            const revision = activeRouteRevisionRef.current.get(row.id) ?? 0;
+            const itemBeforeRead = activeRouteItemsRef.current.find(item => item.clientId === row.id);
+            const savedItem = await loadCloudActiveRouteItem(dataOwnerUserId, row.id);
+            if (!isCurrentScope()) return;
+            if (!savedItem) throw new Error("No se pudo comprobar la unidad enviada a ruta.");
+            if (revision === (activeRouteRevisionRef.current.get(row.id) ?? 0)
+              && activeRouteItemsRef.current.find(item => item.clientId === row.id) === itemBeforeRead) {
+              const delta = { clientId: row.id, item: savedItem };
+              if (activeRouteLoadingRef.current) activeRoutePendingDeltasRef.current.push(delta);
+              activeRouteItemsRef.current = applyActiveRouteDelta(activeRouteItemsRef.current, delta);
+              setActiveRouteItems(activeRouteItemsRef.current);
             }
+            setAutoRouteErrors(current => { const next = { ...current }; delete next[row.id]; return next; });
+            if (activeRouteItemsRef.current.some(item => item.clientId === row.id && !item.removedAt)) {
+              setRouteExportMessage(row.unitId + " · Enviada a ruta.");
+            }
+          } catch (cause) {
+            if (!isCurrentScope()) return;
+            console.error("No se pudo enviar la unidad a ruta.", cause);
+            setAutoRouteErrors(current => ({ ...current, [row.id]: row.unitId }));
           }
-          await loadActiveRouteFromCloud();
-        } finally { autoRouteBusy.current = false; setAutoRouteSending(false); }
-      })();
-    }, 700);
-    return () => window.clearTimeout(timer);
-  }, [dataOwnerUserId, clients.length, readOnly, isCollectionLocked, activeRouteLoading, activeRouteError, baseRows, collectionRequirementByClient, collectionStatusByClient, statusSavingByClient, activeRouteItems, removedRouteItemByClient, autoRouteRetry, autoRouteSending, loadActiveRouteFromCloud]);
+        }
+      };
+      try {
+        await Promise.all(Array.from({ length: Math.min(3, candidates.length) }, publishNext));
+      } finally { autoRouteBusy.current = false; setAutoRouteSending(false); }
+    })();
+  }, [dataOwnerUserId, preparedRouteCandidates, collectionStatusByClient, autoRouteRetry, autoRouteSending]);
 
   async function retryAutoRoutePublication(): Promise<void> {
     if (!dataOwnerUserId || readOnly || autoRouteBusy.current) return;
