@@ -4,6 +4,7 @@ import "./receivablesV21/receivablesResponsive.css";
 import "./receivablesV21/receivablesSingleUnit.css";
 import { COLLECTION_CONTACT_FILTER_LABELS, collectionContactOverview, paymentsTodayByClient, resolveDailyContactAttempts, type CollectionContactFilter } from "./receivablesV21/collectionContactSummary";
 import { unitAttention } from "./receivablesV21/unitAttention";
+import { routePublicationConfirmation } from "./receivablesV21/routePublicationConfirmation";
 import { clearConfirmedManagement } from "./receivablesV21/clearManagementData";
 import { ReceivablesContactCounters } from "./receivablesV21/ReceivablesContactCounters";
 import { usePaymentsToday } from "./receivablesV21/usePaymentsToday";
@@ -45,7 +46,6 @@ import {
   loadCloudLatestPaymentsForReceivableTargets,
   paymentMatchesTargetIdentity,
   loadCloudActiveRouteItems,
-  loadCloudActiveRouteItem,
   loadCloudStreetManagement,
   loadControlUnits,
   setControlUnitStatus,
@@ -1708,19 +1708,16 @@ function PortfolioReceivablesV21Page({
           const item = buildActiveRouteItem(currentPreparation.row, record, new Date().toISOString());
           if (!item) continue;
           try {
-            const { error } = await supabase!.rpc("publish_prepared_route_item", { p_user_id: dataOwnerUserId, p_item: item, p_expected_updated_at: record.updatedAt });
+            // Capture before publication: Realtime may deliver the committed
+            // route, a later custody change or a withdrawal before HTTP returns.
+            const revision = activeRouteRevisionRef.current.get(row.id) ?? 0;
+            const itemBeforePublication = activeRouteItemsRef.current.find(item => item.clientId === row.id);
+            const { data, error } = await supabase!.rpc("publish_prepared_route_item_with_confirmation", { p_user_id: dataOwnerUserId, p_item: item, p_expected_updated_at: record.updatedAt });
             if (error) throw error;
             if (!isCurrentScope()) return;
-            // Read only the confirmed unit, including authoritative custody
-            // columns. Never overwrite a newer Realtime event with this read.
-            const revision = activeRouteRevisionRef.current.get(row.id) ?? 0;
-            const itemBeforeRead = activeRouteItemsRef.current.find(item => item.clientId === row.id);
-            const savedItem = await loadCloudActiveRouteItem(dataOwnerUserId, row.id);
-            if (!isCurrentScope()) return;
-            if (!savedItem) throw new Error("No se pudo comprobar la unidad enviada a ruta.");
+            const delta = routePublicationConfirmation(data, row.id, currentPreparation.row.unitId);
             if (revision === (activeRouteRevisionRef.current.get(row.id) ?? 0)
-              && activeRouteItemsRef.current.find(item => item.clientId === row.id) === itemBeforeRead) {
-              const delta = { clientId: row.id, item: savedItem };
+              && activeRouteItemsRef.current.find(item => item.clientId === row.id) === itemBeforePublication) {
               if (activeRouteLoadingRef.current) activeRoutePendingDeltasRef.current.push(delta);
               activeRouteItemsRef.current = applyActiveRouteDelta(activeRouteItemsRef.current, delta);
               setActiveRouteItems(activeRouteItemsRef.current);

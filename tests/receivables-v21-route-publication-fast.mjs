@@ -8,7 +8,7 @@ import {chromium} from 'playwright';
 const contents=`
 import React,{useState} from 'react';import{createRoot}from'react-dom/client';
 import Page from './src/pages/ReceivablesV21Page';
-window.writes=[];window.publications=[];window.unitReads=[];window.bulkReads=0;window.callbacks={};
+window.writes=[];window.publications=[];window.unitReads=[];window.bulkReads=0;window.callbacks={};window.confirmedDeltas=[];
 const scenario=new URLSearchParams(location.search).get('case');
 window.prepared=id=>({status:'pending',comment:'',supportNote:'Gestión confirmada',updatedAt:'2026-12-11T17:00:00Z',isRouteTagged:true,
  routeTaggedAt:'2026-12-11T17:00:00Z',routeReleaseAmount:100,routeAssignment:'PTY',managementType:'solo_cobrar'});
@@ -39,14 +39,16 @@ const built=await build({stdin:{contents,resolveDir:process.cwd(),loader:'tsx'},
  reviews: 'export function useRoutePaymentReviews(){return {status:"ready",rows:[],refresh:async()=>{}}}',
  gate: 'export function RoutePaymentReviewGate({children}){return children}',
  supabase: `export const supabaseUrl='https://route.test';export function createEphemeralSupabaseClient(){throw Error('Unexpected auth')}
- export const supabase={rpc(name,args){if(name!=='publish_prepared_route_item')throw Error('Unexpected mutation '+name);return new Promise(resolve=>window.publications.push({args,resolve}))},
+ export const supabase={rpc(name,args){if(name!=='publish_prepared_route_item_with_confirmation')throw Error('Unexpected mutation '+name);return new Promise(resolve=>window.publications.push({args,resolve}))},
  channel(){const c={on(type,filter,fn){(window.callbacks[filter.table]??=[]).push(fn);return c},subscribe(){return c}};return c},removeChannel(){return Promise.resolve()}};`,
  client: `export {PAGE_SIZE,withCloudRetry,dedupeLoad,hasRowChanged}from ${JSON.stringify(path.resolve('src/cloud/cloudClient.ts'))};
  export function getCloudClient(){return{rpc(name,args){if(name!=='read_payment_history_page')throw Error('Unexpected RPC '+name);return{abortSignal(){return Promise.resolve({data:{payments:[],total:0},error:null})}}},from(table){throw Error('Unexpected table '+table)}}}`,
  data: `export * from ${JSON.stringify(path.resolve('src/cloudData.ts'))};
+ import {applyActiveRouteDelta as apply} from ${JSON.stringify(path.resolve('src/cloudData.ts'))};
+ export function applyActiveRouteDelta(items,delta){window.confirmedDeltas.push(delta);return apply(items,delta)}
  export async function loadControlUnits(){return []}export async function loadCloudStreetManagement(){return window.cloudManagement}
  export async function loadCloudActiveRouteItems(){window.bulkReads++;return window.initialRoutes}
- export function loadCloudActiveRouteItem(owner,id){return new Promise((resolve,reject)=>window.unitReads.push({owner,id,resolve,reject}))}
+ export function loadCloudActiveRouteItem(owner,id){window.unitReads.push({owner,id});throw Error('Final route query is forbidden')}
  export async function loadCloudDailyContactAttempts(){return []}export async function loadCloudCollectionClosures(){return {}}
  export async function loadCloudLatestPaymentsForReceivableTargets(){return []}
  export function syncCloudStreetManagementDelta(owner,previous,next){return new Promise((resolve,reject)=>window.writes.push({owner,previous,next,resolve:()=>{window.cloudManagement=next;resolve()},reject}))}`
@@ -68,21 +70,16 @@ try{
   await dialog.locator('select').first().selectOption('PTY');
   await dialog.getByRole('button',{name:'Listo',exact:true}).click();await waitCount('writes',1);
  };
- const resolvePublication=async(index=0,error=null)=>page.evaluate(({index,error})=>window.publications[index].resolve({data:window.publications[index].args.p_item,error}),{index,error});
- const resolveRead=async(index=0,patch={})=>page.evaluate(({index,patch})=>{
-  const read=window.unitReads[index],pub=window.publications.find(x=>x.args.p_item.clientId===read.id);
-  read.resolve({...pub.args.p_item,publishedByName:'Servidor',inCustody:true,custodySince:'2026-12-11T18:00:00Z',...patch});
- },{index,patch});
+ const resolvePublication=async(index=0,error=null)=>page.evaluate(({index,error})=>{const pub=window.publications[index];pub.resolve({data:{client_id:pub.args.p_item.clientId,data:{...pub.args.p_item,publishedByName:'Servidor'},in_custody:true,custody_since:'2026-12-11T18:00:00Z',custody_changed_at:'2026-12-11T18:00:00Z'},error})},{index,error});
  await open();await prepare();
  assert.equal(await page.evaluate(()=>window.publications.length),0,'No publication before save acknowledgement');
  await page.evaluate(()=>window.writes[0].resolve());await waitCount('publications',1);
  assert.equal(await page.evaluate(()=>window.route.clientIds.has('B01')),false,'No optimistic route confirmation');
- await resolvePublication();await waitCount('unitReads',1);
- assert.equal(await page.evaluate(()=>window.route.clientIds.has('B01')),false,'Wait for canonical custody and publication read');
- await resolveRead();await page.waitForFunction(()=>window.route.clientIds.has('B01'));
+ await resolvePublication();await page.waitForFunction(()=>window.route.clientIds.has('B01'));
  assert.equal(await page.evaluate(()=>window.bulkReads),1,'Successful send never reloads the full route');
- assert.equal(await page.evaluate(()=>window.unitReads[0].id),'B01');
- console.log('PASS immediate save/publication with frozen clock; canonical unit confirmation, no full reload.');
+ assert.equal(await page.evaluate(()=>window.unitReads.length),0,'Publication confirmation must not issue a final GET');
+ assert.deepEqual(await page.evaluate(()=>{const item=window.confirmedDeltas.at(-1).item;return {inCustody:item.inCustody,custodySince:item.custodySince,publisher:item.publishedByName}}),{inCustody:true,custodySince:'2026-12-11T18:00:00Z',publisher:'Servidor'});
+ console.log('PASS immediate save/publication with frozen clock; custody and actor confirmed in the same response, no final GET or full reload.');
 
  await open();await prepare();await page.evaluate(()=>window.writes[0].reject(Error('Save denied')));
  await page.getByText('No se pudo guardar la gestion de cobranza. Revisa la conexion e intenta nuevamente.',{exact:true}).waitFor();
@@ -94,17 +91,31 @@ try{
  assert.equal(await page.evaluate(()=>window.unitReads.length),0,'Permission failure cannot confirm route');
  console.log('PASS failed persistence and RPC permission denial never confirm a route.');
 
- await open();await prepare();await page.evaluate(()=>window.writes[0].resolve());await waitCount('publications',1);await resolvePublication();await waitCount('unitReads',1);
+ await open();await prepare();await page.evaluate(()=>window.writes[0].resolve());await waitCount('publications',1);
  await page.evaluate(()=>{const item={...window.publications[0].args.p_item,removedAt:'2026-12-11T19:00:00Z'};for(const fn of window.callbacks.active_route_items_cloud)fn({eventType:'UPDATE',new:{client_id:'B01',data:item}})});
- await resolveRead();await page.waitForFunction(()=>!window.route.clientIds.has('B01'));
+ await resolvePublication();await page.waitForFunction(()=>!window.route.clientIds.has('B01'));
  assert.equal(await page.evaluate(()=>window.bulkReads),1);
- console.log('PASS a newer Realtime removal survives a stale unit read.');
+ console.log('PASS a newer Realtime removal survives a stale publication response.');
+
+ await open();await prepare();await page.evaluate(()=>window.writes[0].resolve());await waitCount('publications',1);
+ await page.evaluate(()=>{for(const fn of window.callbacks.active_route_items_cloud)fn({eventType:'UPDATE',new:{client_id:'B01',data:window.publications[0].args.p_item,in_custody:false,custody_since:null,custody_changed_at:'2026-12-11T18:00:05Z'}})});
+ await resolvePublication();await page.waitForFunction(()=>window.route.clientIds.has('B01'));
+ assert.equal(await page.evaluate(()=>window.confirmedDeltas.filter(x=>x.clientId==='B01').at(-1).item.inCustody),false,'Late acknowledgement cannot restore an older custody state');
+
+ for(const malformed of ['empty','old-json','missing-custody','bad-custody','wrong-client','wrong-unit','removed']){
+  await open();await prepare();await page.evaluate(()=>window.writes[0].resolve());await waitCount('publications',1);
+  await page.evaluate(kind=>{const p=window.publications[0];let row={client_id:'B01',data:{...p.args.p_item},in_custody:false,custody_since:null,custody_changed_at:null};
+   if(kind==='empty')row=null;if(kind==='old-json')row=p.args.p_item;if(kind==='missing-custody')delete row.custody_changed_at;
+   if(kind==='bad-custody')row.in_custody='true';if(kind==='wrong-client')row.client_id='other';if(kind==='wrong-unit')row.data.unitId='OTHER';if(kind==='removed')row.data.removedAt='2026-12-11T19:00:00Z';p.resolve({data:row,error:null})},malformed);
+  await page.getByText(/No se pudo confirmar el envío/).waitFor();assert.equal(await page.evaluate(()=>window.route.clientIds.has('B01')),false);assert.equal(await page.evaluate(()=>window.unitReads.length),0);
+ }
+ console.log('PASS incomplete/mismatched acknowledgements cannot confirm a route or silently fall back to a GET; newer custody is preserved.');
 
  await open('batch');await waitCount('publications',3);
  assert.deepEqual(await page.evaluate(()=>window.publications.map(x=>x.args.p_item.clientId)),['B01','B02','B03']);
- await resolvePublication(0);await waitCount('unitReads',1);await resolveRead(0);await waitCount('publications',4);
+ await resolvePublication(0);await waitCount('publications',4);
  assert.equal(await page.evaluate(()=>window.publications[3].args.p_item.clientId),'B04');
- for(let i=1;i<4;i++){await resolvePublication(i);await waitCount('unitReads',i+1);await resolveRead(i)}
+ for(let i=1;i<4;i++)await resolvePublication(i);
  await page.waitForFunction(()=>window.route.clientIds.size===4);
  assert.equal(await page.evaluate(()=>window.publications.length),4,'Removed, inactive, fulfilled and incomplete preparations stay excluded');
  assert.equal(await page.evaluate(()=>window.bulkReads),1);
@@ -113,7 +124,7 @@ try{
  await open('batch');await waitCount('publications',3);
  await page.evaluate(()=>window.controls.setClients(rows=>rows.map(row=>row.id==='B04'?{...row,balance:0}:row)));
  await page.waitForFunction(()=>window.ledger.collectionRequirementByClient.get('B04').status==='fulfilled');
- for(let i=0;i<3;i++){await resolvePublication(i);await waitCount('unitReads',i+1);await resolveRead(i)}
+ for(let i=0;i<3;i++)await resolvePublication(i);
  await page.waitForFunction(()=>window.route.clientIds.size===3);
  assert.equal(await page.evaluate(()=>window.publications.length),3,'A queued unit is revalidated after its balance changes');
  console.log('PASS a queued unit that becomes fulfilled is excluded before starting its RPC.');
@@ -126,7 +137,7 @@ try{
 
  await open('operator');await prepare();
  assert.equal(await page.evaluate(()=>window.ledger.unitAttentionByClient.get('B01').blocked),true);
- await page.evaluate(()=>window.writes[0].resolve());await waitCount('publications',1);await resolvePublication();await waitCount('unitReads',1);await resolveRead();
+ await page.evaluate(()=>window.writes[0].resolve());await waitCount('publications',1);await resolvePublication();
  await page.waitForFunction(()=>window.route.clientIds.has('B01'));
  assert.equal(await page.evaluate(()=>window.ledger.unitAttentionByClient.get('B01').blocked),true,'Operator still needs a confirmed support note before advancing');
  await page.evaluate(()=>window.ledger.onSupportNoteChange('B01','Gestión completa y confirmada'));
@@ -139,6 +150,6 @@ try{
  await open();await prepare();await page.evaluate(()=>window.writes[0].resolve());await waitCount('publications',1);
  await page.evaluate(()=>window.controls.setOwner('other-owner'));await page.waitForFunction(()=>window.bulkReads===2);
  await resolvePublication();assert.equal(await page.evaluate(()=>window.unitReads.length),0,'Old scope cannot read or confirm a route in a new owner');
- assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+ assert.deepEqual(errors,[]);assert.deepEqual(external,[]);assert.equal(await page.evaluate(()=>window.unitReads.length),0);
  console.log('PASS read-only and owner-change isolation; zero real cloud requests.');
 }finally{await browser.close()}
