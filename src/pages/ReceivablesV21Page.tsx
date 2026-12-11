@@ -2122,6 +2122,17 @@ function PortfolioReceivablesV21Page({
     updateFilter("state", [...current, value]);
   }
 
+  function applyEssentialSearch(value: string): void {
+    flushStreetManagementPersist();
+    if (normalizeEssentialFilterValue(value) !== normalizeEssentialFilterValue(essentialSearch)) {
+      // A consultation must not keep the previous unit pinned to the results.
+      setVisibleUnitId(null);
+      setVisibleUnitCode(null);
+    }
+    setEssentialSearch(value);
+    setEssentialSearchDraft(value);
+  }
+
   function clearFilters() {
     if (currentUnitAttention?.blocked) { setCollectionCutMessage(currentUnitAttention.reason); return; }
     flushStreetManagementPersist();
@@ -3831,22 +3842,18 @@ function PortfolioReceivablesV21Page({
           clearDisabled={isClearingCollectionManagement || !managementReadReady}
           searchControl={workflowTab === "management" ? <form className="ar-unit-search" role="search" onSubmit={event => {
           event.preventDefault();
-          if (currentUnitAttention?.blocked) return;
-          flushStreetManagementPersist();
-          setEssentialSearch(essentialSearchDraft);
+          applyEssentialSearch(essentialSearchDraft);
         }}>
           <label htmlFor="cxc-unit-search">Buscar unidad o cliente</label>
           <div className="ar-unit-search-controls">
             <input id="cxc-unit-search" type="search" value={essentialSearchDraft} placeholder="Unidad, nombre o cédula"
-              disabled={currentUnitAttention?.blocked} aria-describedby="cxc-unit-search-help"
+              aria-describedby="cxc-unit-search-help"
               onChange={event => setEssentialSearchDraft(event.target.value)} />
-            <button type="submit" className="button small" disabled={currentUnitAttention?.blocked}>Buscar</button>
-            {essentialSearch ? <button type="button" className="button ghost small" aria-label="Limpiar búsqueda" title="Limpiar búsqueda" disabled={currentUnitAttention?.blocked}
-              onClick={() => { if (!currentUnitAttention?.blocked) { setEssentialSearch(""); setEssentialSearchDraft(""); } }}>×</button> : null}
+            <button type="submit" className="button small">Buscar</button>
+            {essentialSearch ? <button type="button" className="button ghost small" aria-label="Limpiar búsqueda" title="Limpiar búsqueda y volver al listado"
+              onClick={() => applyEssentialSearch("")}>×</button> : null}
           </div>
-          <small id="cxc-unit-search-help">{currentUnitAttention?.blocked
-            ? "Completa y guarda la unidad actual antes de buscar otra."
-            : "Busca dentro de la cartera y del grupo seleccionados."}</small>
+          <small id="cxc-unit-search-help">Busca dentro de la cartera y del grupo seleccionados. Puedes limpiar la búsqueda para volver al listado.</small>
         </form> : null} />
         {isLocalContactCopy() && dataOwnerUserId ? <DailyContactCopyNotice owner={dataOwnerUserId} date={todayDateKey} /> : null}
         {workflowTab === "management" ? <ReceivablesContactCounters summary={contactSummary} shiftAccess={shiftAccess} collectionsReady={collectionsReady} paymentsReady={paymentsToday.ready} paymentError={paymentsToday.error || (commitmentHistory.error ? "No se pudo comprobar el historial del compromiso de pago." : "")} onRetry={() => { paymentsToday.retry(); commitmentHistory.retry(); }} activeFilter={contactCounterFilter} onFilterChange={changeContactCounterFilter} /> : null}
@@ -4023,6 +4030,7 @@ function PortfolioReceivablesV21Page({
           />
         ) : (
           <ReceivablesLedgerTable
+            key={normalizeEssentialFilterValue(essentialSearch)}
             otherChargesRetentionByClient={otherChargesRetentionByClient}
             dataOwnerUserId={dataOwnerUserId}
             historyPayments={receivablePayments}
