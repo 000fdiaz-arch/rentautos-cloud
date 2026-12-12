@@ -899,6 +899,7 @@ export default function ControlUnitsPage({
 
       {(createOpen || editTarget) && !readOnly && dataOwnerUserId && (
         <UnitFormModal
+          dataOwnerUserId={dataOwnerUserId}
           form={form}
           editTarget={editTarget}
           catalogOnly={unitEditorMode === "catalog"}

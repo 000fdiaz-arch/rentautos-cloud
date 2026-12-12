@@ -4,6 +4,8 @@ import type { UnitFormState } from "./controlUnitsRules";
 import { FleetVehicleFields } from "./FleetVehicleFields";
 import { getPendingFleetFields, type PendingFleetField } from "./fleetPendingFields";
 import "./FleetPendingDataModal.css";
+import { FleetPendingReadingEvidence } from "./FleetDocumentReadingReview";
+import type { FleetDocumentAnalysisReport } from "./fleetDocumentAnalysisRules";
 
 type Props = {
   form: UnitFormState;
@@ -13,9 +15,10 @@ type Props = {
   onFormChange: (updater: (current: UnitFormState) => UnitFormState) => void;
   onUnitIdChange: (value: string) => void;
   onClose: () => void;
+  readingReport?: FleetDocumentAnalysisReport | null;
 };
 
-export function FleetPendingDataModal({ form, fields, editTarget, groups, onFormChange, onUnitIdChange, onClose }: Props) {
+export function FleetPendingDataModal({ form, fields, editTarget, groups, onFormChange, onUnitIdChange, onClose, readingReport }: Props) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -47,6 +50,7 @@ export function FleetPendingDataModal({ form, fields, editTarget, groups, onForm
         <p id="fleet-pending-data-description">La lectura terminó y estos datos siguen pendientes. Complétalos aquí; los datos que ya tienes se conservan.</p>
         <p className="fleet-pending-data-count" role="status">{remaining ? `${remaining} ${remaining === 1 ? "dato por completar" : "datos por completar"}` : "Datos completados. Ya puedes volver a la ficha y guardar."}</p>
         <FleetVehicleFields form={form} editTarget={editTarget} groups={groups} onlyFields={fields} onFormChange={onFormChange} onUnitIdChange={onUnitIdChange} />
+        <FleetPendingReadingEvidence report={readingReport} fields={fields} />
       </div>
       <div className="modal-actions fleet-pending-data-actions">
         <button type="button" className="button ghost" onClick={onClose}>Completar después</button>

@@ -7,6 +7,8 @@ import { FleetDocumentPreview } from "./FleetDocumentPreview";
 import { detectFleetUnitFromFileNames } from "./fleetVehicleFileNames";
 import { UNIT_GROUP_MAX } from "./controlUnitsRules";
 import type { FleetVehicleDocumentKind } from "./fleetVehicleDocumentClassification";
+import { FleetDocumentReviewCancelled, type FleetDocumentAnalysisReport } from "./fleetDocumentAnalysisRules";
+import { useFleetDocumentReadingReview, FleetDocumentReadingSummary } from "./FleetDocumentReadingReview";
 
 type DocumentKey = FleetVehicleDocumentKind;
 
@@ -51,6 +53,8 @@ const EXAMPLE_VEHICLE_DATA: FleetExtractedVehicleData = {
 };
 
 type Props = {
+  ownerId?: string | null;
+  onAnalysisReport?: (report: FleetDocumentAnalysisReport) => void;
   error?: string;
   saveError?: string;
   saving: boolean;
@@ -63,7 +67,7 @@ type Props = {
   onDocumentsChange?: (documents: FleetDocumentDrafts) => void;
 };
 
-export function FleetDocumentIntake({ error, saveError, saving, vehicleFields, onDetectedData, onDetectedUnitId, onCancel, onSave, onDocumentsChange, onAnalysisComplete }: Props) {
+export function FleetDocumentIntake({ ownerId, onAnalysisReport, error, saveError, saving, vehicleFields, onDetectedData, onDetectedUnitId, onCancel, onSave, onDocumentsChange, onAnalysisComplete }: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const saveErrorRef = useRef<HTMLParagraphElement>(null);
   const targetKey = useRef<DocumentKey | null>(null);
@@ -75,6 +79,8 @@ export function FleetDocumentIntake({ error, saveError, saving, vehicleFields, o
   const [unidentifiedFiles, setUnidentifiedFiles] = useState<File[]>([]);
   const analysisVersion = useRef(0);
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
+  const [readingReport, setReadingReport] = useState<FleetDocumentAnalysisReport | null>(null);
+  const readingReview = useFleetDocumentReadingReview();
   const completedCount = Object.values(uploadedDocuments).filter(docs => docs?.length).length;
   const hasContentClassification = Object.values(uploadedDocuments).flat().some(document => document?.note === "Identificado por el contenido");
   const attachedUnitConflict = detectFleetUnitFromFileNames(Object.values(uploadedDocuments).flatMap(docs => docs?.map(doc => doc.fileName) ?? []), UNIT_GROUP_MAX).conflictingUnitIds;
@@ -146,6 +152,7 @@ export function FleetDocumentIntake({ error, saveError, saving, vehicleFields, o
     const identified = new Set<File>();
     const initialResult: AnalysisResult = { fileCount: selectedFiles.length, identifiedCount: 0, detectedFieldCount: 0, progress: 0, status: "reading" };
     setAnalysisResult(initialResult);
+    setReadingReport(null);
     try {
       const extractedData = await analyzeFleetVehicleDocuments(selectedFiles, ({ progress, fileName }) => {
         if (version !== analysisVersion.current) return;
@@ -157,7 +164,8 @@ export function FleetDocumentIntake({ error, saveError, saving, vehicleFields, o
         publishDocuments(nextDocuments);
         setUnidentifiedFiles(current => current.filter(item => documentFileId(item) !== documentFileId(file)));
         setAnalysisResult(current => current ? { ...current, identifiedCount: identified.size } : current);
-      });
+      }, { ownerId, onReport: report => { if (version === analysisVersion.current) { setReadingReport(report); onAnalysisReport?.(report); } },
+        review: report => { if (version !== analysisVersion.current) return Promise.reject(new FleetDocumentReviewCancelled()); return readingReview.review(report); } });
       if (version !== analysisVersion.current) return;
       const detectedFieldCount = Object.values(extractedData).filter(Boolean).length;
       const accepted = onDetectedData(extractedData) !== false;
@@ -168,6 +176,7 @@ export function FleetDocumentIntake({ error, saveError, saving, vehicleFields, o
       if (accepted) onAnalysisComplete?.();
     } catch (readingError) {
       if (version !== analysisVersion.current) return;
+      if (readingError instanceof FleetDocumentReviewCancelled) { setAnalysisResult({ ...initialResult, progress: 1, status: "complete", message: readingError.message }); return; }
       setAnalysisResult({ ...initialResult, identifiedCount: identified.size, progress: 1, status: "error",
         message: "No se pudo completar la lectura automática. Puedes asignar el tipo de los documentos pendientes y completar los datos manualmente." });
       console.warn("No se pudo leer el contenido de los documentos.", readingError);
@@ -212,6 +221,7 @@ export function FleetDocumentIntake({ error, saveError, saving, vehicleFields, o
         />
       </div>
       {fileError && <p className="error-text" role="alert">{fileError}</p>}
+      <FleetDocumentReadingSummary report={readingReport} />
       {unitNameNotice && <p className={unitNameNotice.warning ? "error-text" : "hint"} role={unitNameNotice.warning ? "alert" : "status"}>{unitNameNotice.message}</p>}
       {attachedUnitConflict.length > 0 && <p className="error-text" role="alert">Los adjuntos pertenecen a distintas unidades: {attachedUnitConflict.join(", ")}. Reemplaza los documentos que correspondan a otro auto.</p>}
 
@@ -324,6 +334,7 @@ export function FleetDocumentIntake({ error, saveError, saving, vehicleFields, o
         </div>
       </div>
       {preview && <FleetDocumentPreview document={preview} onClose={() => setPreview(null)} />}
+      {readingReview.dialog}
     </div>
   );
 }

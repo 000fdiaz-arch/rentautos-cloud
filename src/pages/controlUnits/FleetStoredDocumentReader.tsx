@@ -7,6 +7,8 @@ import { detectFleetUnitFromFileNames } from "./fleetVehicleFileNames";
 import { FLEET_DOCUMENT_DATA_COLUMNS, type FleetDocumentDataKey } from "./fleetDocumentDataRules";
 import type { UnitFormState } from "./controlUnitsRules";
 import "./FleetStoredDocumentReader.css";
+import { FleetDocumentReviewCancelled, type FleetDocumentAnalysisReport } from "./fleetDocumentAnalysisRules";
+import { useFleetDocumentReadingReview, FleetDocumentReadingSummary } from "./FleetDocumentReadingReview";
 
 type Props = {
   unit: ControlUnitRow; form: UnitFormState; autoRead?: boolean;
@@ -15,6 +17,7 @@ type Props = {
   onSaved: (row: ControlUnitRow) => void;
   onBusyChange: (busy: boolean) => void;
   onComplete: () => void;
+  onAnalysisReport?: (report: FleetDocumentAnalysisReport) => void;
 };
 
 export function FleetStoredDocumentReader(props: Props) {
@@ -22,6 +25,8 @@ export function FleetStoredDocumentReader(props: Props) {
   const version = useRef(0), locked = useRef(false);
   const [busy, setBusy] = useState(false), [status, setStatus] = useState(""), [error, setError] = useState("");
   const [progress, setProgress] = useState<number | null>(null);
+  const [readingReport, setReadingReport] = useState<FleetDocumentAnalysisReport | null>(null);
+  const readingReview = useFleetDocumentReadingReview();
   useEffect(() => { props.onBusyChange(busy); }, [busy, props.onBusyChange]);
   useEffect(() => () => { version.current++; latest.current.onBusyChange(false); }, []);
   useEffect(() => {
@@ -40,6 +45,7 @@ export function FleetStoredDocumentReader(props: Props) {
     const currentVersion = version.current, unit = latest.current.unit;
     const active = () => currentVersion === version.current;
     setBusy(true); setError(""); setStatus("Consultando los adjuntos guardados…"); setProgress(0);
+    setReadingReport(null);
     let complete = false;
     try {
       const documents = await loadFleetDocuments(unit.user_id, unit.fleet_id);
@@ -56,7 +62,9 @@ export function FleetStoredDocumentReader(props: Props) {
       }
       const detected = await analyzeFleetVehicleDocuments(files, ({ progress, fileName }) => {
         if (active()) { setProgress(0.15 + progress * 0.75); setStatus(`Leyendo contenido · ${fileName}`); }
-      });
+      }, undefined, { ownerId: unit.user_id,
+        onReport: report => { if (active()) { setReadingReport(report); latest.current.onAnalysisReport?.(report); } },
+        review: report => active() ? readingReview.review(report) : Promise.reject(new FleetDocumentReviewCancelled()) });
       if (!active() || !latest.current.onValidate(detected)) return;
       const skip = (Object.keys(FLEET_DOCUMENT_DATA_COLUMNS) as FleetDocumentDataKey[]).filter(key => latest.current.form[key].trim());
       setStatus("Guardando los datos que faltaban…"); setProgress(0.95);
@@ -66,6 +74,7 @@ export function FleetStoredDocumentReader(props: Props) {
       setStatus(result.savedFields.length ? `${result.savedFields.length} datos guardados desde los adjuntos. No necesitas volver a subirlos.` : "Los datos leídos ya estaban completos. Se conservaron los valores existentes.");
       setProgress(1); complete = true;
     } catch (readingError) {
+      if (readingError instanceof FleetDocumentReviewCancelled) { if (active()) setStatus(readingError.message); return; }
       if (active()) { setError(readingError instanceof Error ? readingError.message : "No se pudieron leer los adjuntos guardados."); setStatus(""); }
     } finally {
       locked.current = false;
@@ -78,5 +87,7 @@ export function FleetStoredDocumentReader(props: Props) {
     <button type="button" className="button primary" disabled={busy} onClick={() => void readStored()}>{busy ? "Leyendo y guardando…" : "Leer adjuntos guardados"}</button>
     {status && <div className="fleet-stored-document-status" role="status">{status}{progress !== null && <progress aria-label="Lectura de adjuntos guardados" max={1} value={progress} />}</div>}
     {error && <p className="error-text fleet-stored-document-status" role="alert">{error}</p>}
+    <FleetDocumentReadingSummary report={readingReport} />
+    {readingReview.dialog}
   </section>;
 }

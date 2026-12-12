@@ -7,6 +7,8 @@ import type { FleetExtractedVehicleData } from "./fleetVehicleDocumentParsing";
 import { detectFleetUnitFromFileNames } from "./fleetVehicleFileNames";
 import { normalizeUnitIdInput, UNIT_GROUP_MAX } from "./controlUnitsRules";
 import "./FleetDocumentsPanel.css";
+import { FleetDocumentReviewCancelled, type FleetDocumentAnalysisReport } from "./fleetDocumentAnalysisRules";
+import { useFleetDocumentReadingReview, FleetDocumentReadingSummary } from "./FleetDocumentReadingReview";
 
 type Props = {
   unitId: string; ownerId: string; fleetId: string; readOnly?: boolean;
@@ -14,11 +16,12 @@ type Props = {
   onBusyChange?: (busy: boolean) => void;
   onPendingChange?: (pending: boolean) => void;
   onAnalysisComplete?: () => void;
+  onAnalysisReport?: (report: FleetDocumentAnalysisReport) => void;
 };
 type PendingDocument = { file: File; key: FleetDocumentKey | ""; message: string };
 const ACCEPT = "application/pdf,image/jpeg,image/png,image/webp,image/heic,image/heif";
 
-export function FleetDocumentsPanel({ unitId, ownerId, fleetId, readOnly = false, onDetectedData, onBusyChange, onPendingChange, onAnalysisComplete }: Props) {
+export function FleetDocumentsPanel({ unitId, ownerId, fleetId, readOnly = false, onDetectedData, onBusyChange, onPendingChange, onAnalysisComplete, onAnalysisReport }: Props) {
   const [documents, setDocuments] = useState<FleetDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -31,6 +34,8 @@ export function FleetDocumentsPanel({ unitId, ownerId, fleetId, readOnly = false
   const [progress, setProgress] = useState<number | null>(null);
   const version = useRef(0);
   const locked = useRef(false);
+  const readingReview = useFleetDocumentReadingReview();
+  const [readingReport, setReadingReport] = useState<FleetDocumentAnalysisReport | null>(null);
   const isBusy = processing || !!busy;
   useEffect(() => { onBusyChange?.(isBusy); }, [isBusy, onBusyChange]);
   useEffect(() => { onPendingChange?.(pending.length > 0); }, [pending.length, onPendingChange]);
@@ -89,6 +94,7 @@ export function FleetDocumentsPanel({ unitId, ownerId, fleetId, readOnly = false
     const currentVersion = version.current;
     const active = () => currentVersion === version.current;
     setProcessing(true); setError(""); setProgress(0); setStatus("Leyendo y clasificando documentos…");
+    setReadingReport(null);
     const identified = new Map<File, FleetDocumentKey>();
     let extracted: FleetExtractedVehicleData = {};
     let readError = "";
@@ -97,8 +103,13 @@ export function FleetDocumentsPanel({ unitId, ownerId, fleetId, readOnly = false
       try {
         extracted = await analyzeFleetVehicleDocuments(files, ({ progress, fileName }) => {
           if (active()) { setProgress(progress); setStatus(`Leyendo y clasificando · ${fileName}`); }
-        }, (file, key) => { identified.set(file, key); });
-      } catch {
+        }, (file, key) => { identified.set(file, key); }, {
+          ownerId, onReport: report => { if (active()) { setReadingReport(report); onAnalysisReport?.(report); } },
+          review: report => active() ? readingReview.review(report) : Promise.reject(new FleetDocumentReviewCancelled())
+        });
+      } catch (error) {
+        if (error instanceof FleetDocumentReviewCancelled) { if (active()) setStatus(error.message); return; }
+        identified.clear();
         readError = "No se pudo completar la lectura automática. Revisa los archivos pendientes.";
       }
       if (!active()) return;
@@ -156,6 +167,7 @@ export function FleetDocumentsPanel({ unitId, ownerId, fleetId, readOnly = false
       </label>
     </div>}
     {status && <div className="fleet-documents-batch-status" role="status"><span>{status}</span>{progress !== null && <progress aria-label="Lectura de documentos" max={1} value={progress} />}</div>}
+    <FleetDocumentReadingSummary report={readingReport} />
     {loading && <p role="status">Cargando documentos...</p>}
     {error && <div role="alert"><p className="error-text">{error}</p><button type="button" className="button ghost small" disabled={isBusy} onClick={() => setRetry((value) => value + 1)}>Volver a cargar</button></div>}
     {pending.length > 0 && <div className="fleet-documents-pending"><strong>Archivos por revisar ({pending.length})</strong>{pending.map((item, index) => <div className="fleet-documents-pending-row" key={`${item.file.name}:${index}`}>
@@ -198,5 +210,6 @@ export function FleetDocumentsPanel({ unitId, ownerId, fleetId, readOnly = false
     })}</div>
     <div className="fleet-documents-note"><span aria-hidden="true">▣</span><div><strong>Documentos privados</strong><p>Los adjuntos se guardan al cargarlos y quedan disponibles para próximas consultas. Solo los usuarios con acceso a Autos pueden verlos.</p></div></div>
     {preview && <FleetDocumentPreview document={preview} onClose={() => setPreview(null)} />}
+    {readingReview.dialog}
   </div>;
 }

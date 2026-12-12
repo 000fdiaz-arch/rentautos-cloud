@@ -10,6 +10,7 @@ import { FleetPendingDataModal } from "./FleetPendingDataModal";
 import { getPendingFleetFields, type PendingFleetField } from "./fleetPendingFields";
 import { FleetStoredDocumentReader } from "./FleetStoredDocumentReader";
 import { FLEET_DOCUMENT_DATA_COLUMNS, type FleetDocumentDataKey } from "./fleetDocumentDataRules";
+import type { FleetDocumentAnalysisReport } from "./fleetDocumentAnalysisRules";
 
 function previewMoney(value: string): string {
   const amount = Number(value);
@@ -25,6 +26,7 @@ function previewTotal(rate: string, managementFee: string): string {
 }
 
 type Props = {
+  dataOwnerUserId?: string | null;
   form: UnitFormState;
   editTarget: ControlUnitRow | null;
   catalogOnly?: boolean;
@@ -45,6 +47,7 @@ type Props = {
 };
 
 export const UnitFormModal = memo(function UnitFormModal({
+  dataOwnerUserId,
   form,
   editTarget,
   catalogOnly = false,
@@ -73,14 +76,15 @@ export const UnitFormModal = memo(function UnitFormModal({
   const [documentsPending, setDocumentsPending] = useState(false);
   const [completionRequested, setCompletionRequested] = useState(false);
   const [pendingFields, setPendingFields] = useState<PendingFleetField[] | null>(null);
+  const [readingReport, setReadingReport] = useState<FleetDocumentAnalysisReport | null>(null);
   const detectedUnitIdRef = useRef("");
 
   useEffect(() => {
     if (!completionRequested || editorBusy) return;
-    const fields = getPendingFleetFields(form, !editTarget);
+    const fields = getPendingFleetFields(form, !editTarget).filter(field => !readingReport?.reviewedFields?.some(reviewed => reviewed === field));
     setPendingFields(fields.length ? fields : null);
     setCompletionRequested(false);
-  }, [completionRequested, editorBusy, form, editTarget]);
+  }, [completionRequested, editorBusy, form, editTarget, readingReport]);
 
   function applyDetectedUnitId(unitId: string): boolean {
     if (editTarget) return false;
@@ -145,6 +149,8 @@ export const UnitFormModal = memo(function UnitFormModal({
         <div className="modal-body">
           {!editTarget ? (
             <FleetDocumentIntake
+              ownerId={dataOwnerUserId}
+              onAnalysisReport={setReadingReport}
               error={documentDuplicateError}
               saveError={error}
               saving={saving}
@@ -203,6 +209,7 @@ export const UnitFormModal = memo(function UnitFormModal({
           {!catalogOnly && detailsTab === "vehicle" && (
             <>
             <FleetStoredDocumentReader unit={editTarget} form={form}
+              onAnalysisReport={setReadingReport}
               autoRead={autoReadStoredDocuments && !storedAutoConsumed}
               onAutoReadStarted={() => setStoredAutoConsumed(true)}
               onValidate={validateExtractedVehicleData}
@@ -229,7 +236,7 @@ export const UnitFormModal = memo(function UnitFormModal({
           )}
 
           {!catalogOnly && detailsTab === "documents" && editTarget && (
-            <FleetDocumentsPanel unitId={editTarget.unit_id} ownerId={editTarget.user_id} fleetId={editTarget.fleet_id} onDetectedData={applyExtractedVehicleData} onBusyChange={setDocumentsBusy} onPendingChange={setDocumentsPending} onAnalysisComplete={() => setCompletionRequested(true)} />
+            <FleetDocumentsPanel unitId={editTarget.unit_id} ownerId={editTarget.user_id} fleetId={editTarget.fleet_id} onDetectedData={applyExtractedVehicleData} onBusyChange={setDocumentsBusy} onPendingChange={setDocumentsPending} onAnalysisComplete={() => setCompletionRequested(true)} onAnalysisReport={setReadingReport} />
           )}
 
           {(catalogOnly || detailsTab === "catalog") && (
@@ -304,7 +311,7 @@ export const UnitFormModal = memo(function UnitFormModal({
         </div>
       </div>
     </div>
-    {pendingFields && <FleetPendingDataModal form={form} fields={pendingFields} editTarget={editTarget} groups={groups} onFormChange={onFormChange} onUnitIdChange={onUnitIdChange} onClose={() => setPendingFields(null)} />}
+    {pendingFields && <FleetPendingDataModal form={form} fields={pendingFields} editTarget={editTarget} groups={groups} onFormChange={onFormChange} onUnitIdChange={onUnitIdChange} onClose={() => setPendingFields(null)} readingReport={readingReport} />}
     </>
   );
 });

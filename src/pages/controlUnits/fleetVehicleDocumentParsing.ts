@@ -153,6 +153,15 @@ export function mergeFleetVehicleData(
   return merged;
 }
 
+export function resolveFocusedFleetField(
+  field: "chassis_serial" | "transmission",
+  readings: readonly { text: string; confidence: number }[]
+): string | undefined {
+  if (readings.length < 2 || readings.some(reading => !Number.isFinite(reading.confidence) || reading.confidence < 75)) return;
+  const values = readings.map(reading => extractFleetVehicleDataFromText(reading.text)[field]);
+  return values[0] && values.every(value => value === values[0]) ? values[0] : undefined;
+}
+
 export function hasCoreFleetVehicleData(data: FleetExtractedVehicleData): boolean {
   return Boolean(
     data.brand_model &&
