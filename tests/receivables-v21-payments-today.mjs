@@ -170,6 +170,18 @@ try {
   await page.waitForFunction(() => JSON.parse(document.querySelector("pre").textContent).ready && JSON.parse(document.querySelector("pre").textContent).payments.length === 1);
   assert.equal((await paid.innerText()).includes("$"), false);
   console.log("PASS lectura semanal completa y actualización al editar/anular un pago anterior a hoy, sin mezclarlo con los contadores diarios.");
+  // Initial realtime establishment must close its event gap in the background,
+  // while the first complete result becomes usable without waiting twice.
+  await open();
+  await page.evaluate(() => window.subscribed("SUBSCRIBED"));
+  await respond(0, [receipt("first-verified", 35)]);
+  await waitRequests(2); await ready();
+  assert.equal((await snapshot()).payments[0].id,"first-verified");
+  await page.evaluate(() => { for(let i=0;i<20;i++)window.dispatchEvent(new Event("focus")); });
+  assert.equal(await page.evaluate(() => window.requests.length),2);
+  await respond(1, [receipt("after-subscription", 35)]);
+  await page.waitForFunction(() => JSON.parse(document.querySelector("pre").textContent).payments[0]?.id === "after-subscription");
+  console.log("PASS primer resultado disponible antes de la comprobación de suscripción, sin duplicados por eventos de foco.");
   assert.deepEqual(pageErrors, []); assert.deepEqual(external, []);
   console.log("PASS cambios durante paginación: reinicia la lectura completa; denegaciones de permiso no se disfrazan de cero abonos ni se reintentan como fallos temporales.");
 } finally { await browser.close(); }

@@ -16,7 +16,7 @@ const built=await build({stdin:{contents,resolveDir:process.cwd(),loader:'tsx'},
  export async function loadCloudCollectionClosures(){return {}}export async function loadCloudLatestPaymentsForReceivableTargets(){return []}
  export async function syncCloudStreetManagementDelta(){window.forbidden.push('delta');throw Error('Unexpected legacy write')}
  `:`export{PAGE_SIZE,withCloudRetry,dedupeLoad,hasRowChanged}from ${JSON.stringify(path.resolve('src/cloud/cloudClient.ts'))};
- export function getCloudClient(){return{rpc(name,args){if(name==='clear_cxc_v21_management')return new Promise(resolve=>window.clearRequests.push({args,resolve}));if(name==='read_payment_history_page')return{abortSignal(){return Promise.resolve({data:{payments:[],total:0},error:null})}};throw Error('Unexpected RPC '+name)},from(table){window.forbidden.push(table);throw Error('Legacy table write forbidden')}}}
+ export function getCloudClient(){return{rpc(name,args){if(name==='read_cxc_v21_payment_snapshot')return{abortSignal(){return Promise.resolve({data:null,error:{code:'PGRST202',message:'Snapshot RPC not installed in legacy fixture'},status:404})}};if(name==='clear_cxc_v21_management')return new Promise(resolve=>window.clearRequests.push({args,resolve}));if(name==='read_payment_history_page')return{abortSignal(){return Promise.resolve({data:{payments:[],total:0},error:null})}};throw Error('Unexpected RPC '+name)},from(table){window.forbidden.push(table);throw Error('Legacy table write forbidden')}}}
  `}));
 }}]});
 const js=built.outputFiles.find(f=>f.path.endsWith('.js')).text,css=built.outputFiles.find(f=>f.path.endsWith('.css')).text;

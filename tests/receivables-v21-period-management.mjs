@@ -39,7 +39,7 @@ const built=await build({stdin:{contents,resolveDir:process.cwd(),loader:"tsx"},
  export async function syncCloudStreetManagementDelta(){window.financialWrites.push("management");throw Error("Forbidden write")}
  `:`
  export {PAGE_SIZE,withCloudRetry,dedupeLoad,hasRowChanged}from ${JSON.stringify(path.resolve("src/cloud/cloudClient.ts"))};
- export function getCloudClient(){return{rpc(name,args){if(name!=="read_payment_history_page")throw Error("Unexpected RPC "+name);
+ export function getCloudClient(){return{rpc(name,args){if(name==='read_cxc_v21_payment_snapshot')return{abortSignal(){return Promise.resolve({data:null,error:{code:'PGRST202',message:'Snapshot RPC not installed in legacy fixture'},status:404})}};if(name!=="read_payment_history_page")throw Error("Unexpected RPC "+name);
  return{abortSignal(signal){window.historyRequests.push(args);return new Promise(resolve=>{
  const finish=()=>{if(window.failReads)return resolve({data:null,error:{code:"42501",message:"Read failed"},status:403});
  const f=args.p_filters;const data=window.sourcePayments.filter(p=>p.dateApplied>=f.dateFrom&&p.dateApplied<=f.dateTo&&(!f.clientId||p.clientId===f.clientId));

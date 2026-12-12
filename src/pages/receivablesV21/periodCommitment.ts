@@ -5,7 +5,7 @@ import { paymentsByReceivableClient } from "./collectionContactSummary";
 
 export type CommitmentPeriod = { start: string; end: string; next: string | null };
 export type CollectionRequirement = {
-  status: "due" | "fulfilled" | "checking";
+  status: "due" | "fulfilled" | "checking" | "review";
   reason: "rent" | "charges" | "covered" | "not_due" | "no_balance" | "no_schedule" | "verification";
   period?: CommitmentPeriod; amount: number; paid: number; remaining: number;
 };
@@ -63,7 +63,7 @@ export function collectionRequirements(rows: ReceivableRow[], clients: Client[],
   const result = new Map<string, CollectionRequirement>();
   for (const row of rows) {
     if (!Number.isFinite(row.totalPending) || !Number.isFinite(row.totalOtherCharges)) {
-      result.set(row.id, { status: "checking", reason: "verification", amount: 0, paid: 0, remaining: 0 }); continue;
+      result.set(row.id, { status: "review", reason: "verification", amount: 0, paid: 0, remaining: 0 }); continue;
     }
     const client = byId.get(row.id), config = configs[row.id];
     const { regular, otherDue } = regularBalance(row, client, settings);
@@ -93,7 +93,7 @@ export function collectionRequirements(rows: ReceivableRow[], clients: Client[],
     }
     // The stored balance is AFTER payment; do not waive a small remaining balance twice.
     const amount = Math.min(cents(config.amount), regular + paid), remaining = Math.max(0, amount - paid);
-    result.set(row.id, { status: remaining === 0 ? "fulfilled" : unclassified ? "checking" : "due", reason: remaining === 0 ? "covered" : unclassified ? "verification" : "charges", period,
+    result.set(row.id, { status: remaining === 0 ? "fulfilled" : unclassified ? "review" : "due", reason: remaining === 0 ? "covered" : unclassified ? "verification" : "charges", period,
       amount: amount / 100, paid: paid / 100, remaining: remaining / 100 });
   }
   return result;

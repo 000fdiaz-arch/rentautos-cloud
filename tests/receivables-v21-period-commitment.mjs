@@ -23,7 +23,7 @@ assert.equal(resolve([receipt("discount",20,"2026-12-07",{paymentMethod:"Descuen
 assert.equal(resolve([receipt("rental",20,"2026-12-07",{paymentContext:"provisional_rental"})]).status,"due");
 assert.equal(resolve([receipt("wrong",20,"2026-12-07",{clientId:"other",clientName:"Otro cliente"})]).status,"due");
 assert.equal(resolve([receipt("rent-only",0,"2026-12-07",{amountReceived:20,appliedToRent:20,centavosAhorro:0,otherChargesApplied:undefined})]).remaining,20);
-assert.equal(resolve([receipt("unknown",0,"2026-12-07",{otherChargesApplied:undefined})]).status,"checking");
+assert.equal(resolve([receipt("unknown",0,"2026-12-07",{otherChargesApplied:undefined})]).status,"review");
 assert.equal(resolve([receipt("event",0,"2026-12-07",{otherChargesApplied:undefined,otherChargesRetentionEvent:{appliedAmount:20}})]).status,"fulfilled");
 assert.equal(resolve([receipt("double",20,"2026-12-07",{otherChargesRetentionEvent:{appliedAmount:20}})]).paid,20);
 assert.equal(resolve([receipt("mora",20,"2026-12-07",{otherChargesApplied:[{label:"RECARGO MORA",amount:20}]})]).remaining,20);

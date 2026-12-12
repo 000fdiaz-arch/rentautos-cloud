@@ -28,6 +28,7 @@ assert(!evaluate({record:complete,confirmed:complete}).blocked);
 assert(evaluate({record:{...complete,supportNote:"   "},confirmed:{...complete,supportNote:"   "}}).blocked);
 assert(evaluate({record:complete,confirmed:complete,loaded:false}).blocked);
 assert(evaluate({requirement:{...due,status:"checking"}}).blocked);
+assert(!evaluate({requirement:{...due,status:"review"}}).blocked,"A payment needing review must not trap navigation in a perpetual loading state");
 assert(!evaluate({requirement:{...due,status:"fulfilled"}}).blocked);
 assert(evaluate({requirement:{...due,status:"fulfilled"},saveError:true}).blocked);
 const route={...pending,isRouteTagged:true,supportNote:"Cobrar en ruta; cliente no responde."};

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { supabase } from "../../lib/supabase";
 import { formatCurrency } from "../../format";
@@ -7,68 +7,29 @@ import { formatRouteDateTime } from "../../routeTimeUrgency";
 import "../routeTimeUrgency.css";
 import { isLocalContactCopy } from "./contactCopyMode";
 import { unitInPortfolio, type CollectorPortfolios } from "./collectorPortfolio";
-import { readRoutePaymentReviews, saveRoutePaymentDecision } from "./routePaymentReviewData";
+import { saveRoutePaymentDecision } from "./routePaymentReviewData";
+import { useRoutePaymentReviews, type RoutePaymentReviewRead } from "./useRoutePaymentReviews";
 import { validateRoutePaymentDecision, type RoutePaymentReview, type RoutePaymentDecision } from "./routePaymentReview";
 import "./routePaymentReview.css";
 
 type Snapshot = { key: string; rows: RoutePaymentReview[]; status: "loading" | "ready" | "error"; failure?: string };
-type Props = { owner?: string | null; identity: string; scope: string; config: CollectorPortfolios; admin: boolean; readOnly?: boolean; children: ReactNode };
-export function RoutePaymentReviewGate({ owner, identity, scope, config, admin, readOnly = false, children }: Props) {
-  const key = `${owner ?? ""}:${identity}:${scope}:${JSON.stringify(config)}`;
+type Props = { owner?: string | null; identity: string; scope: string; config: CollectorPortfolios; admin: boolean; readOnly?: boolean; reviewRead?: RoutePaymentReviewRead; children: ReactNode };
+export function RoutePaymentReviewGate({ owner, identity, scope, config, admin, readOnly = false, reviewRead, children }: Props) {
+  const key = `${owner ?? ""}:${identity}`;
   const enabled = Boolean(owner && supabase);
-  const [snapshot, setSnapshot] = useState<Snapshot>({ key: "", rows: [], status: "loading" });
+  const ownRead = useRoutePaymentReviews(owner, identity, !reviewRead);
+  const snapshot = reviewRead ?? ownRead;
   const [adminOpen, setAdminOpen] = useState(false);
   const [revision, setRevision] = useState(0);
-  const refreshRef = useRef<() => Promise<void>>(async () => {});
-  useEffect(() => {
-    if (!enabled || !owner) return;
-    let stopped = false, running = false, queued = false;
-    let controller: AbortController | undefined;
-    let timer: number | undefined;
-    setSnapshot({ key, rows: [], status: "loading" });
-    const refresh = async () => {
-      if (stopped) return;
-      if (running) { queued = true; return; }
-      running = true; controller = new AbortController();
-      try {
-        const rows = await readRoutePaymentReviews(owner, AbortSignal.any([controller.signal, AbortSignal.timeout(25000)]));
-        if (!stopped) setSnapshot({ key, rows: rows.filter(row => unitInPortfolio(row.unitId, scope, config)), status: "ready" });
-      } catch (failure) {
-        if (!stopped && !controller.signal.aborted) {
-          const error = failure as { code?: string; message?: string; name?: string };
-          const category = /timeout|abort/i.test(`${error?.name} ${error?.message}`) ? "timeout" : /jwt|auth|token|permission/i.test(error?.message ?? "") ? "access" : "read";
-          const code = String(error?.code ?? "unknown").replace(/[^a-zA-Z0-9_]/g, "").slice(0, 24);
-          console.warn(`[Cuentas 2.1] Revisión de pagos sin comprobar: ${category}; code=${code}`);
-          setSnapshot(current => ({ key, rows: current.key === key ? current.rows : [], status: "error", failure: `${category}:${code}` }));
-        }
-      } finally {
-        running = false;
-        if (!stopped && queued) { queued = false; void refresh(); }
-      }
-    };
-    refreshRef.current = refresh;
-    const changed = () => { window.clearTimeout(timer); timer = window.setTimeout(() => { void refresh(); }, 200); };
-    void refresh();
-    let channel = supabase?.channel(`cxc-v21-route-payments:${owner}:${identity}:${scope}`);
-    for (const table of ["payments_cloud", "route_payment_reports", "active_route_items_cloud", "cxc_v21_route_payment_decisions", "receivables_portfolios_cloud"]) {
-      channel = channel?.on("postgres_changes", { event: "*", schema: "public", table, filter: `user_id=eq.${owner}` }, changed);
-    }
-    channel?.subscribe();
-    const interval = window.setInterval(changed, 20000);
-    window.addEventListener("focus", changed); window.addEventListener("online", changed); window.addEventListener("storage", changed);
-    return () => { stopped = true; controller?.abort(); window.clearTimeout(timer); window.clearInterval(interval);
-      window.removeEventListener("focus", changed); window.removeEventListener("online", changed); window.removeEventListener("storage", changed);
-      if (channel) void supabase?.removeChannel(channel); };
-  }, [enabled, owner, key, identity, scope, config]);
-  const retry = useCallback(() => { void refreshRef.current(); }, []);
+  const retry = () => { void snapshot.refresh(); };
   const save = async (review: RoutePaymentReview, decision: RoutePaymentDecision) => {
     if (!owner || readOnly) throw new Error("No tienes permiso para guardar esta revisión.");
     await saveRoutePaymentDecision(owner, review, decision);
     setRevision(value => value + 1);
-    await refreshRef.current();
+    await snapshot.refresh();
   };
   if (!enabled) return <>{children}</>;
-  const current: Snapshot = snapshot.key === key ? snapshot : { key, rows: [], status: "loading" };
+  const current: Snapshot = snapshot.key === key ? { ...snapshot, rows: snapshot.rows.filter(row => unitInPortfolio(row.unitId, scope, config)) } : { key, rows: [], status: "loading" };
   const force = !admin && !readOnly;
   const needsAttention = current.status !== "ready" || current.rows.length > 0;
   const open = needsAttention && (force || adminOpen);

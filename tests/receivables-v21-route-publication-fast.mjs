@@ -39,7 +39,7 @@ const built=await build({stdin:{contents,resolveDir:process.cwd(),loader:'tsx'},
  reviews: 'export function useRoutePaymentReviews(){return {status:"ready",rows:[],refresh:async()=>{}}}',
  gate: 'export function RoutePaymentReviewGate({children}){return children}',
  supabase: `export const supabaseUrl='https://route.test';export function createEphemeralSupabaseClient(){throw Error('Unexpected auth')}
- export const supabase={rpc(name,args){if(name!=='publish_prepared_route_item_with_confirmation')throw Error('Unexpected mutation '+name);return new Promise(resolve=>window.publications.push({args,resolve}))},
+ export const supabase={rpc(name,args){if(name==='read_cxc_v21_payment_snapshot')return{abortSignal(){return Promise.resolve({data:null,error:{code:'PGRST202',message:'Snapshot RPC not installed in legacy fixture'},status:404})}};if(name!=='publish_prepared_route_item_with_confirmation')throw Error('Unexpected mutation '+name);return new Promise(resolve=>window.publications.push({args,resolve}))},
  channel(){const c={on(type,filter,fn){(window.callbacks[filter.table]??=[]).push(fn);return c},subscribe(){return c}};return c},removeChannel(){return Promise.resolve()}};`,
  client: `export {PAGE_SIZE,withCloudRetry,dedupeLoad,hasRowChanged}from ${JSON.stringify(path.resolve('src/cloud/cloudClient.ts'))};
  export function getCloudClient(){return{rpc(name,args){if(name!=='read_payment_history_page')throw Error('Unexpected RPC '+name);return{abortSignal(){return Promise.resolve({data:{payments:[],total:0},error:null})}}},from(table){throw Error('Unexpected table '+table)}}}`,

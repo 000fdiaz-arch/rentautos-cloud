@@ -14,7 +14,7 @@ const built = await build({ stdin: { contents, resolveDir: process.cwd(), loader
     builder.onLoad({ filter: /.*/, namespace: "fixture" }, () => ({ resolveDir: process.cwd(), contents: `
       export { PAGE_SIZE, withCloudRetry, dedupeLoad, hasRowChanged } from ${JSON.stringify(path.resolve("src/cloud/cloudClient.ts").replaceAll("\\", "/"))};
       export function getCloudClient(){return {
-        rpc(name,args){
+        rpc(name,args){if(name==='read_cxc_v21_payment_snapshot')return{abortSignal(){return Promise.resolve({data:null,error:{code:'PGRST202',message:'Snapshot RPC not installed in legacy fixture'},status:404})}};
           if(name==='read_control_units_snapshot')return Promise.resolve({data:{version:1,owner:args.p_user_id,rows:window.historyFleet},error:null});
           if(name==='read_payment_history_page')return {abortSignal(signal){
             if(!args.p_filters.clientId)return Promise.resolve({data:{payments:[],total:0},error:null});

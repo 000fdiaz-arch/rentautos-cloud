@@ -2,10 +2,10 @@ import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 const tests = [
   "unit-attention", "unit-attention-ui", "search-review-advance", "contacted-advance", "period-commitment", "period-management", "unpaid-balance",
-  "payments-today", "contact-copy", "contact-copy-refresh", "daily-contact", "shift-access", "contact-filters",
+  "payments-today", "parallel-payments", "payment-snapshot", "payment-snapshot-db", "payment-snapshot-ui", "startup", "contact-copy", "contact-copy-refresh", "daily-contact", "shift-access", "contact-filters",
   "portfolios", "portfolios-cloud", "portfolios-db", "clear-management-db", "clear-management-ui", "clear-portfolio-db", "clear-portfolio-ui", "production-contacts", "next-action", "operational-review",
   "unit-status", "payment-history", "weekly-rent", "no-inner-scroll", "aging-access",
-  "route-payment-review-db", "route-payment-review-ui", "route-payment-review-local", "route-payment-amounts", "route-card-compatibility", "route-publication-fast", "route-publication-confirmation-db", "route-production-adapter"
+  "route-payment-review-db", "route-payment-review-ui", "route-payment-review-local", "route-payment-amounts", "route-card-compatibility", "route-publication-fast", "route-publication-confirmation-db"
 ].map(name => `tests/receivables-v21-${name}.mjs`).concat("tests/receivables-aging-report.mjs");
 const queue = [...tests], results = [];
 await fs.mkdir("artifacts", { recursive: true });

@@ -2,11 +2,12 @@ import type { CollectionContactFilter, CollectionContactSummary } from "./collec
 import "./collectionContactCounters.css";
 import type { ContactShiftAccess } from "./contactShiftAccess";
 
-export function ReceivablesContactCounters({ summary, paymentsReady, paymentError, onRetry, activeFilter = "all", onFilterChange, shiftAccess, collectionsReady = true }: {
+export function ReceivablesContactCounters({ summary, paymentsReady, paymentError, onRetry, activeFilter = "all", onFilterChange, shiftAccess, collectionsReady = true, paymentReviewUnits = [] }: {
   summary: CollectionContactSummary; paymentsReady: boolean; paymentError?: string; onRetry?: () => void;
   activeFilter?: CollectionContactFilter; onFilterChange?: (filter: CollectionContactFilter) => void;
   shiftAccess?: ContactShiftAccess;
   collectionsReady?: boolean;
+  paymentReviewUnits?: string[];
 }) {
   return <section className="ar-contact-counters" aria-label="Resumen de contactos de hoy">
     <div className="ar-contact-counter-group" role="group" aria-label="Contactos pendientes por turno" title="Unidades activas de la cartera pendientes de gestión, sin marcar el check de hoy. Las que ya figuran como Contactado no vuelven a asignarse.">
@@ -34,6 +35,7 @@ export function ReceivablesContactCounters({ summary, paymentsReady, paymentErro
         <button type="button" className="ar-contact-counter" aria-pressed={activeFilter === "contactedUnpaidWithoutBalance"} onClick={() => onFilterChange?.("contactedUnpaidWithoutBalance")} disabled={!paymentsReady} aria-label={paymentsReady ? `Contactado, no pagó hoy, renta al día: ${summary.contactedUnpaidWithoutBalance}` : "Contactado, no pagó hoy, renta al día: verificando abonos"} title="Contactados sin pago aplicado hoy y sin saldo pendiente de renta, aunque tengan otros cargos, multas o boletas."><strong>{paymentsReady ? summary.contactedUnpaidWithoutBalance : "…"}</strong><span>No pagó hoy<br /><b>Renta al día</b></span></button>
       </div>
     </div>
+    {paymentReviewUnits.length > 0 ? <p className="ar-contact-counter-error" role="status">Pagos por revisar: {paymentReviewUnits.join(", ")}. Estas unidades quedan fuera de los pendientes hasta confirmar el desglose de sus pagos.</p> : null}
     {paymentError ? <p className="ar-contact-counter-error" role="alert">{paymentError} <button type="button" onClick={onRetry}>Reintentar</button></p> : null}
   </section>;
 }

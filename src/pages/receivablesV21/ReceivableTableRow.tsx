@@ -788,7 +788,8 @@ function ReceivableTableRowComponent({
     const outstandingTickets = Math.max(0, row.outstandingTicketAmount ?? 0);
     const totalOutstandingBalance = totalRentBalance + Math.max(0, row.totalOtherCharges) + outstandingFines + outstandingTickets;
     const noManagement = isOperationallyActive && collectionRequirement?.status === "fulfilled";
-    const checkingCommitment = isOperationallyActive && collectionRequirement?.status === "checking";
+    const reviewingPayment = isOperationallyActive && collectionRequirement?.status === "review";
+    const checkingCommitment = isOperationallyActive && (collectionRequirement?.status === "checking" || reviewingPayment);
     const commitmentCovered = noManagement && collectionRequirement?.reason === "covered";
     const overdueRentLetters = pendingRentLettersLabel(row.overdueBalance, row.rentAmount);
     const visibleRiskSignals = riskSignals.filter(signal => signal.category !== "tenure");
@@ -808,7 +809,7 @@ function ReceivableTableRowComponent({
         : !review.gpsReviewed && !review.billingGroupAbsent ? "Revisa el GPS y verifica que no tenga un grupo de facturación creado."
           : !review.gpsReviewed ? "Falta revisar el GPS de la unidad." : "Falta confirmar que no tenga un grupo de facturación creado.", tone: "review" }
       : checkingCommitment
-        ? { title: "Comprobando el compromiso del período", message: "Falta confirmar la aplicación de los pagos. El saldo acumulado no se toma como cuota exigible.", tone: "review" }
+        ? { title: reviewingPayment ? "Pago pendiente de revisión" : "Comprobando el compromiso del período", message: reviewingPayment ? "Los pagos ya se cargaron. Revisa su desglose antes de solicitar el compromiso de esta unidad." : "Falta confirmar la aplicación de los pagos. El saldo acumulado no se toma como cuota exigible.", tone: "review" }
       : noManagement
         ? { title: commitmentCovered ? "Compromiso del período cumplido" : collectionRequirement?.reason === "no_balance" ? "Sin cobro pendiente" : "Sin gestión requerida", message: commitmentCovered ? `Renta al día. Otros cargos: ${formatCurrency(collectionRequirement!.paid)} de ${formatCurrency(collectionRequirement!.amount)} cubiertos en este período.`
           : collectionRequirement?.reason === "not_due" ? "Renta al día. No hay una cuota de otros cargos exigible ahora." : "Esta unidad está al día.", tone: "clear" }
@@ -1042,8 +1043,8 @@ function ReceivableTableRowComponent({
                   : isOperationallyActive && !noManagement && !checkingCommitment && totalOutstandingBalance > 0 && !contactUrl ? <span className="ar-collector-no-phone">Sin teléfono registrado</span> : null}
               </div>
               {noManagement || checkingCommitment ? <div className={`ar-period-management-status ${noManagement ? "is-covered" : ""}`} role="status">
-                <strong>{checkingCommitment ? "Verificando pagos del período" : commitmentCovered ? "Renta y compromiso al día" : "No hay cobro exigible en este período"}</strong>
-                <p>{checkingCommitment ? "No se solicitará una gestión basándose solo en el saldo acumulado mientras se comprueban los pagos." : "Esta unidad no se incluye en los contactos pendientes ni bloquea los turnos."}</p>
+                <strong>{reviewingPayment ? "Revisar el desglose de los pagos" : checkingCommitment ? "Verificando pagos del período" : commitmentCovered ? "Renta y compromiso al día" : "No hay cobro exigible en este período"}</strong>
+                <p>{reviewingPayment ? "Esta unidad no se incluye en los pendientes. Puedes consultar sus pagos y continuar con las demás unidades." : checkingCommitment ? "No se solicitará una gestión basándose solo en el saldo acumulado mientras se comprueban los pagos." : "Esta unidad no se incluye en los contactos pendientes ni bloquea los turnos."}</p>
                 {collectionRequirement?.period && collectionRequirement.reason !== "not_due" ? <span>{formatDate(new Date(collectionRequirement.period.start + "T12:00:00"))} — {formatDate(new Date(collectionRequirement.period.end + "T12:00:00"))}</span> : null}
                 {noManagement && collectionRequirement?.period?.next ? <small>Próximo compromiso: {formatDate(new Date(collectionRequirement.period.next + "T12:00:00"))}</small> : null}
               </div> : null}

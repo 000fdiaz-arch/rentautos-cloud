@@ -1,5 +1,5 @@
 import "./receivablesV21/productionSnapshot.css";
-import RouteSearchPage, { type RouteSearchPageProps } from "./RouteSearchLegacyPage";
+import type { RouteSearchPageProps } from "./RouteSearchLegacyPage";
 import "./receivablesV21/receivablesResponsive.css";
 import "./receivablesV21/receivablesSingleUnit.css";
 import { COLLECTION_CONTACT_FILTER_LABELS, collectionContactOverview, paymentsTodayByClient, resolveDailyContactAttempts, type CollectionContactFilter } from "./receivablesV21/collectionContactSummary";
@@ -16,10 +16,10 @@ import { CollectorPortfolioManager } from "./receivablesV21/CollectorPortfolioMa
 import { CollectorPortfolioInventory, type PortfolioEditorState } from "./receivablesV21/CollectorPortfolioInventory";
 import { CollectorPortfolioHeader } from "./receivablesV21/CollectorPortfolioHeader";
 import { RoutePaymentReviewGate } from "./receivablesV21/RoutePaymentReviewGate";
+import { useRoutePaymentReviews } from "./receivablesV21/useRoutePaymentReviews";
 import { DailyContactCopyNotice } from "./receivablesV21/DailyContactCopyNotice";
 import { contactShiftAccess } from "./receivablesV21/contactShiftAccess";
 import { collectionRequirements, extraCommitmentReads } from "./receivablesV21/periodCommitment";
-import { useCommitmentPayments } from "./receivablesV21/useCommitmentPayments";
 import { isLocalContactCopy, CONTACT_COPY_CHANGED, loadDailyContactAttempts as loadCloudDailyContactAttempts,
   saveDailyContactAttempt as saveCloudDailyContactAttempt, clearDailyContactAttempts as clearCloudDailyContactAttempts } from "./receivablesV21/dailyContactCopy";
 import { normalizeReviewValue, operationalReviewProgress } from "./receivablesV21/operationalReview";
@@ -28,7 +28,7 @@ import { FLEET_STATUS_OPTIONS, type FleetStatus, type FleetClientStatusSyncPaylo
 import { getBusinessDateKey } from "../billing";
 import { getRouteWorkItems, routeRentAmountForDay } from "../routeReviewRules";
 import { loadRoutePaymentReports } from "../cloud/routeReportCloudData";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ALL_ACTIVE_ROUTE_FILTER,
   activeRouteFilterLabel,
@@ -150,6 +150,7 @@ import {
   type ReceivablesWorkflowTab
 } from "./receivablesV21/receivablesPageRules";
 
+const RouteSearchPage = lazy(() => import("./RouteSearchLegacyPage"));
 const RECEIVABLES_PERF_LOGS_ENABLED = import.meta.env.VITE_PERF_LOGS === "1";
 const STREET_MANAGEMENT_SAVE_DEBOUNCE_MS = 650;
 
@@ -481,6 +482,7 @@ export default function ReceivablesV21Page(props: Props) {
   const identity = `${routePermissions?.currentUserId ?? ""}:${routePermissions?.currentUserEmail ?? ""}`;
   const canOrganize = isAdmin && !props.readOnly;
   const portfolios = useCollectorPortfolios(props.dataOwnerUserId, identity, canOrganize);
+  const reviewRead = useRoutePaymentReviews(props.dataOwnerUserId, identity);
   const portfolioConfig = portfolios.data;
   const [organizing, setOrganizing] = useState<PortfolioEditorState>(false);
   const [preview, setPreview] = useState<{ identity: string; scope: PortfolioScope }>({ identity, scope: "all" });
@@ -509,7 +511,7 @@ export default function ReceivablesV21Page(props: Props) {
   if (!scope) return <section className="panel ar-ledger-panel ar-ledger-panel--essential" aria-label="Cuentas por cobrar">
     <div className="ar-empty-results" role="status"><strong>No tienes una cartera asignada</strong><span>Solicita al administrador que revise la asignación de tu usuario.</span></div>
   </section>;
-  return <RoutePaymentReviewGate owner={props.dataOwnerUserId} identity={identity} scope={scope} config={portfolioConfig} admin={isAdmin} readOnly={props.readOnly}>
+  return <RoutePaymentReviewGate owner={props.dataOwnerUserId} identity={identity} scope={scope} config={portfolioConfig} admin={isAdmin} readOnly={props.readOnly} reviewRead={reviewRead}>
     <PortfolioReceivablesV21Page key={`${identity}:${props.dataOwnerUserId ?? "local"}:${scope}:${portfolios.revision}`} {...props}
     clients={clients} payments={payments} portfolioScope={scope} portfolioConfig={portfolioConfig} portfolioRevision={portfolios.revision} onOrganizePortfolios={canOrganize ? () => setOrganizing({ status: "loading", groups: [], attempt: 0 }) : undefined}
     onPortfolioChange={value => setPreview({ identity, scope: value })} />
@@ -1341,12 +1343,12 @@ function PortfolioReceivablesV21Page({
   }
   const rentWeek = useMemo(() => currentRentWeek(todayDateKey), [todayDateKey]);
   const weeklyPaymentsFrom = baseRows.some(row => row.hasActiveClient && row.plan === "daily") ? rentWeek.start : todayDateKey;
-  const paymentsToday = usePaymentsToday(dataOwnerUserId, todayDateKey, receivablePayments, weeklyPaymentsFrom);
   const commitmentReads = useMemo(() => extraCommitmentReads(baseRows, clients, otherChargesRetentionByClient ?? {}, todayDateKey, weeklyPaymentsFrom, lateFeeSettings), [baseRows, clients, otherChargesRetentionByClient, todayDateKey, weeklyPaymentsFrom, lateFeeSettings]);
-  const commitmentHistory = useCommitmentPayments(dataOwnerUserId, commitmentReads, receivablePayments);
-  const collectionRequirementByClient = useMemo(() => collectionRequirements(baseRows, clients, otherChargesRetentionByClient ?? {}, [...paymentsToday.payments, ...commitmentHistory.payments], todayDateKey,
-    id => paymentsToday.ready && commitmentHistory.ready(id), lateFeeSettings), [baseRows, clients, otherChargesRetentionByClient, paymentsToday.payments, paymentsToday.ready, commitmentHistory.payments, commitmentHistory.ready, todayDateKey, lateFeeSettings]);
+  const paymentsToday = usePaymentsToday(dataOwnerUserId, todayDateKey, receivablePayments, weeklyPaymentsFrom, commitmentReads);
+  const collectionRequirementByClient = useMemo(() => collectionRequirements(baseRows, clients, otherChargesRetentionByClient ?? {}, paymentsToday.payments, todayDateKey,
+    () => paymentsToday.ready, lateFeeSettings), [baseRows, clients, otherChargesRetentionByClient, paymentsToday.payments, paymentsToday.ready, todayDateKey, lateFeeSettings]);
   const collectionsReady = managementReadReady && ![...collectionRequirementByClient].some(([id, requirement]) => requirement.status === "checking" && confirmedManagement[id]?.status !== "contacted");
+  const paymentReviewUnits = useMemo(() => baseRows.filter(row => collectionRequirementByClient.get(row.id)?.status === "review").map(row => row.unitId), [baseRows, collectionRequirementByClient]);
   const paymentTodayByClient = useMemo(() => paymentsTodayByClient(baseRows, paymentsToday.payments, todayDateKey), [baseRows, paymentsToday.payments, todayDateKey]);
   const weeklyRentSummaryByClient = useMemo(() => weeklyRentByClient(baseRows, clients, paymentsToday.payments, todayDateKey), [baseRows, clients, paymentsToday.payments, todayDateKey]);
   const { summary: contactSummary, groups: contactGroups } = useMemo(() => collectionContactOverview(baseRows, confirmedManagement, dailyContactCloudAttemptsByClient, paymentTodayByClient, todayDateKey, collectionRequirementByClient), [baseRows, confirmedManagement, dailyContactCloudAttemptsByClient, paymentTodayByClient, todayDateKey, collectionRequirementByClient]);
@@ -3856,7 +3858,7 @@ function PortfolioReceivablesV21Page({
           <small id="cxc-unit-search-help">Busca dentro de la cartera y del grupo seleccionados. Puedes limpiar la búsqueda para volver al listado.</small>
         </form> : null} />
         {isLocalContactCopy() && dataOwnerUserId ? <DailyContactCopyNotice owner={dataOwnerUserId} date={todayDateKey} /> : null}
-        {workflowTab === "management" ? <ReceivablesContactCounters summary={contactSummary} shiftAccess={shiftAccess} collectionsReady={collectionsReady} paymentsReady={paymentsToday.ready} paymentError={paymentsToday.error || (commitmentHistory.error ? "No se pudo comprobar el historial del compromiso de pago." : "")} onRetry={() => { paymentsToday.retry(); commitmentHistory.retry(); }} activeFilter={contactCounterFilter} onFilterChange={changeContactCounterFilter} /> : null}
+        {workflowTab === "management" ? <ReceivablesContactCounters summary={contactSummary} shiftAccess={shiftAccess} collectionsReady={collectionsReady && contactsReady} paymentsReady={paymentsToday.ready && managementReadReady} paymentReviewUnits={paymentReviewUnits} paymentError={paymentsToday.error} onRetry={paymentsToday.retry} activeFilter={contactCounterFilter} onFilterChange={changeContactCounterFilter} /> : null}
         {managementReadError ? <p className="ar-contact-counter-error" role="alert">No se pudo comprobar la gestión guardada. <button type="button" onClick={() => void loadStreetManagementFromCloud()}>Reintentar gestión</button></p> : null}
         {visibleUnitId && managementSaveErrors[visibleUnitId] && routePermissions?.isAdmin ? <p className="ar-contact-counter-error" role="alert">No se guardó la gestión de la unidad actual. <button type="button" onClick={flushStreetManagementPersist}>Reintentar guardado</button></p> : null}
         {contactReadState.key === contactReadKey && contactReadState.status === "error" ? <p className="ar-contact-counter-error" role="alert">No se pudieron comprobar los checks de hoy. <button type="button" onClick={() => { void loadDailyContactAttemptsFromCloud(true).catch(() => undefined); }}>Reintentar contactos</button></p> : null}
@@ -4001,7 +4003,7 @@ function PortfolioReceivablesV21Page({
             </div>
             {activeRouteError ? <p className="error-text">{activeRouteError}</p> : null}
             {activeRouteMessage ? <p className="hint">{activeRouteMessage}</p> : null}
-            <RouteSearchPage dataOwnerUserId={dataOwnerUserId} clients={clients} payments={payments}
+            <Suspense fallback={<p role="status">Cargando ruta en calle…</p>}><RouteSearchPage dataOwnerUserId={dataOwnerUserId} clients={clients} payments={payments}
               {...routePermissions} readOnly={routePermissions?.readOnly ?? readOnly}
               renderManagementFields={readOnly ? undefined : (item) => <div className="route-collection-management-fields">
                 <label className="route-collection-field">Ruta asignada<input key={item.routeAssignment} defaultValue={item.routeAssignment ?? ""} maxLength={12} onBlur={event => handlePublishedRouteAssignmentChange(item.clientId, event.target.value)} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} /></label>
@@ -4013,7 +4015,7 @@ function PortfolioReceivablesV21Page({
                 <label className="route-collection-field">Prioridad<select value={item.urgency ?? "normal"} onChange={event => handlePublishedRouteUrgencyChange(item.clientId, event.target.value as RouteUrgency)}>
                   <option value="normal">Normal</option><option value="urgent">Urgente</option><option value="very_urgent">Muy urgente</option>
                 </select></label>
-              </div>} />
+              </div>} /></Suspense>
           </div>
         ) : workflowTab === "priority" ? (
           <ReceivablesPriorityList

@@ -25,7 +25,7 @@ export function unitAttention({ row, admin, loaded, record, confirmed, requireme
   }
   if (!requirement || requirement.status === "checking") return { blocked: true, reason: "Comprobando la renta y el compromiso del período." };
   if (record?.isRouteTagged && !routeConfirmed) return { blocked: true, reason: "Completa y confirma el envío a ruta antes de avanzar." };
-  if (requirement.status === "fulfilled") return READY;
+  if (requirement.status === "fulfilled" || requirement.status === "review") return READY;
   if (dailyContacts?.morning?.result === "contacted") return READY;
   if (!confirmed?.supportNote?.trim()) return { blocked: true, reason: "Marca el check de Mañana para avanzar o anota la gestión para enviarla a ruta." };
   if (routeConfirmed || ["contacted", "covered", "paid", "no_answer", "reminder", "call_later"].includes(confirmed.status)) return READY;
