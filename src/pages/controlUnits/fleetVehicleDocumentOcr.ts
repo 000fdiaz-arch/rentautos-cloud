@@ -4,6 +4,7 @@ import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import * as pdfjs from "pdfjs-dist";
 import * as tesseract from "tesseract.js";
 import { classifyFleetVehicleDocumentContent, type FleetVehicleDocumentKind } from "./fleetVehicleDocumentClassification";
+import { readPanapassHandwriting } from "./fleetPanapassHandwriting";
 import {
   extractFleetVehicleDataFromText,
   hasCoreFleetVehicleData,
@@ -199,6 +200,41 @@ async function cropDocumentHeader(imageDataUrl: string, focused: boolean): Promi
   return result;
 }
 
+async function readFocusedEngineSerial(
+  reader: Awaited<ReturnType<typeof tesseract.createWorker>>,
+  imageDataUrl: string,
+  page: tesseract.Page
+): Promise<string | undefined> {
+  const line = page.blocks?.flatMap(block => block.paragraphs.flatMap(paragraph => paragraph.lines))
+    .find(line => extractFleetVehicleDataFromText(line.text).engine_serial);
+  if (!line) return;
+  const originalEngine = extractFleetVehicleDataFromText(line.text).engine_serial!;
+  const originalConfidence = line.words.find(word => word.text.toUpperCase().replace(/[^A-Z0-9]/g, "").includes(originalEngine))?.confidence ?? line.confidence;
+  const image = new Image();
+  image.src = imageDataUrl;
+  await image.decode();
+  const x = Math.max(0, line.bbox.x0 - 8);
+  const y = Math.max(0, line.bbox.y0 - 8);
+  const width = Math.min(image.naturalWidth - x, line.bbox.x1 - x + 8);
+  const height = Math.min(image.naturalHeight - y, line.bbox.y1 - y + 8);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(width * 3);
+  canvas.height = Math.ceil(height * 3);
+  const context = canvas.getContext("2d");
+  if (!context) return;
+  context.drawImage(image, x, y, width, height, 0, 0, canvas.width, canvas.height);
+  try {
+    await reader.setParameters({ tessedit_pageseg_mode: tesseract.PSM.SINGLE_LINE });
+    const focused = await reader.recognize(canvas);
+    if (focused.data.confidence >= originalConfidence) {
+      return extractFleetVehicleDataFromText(focused.data.text).engine_serial;
+    }
+  } finally {
+    canvas.width = canvas.height = 1;
+    await reader.setParameters({ tessedit_pageseg_mode: tesseract.PSM.SPARSE_TEXT });
+  }
+}
+
 export async function analyzeFleetVehicleDocuments(
   files: File[],
   onProgress?: (status: FleetDocumentOcrProgress) => void,
@@ -261,14 +297,23 @@ export async function analyzeFleetVehicleDocuments(
       extracted = mergeFleetVehicleData(extracted, extractFleetVehicleDataFromText(document.embeddedText));
       const needsBody = !hasCoreFleetVehicleData(extracted) || !document.kind ||
         (document.kind === "panapass" && !extracted.panapass_number);
+      let bodyPage: tesseract.Page | undefined;
       if (needsBody) {
-        const recognition = await (await getWorker()).recognize(document.imageDataUrl);
+        const reader = await getWorker();
+        const recognition = await reader.recognize(document.imageDataUrl, {}, { blocks: true });
+        bodyPage = recognition.data;
         const kind = classifyFleetVehicleDocumentContent(`${document.headerText}\n${document.embeddedText}\n${recognition.data.text}`);
         if (kind && kind !== document.kind) {
           document.kind = kind;
           onDocumentIdentified?.(document.file, kind);
         }
-        extracted = mergeFleetVehicleData(extracted, extractFleetVehicleDataFromText(recognition.data.text));
+        const documentData = extractFleetVehicleDataFromText(recognition.data.text);
+        if ((document.kind === "revisado" || document.kind === "registro") && documentData.engine_serial) {
+          // Re-read the detected engine line at higher scale to resolve ambiguous glyphs.
+          const focusedEngine = await readFocusedEngineSerial(reader, document.imageDataUrl, recognition.data);
+          if (focusedEngine) documentData.engine_serial = focusedEngine;
+        }
+        extracted = mergeFleetVehicleData(extracted, documentData);
       }
       if (document.kind === "registro" && !extracted.transmission) {
         const reader = await getWorker();
@@ -282,6 +327,14 @@ export async function analyzeFleetVehicleDocuments(
           if (transmission) { extracted = { ...extracted, transmission }; break; }
         }
         await reader.setParameters({ tessedit_pageseg_mode: tesseract.PSM.SPARSE_TEXT, tessedit_char_whitelist: "" });
+      }
+      if (document.kind === "panapass" && !extracted.panapass_number) {
+        if (bodyPage) {
+          try {
+            const handwritten = await readPanapassHandwriting(document.imageDataUrl, bodyPage);
+            if (handwritten) extracted = { ...extracted, panapass_number: handwritten };
+          } catch (error) { console.warn("No se pudo completar la lectura del número manuscrito de Panapass.", error); }
+        }
       }
       if (document.kind === "panapass" && !extracted.panapass_number) {
         const reader = await getWorker();

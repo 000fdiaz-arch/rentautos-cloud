@@ -103,6 +103,7 @@ export default function ControlUnitsPage({
   const [createOpen, setCreateOpen] = useState<boolean>(false);
   const [editTarget, setEditTarget] = useState<ControlUnitRow | null>(null);
   const [unitEditorMode, setUnitEditorMode] = useState<"full" | "catalog">("full");
+  const [autoReadStoredDocuments, setAutoReadStoredDocuments] = useState(false);
   const [statusTarget, setStatusTarget] = useState<ControlUnitRow | null>(null);
   const [statusDraft, setStatusDraft] = useState<FleetStatus>("activo");
   const [form, setForm] = useState<UnitFormState>({ ...DEFAULT_FORM });
@@ -204,6 +205,7 @@ export default function ControlUnitsPage({
   }, []);
 
   const openCreateDialog = useCallback((): void => {
+    setAutoReadStoredDocuments(false);
     savedCreation.current = null;
     setDocumentDrafts({});
     setForm({ ...DEFAULT_FORM });
@@ -214,6 +216,7 @@ export default function ControlUnitsPage({
   }, []);
 
   const openEditDialog = useCallback((row: ControlUnitRow): void => {
+    setAutoReadStoredDocuments(false);
     savedCreation.current = null;
     setDocumentDrafts({});
     setForm(toFormState(row));
@@ -223,7 +226,13 @@ export default function ControlUnitsPage({
     setEditTarget(row);
   }, []);
 
+  const openCompleteDialog = useCallback((row: ControlUnitRow): void => {
+    openEditDialog(row);
+    setAutoReadStoredDocuments(true);
+  }, [openEditDialog]);
+
   const openCatalogEditDialog = useCallback((row: ControlUnitRow): void => {
+    setAutoReadStoredDocuments(false);
     savedCreation.current = null;
     setDocumentDrafts({});
     setForm(toFormState(row));
@@ -812,7 +821,7 @@ export default function ControlUnitsPage({
           />
         </>
       ) : fleetView === "incomplete" ? (
-        <FleetIncompleteList rows={incompleteRows} totalFleet={displayRows.length} readOnly={readOnly} onEdit={openEditDialog} />
+        <FleetIncompleteList rows={incompleteRows} totalFleet={displayRows.length} readOnly={readOnly} onEdit={openCompleteDialog} />
       ) : fleetView === "retired" ? (
         <RetiredFleetList rows={filteredRetiredRows} readOnly={readOnly} onRestore={openRestoreDialog} onHistory={openHistoryDialog} />
       ) : null}
@@ -892,6 +901,8 @@ export default function ControlUnitsPage({
           form={form}
           editTarget={editTarget}
           catalogOnly={unitEditorMode === "catalog"}
+          autoReadStoredDocuments={autoReadStoredDocuments}
+          onVehicleDataSaved={(saved) => setRows(current => current.map(row => row.fleet_id === saved.fleet_id ? { ...row, ...saved } : row))}
           companies={companyOptions}
           groups={activeFleetGroups}
           saving={saving}

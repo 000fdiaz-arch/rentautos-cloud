@@ -12,6 +12,7 @@ import {
 } from "./clientConstants";
 import { formatPaymentDateKey, operationalToneClass } from "./clientRules";
 import type { ClientDirectoryRow } from "./clientTypes";
+import { OtherChargesDetails } from "./OtherChargesDetails";
 
 type Props = {
   rows: ClientDirectoryRow[];
@@ -149,7 +150,7 @@ export function ClientsDirectoryCards({
 
                 <details className="client-card-details">
                   <summary>
-                    <span>Ver y editar detalles</span>
+                    <span>{readOnly ? "Ver detalles" : "Ver y editar detalles"}</span>
                     <strong>
                       Saldo {formatCurrency(provisionalRental?.balance ?? client.balance)}
                       {!isProvisionalRow ? ` · ${client.installmentsPaid}/${client.installmentsAgreed} cuotas` : ""}
@@ -251,6 +252,7 @@ export function ClientsDirectoryCards({
 
                 <footer className="client-card-actions">
                   <button type="button" className="button primary" onClick={() => onShowClient(client.id)}>Ver cliente</button>
+                  <OtherChargesDetails client={client} />
                   <details className="client-card-actions-menu">
                     <summary>Más acciones</summary>
                     <div>

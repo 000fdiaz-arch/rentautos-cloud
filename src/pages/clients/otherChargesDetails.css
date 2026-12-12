@@ -1,0 +1,38 @@
+.client-charges-modal {
+  width: min(640px, calc(100vw - 32px));
+}
+
+.client-charges-list {
+  margin: 16px 0;
+}
+
+.client-charges-list > div,
+.client-charges-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.client-charges-list dt {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.client-charges-list dt small {
+  color: #64748b;
+}
+
+.client-charges-list dd {
+  margin: 0;
+  flex-shrink: 0;
+  font-weight: 700;
+}
+
+.client-charges-total {
+  border-bottom: 0;
+}

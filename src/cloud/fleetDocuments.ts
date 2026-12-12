@@ -1,4 +1,7 @@
 import { supabase } from "../lib/supabase";
+import type { ControlUnitRow } from "../cloudData";
+import type { FleetExtractedVehicleData } from "../pages/controlUnits/fleetVehicleDocumentParsing";
+import { missingFleetDocumentPatch, type FleetDocumentDataKey } from "../pages/controlUnits/fleetDocumentDataRules";
 
 export const FLEET_DOCUMENT_TYPES = [
   { key: "registro", title: "Registro único", description: "Datos técnicos y propiedad del vehículo" },
@@ -58,4 +61,39 @@ export async function fleetDocumentUrl(document: FleetDocument): Promise<string>
   const { data, error } = await client().storage.from(BUCKET).createSignedUrl(document.storage_path, 900);
   if (error) throw new Error("No se pudo abrir el adjunto. Vuelve a intentarlo.");
   return data.signedUrl;
+}
+
+export async function downloadFleetDocument(document: FleetDocument): Promise<File> {
+  const { data, error } = await client().storage.from(BUCKET).download(document.storage_path);
+  if (error || !data) throw new Error(`No se pudo leer el adjunto guardado ${document.file_name}.`);
+  const file = new File([data], document.file_name, { type: document.mime_type });
+  validateFleetDocument(file);
+  if (file.size !== document.size_bytes) throw new Error(`La descarga de ${document.file_name} está incompleta. Vuelve a intentarlo.`);
+  return file;
+}
+
+export async function completeFleetDataFromDocuments(
+  owner: string, fleetId: string, detected: FleetExtractedVehicleData,
+  skip: readonly FleetDocumentDataKey[] = [], isActive: () => boolean = () => true
+): Promise<{ row: ControlUnitRow; savedFields: string[] }> {
+  const connection = client();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (!isActive()) throw new Error("Lectura cancelada.");
+    const { data: current, error: readError } = await connection.from("fleet_units_cloud").select("*")
+      .eq("user_id", owner).eq("fleet_id", fleetId).is("retired_at", null).single();
+    if (readError || !current) throw new Error("No se pudo consultar la ficha actual del auto.");
+    const patch = missingFleetDocumentPatch(current, detected, skip), savedFields = Object.keys(patch);
+    if (!savedFields.length) return { row: current as ControlUnitRow, savedFields };
+    if (!current.updated_at) throw new Error("No se pudo comprobar la versión de la ficha. Vuelve a intentarlo.");
+    if (!isActive()) throw new Error("Lectura cancelada.");
+    let query = connection.from("fleet_units_cloud").update({ ...patch, updated_at: new Date().toISOString() })
+      .eq("user_id", owner).eq("fleet_id", fleetId).is("retired_at", null).eq("updated_at", current.updated_at);
+    // Protect each destination too, including writers that do not advance updated_at.
+    for (const column of savedFields) query = current[column] === null ? query.is(column, null) : query.eq(column, current[column]);
+    const { data, error } = await query.select("*");
+    if (error) throw new Error(`No se pudieron guardar los datos leídos. ${error.message}`);
+    if (data?.length === 1) return { row: data[0] as ControlUnitRow, savedFields };
+    // A concurrent edit won. Read again and fill only the fields still empty.
+  }
+  throw new Error("La ficha cambió durante la lectura. Vuelve a leer los adjuntos para conservar los cambios recientes.");
 }

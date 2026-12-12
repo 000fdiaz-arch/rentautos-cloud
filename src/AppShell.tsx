@@ -1239,7 +1239,7 @@ export default function AppShell({
             dataOwnerUserId={cloudDataUserId}
             canViewIncidents={canViewIncidents}
             canEditIncidents={canEditIncidents}
-            onClientsChange={persistClients}
+            onClientsChange={refreshClientsFromCloud}
             onAlertCountChange={setIncidentAlertCount}
           />
         )}

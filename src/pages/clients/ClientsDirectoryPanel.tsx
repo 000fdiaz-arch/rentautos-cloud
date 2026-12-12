@@ -23,6 +23,7 @@ import type {
 import { toDateKey } from "../../billing";
 import { statusBadgeClass, statusLabel } from "../controlUnits/controlUnitsRules";
 import { ClientsDirectoryCards } from "./ClientsDirectoryCards";
+import { OtherChargesDetails } from "./OtherChargesDetails";
 
 const DIRECTORY_PAGE_SIZE = 15;
 const DIRECTORY_SORT_STORAGE_KEY = "rentautos-client-directory-sort";
@@ -588,6 +589,7 @@ export function ClientsDirectoryPanel({
                                 />
                               </label>
                               <small>Más antiguo: {firstOtherCharge ? otherChargeDateKey(firstOtherCharge) || "sin fecha registrada" : "-"}</small>
+                              <OtherChargesDetails client={client} />
                             </div>
                           )) : "-"}
                         </td>

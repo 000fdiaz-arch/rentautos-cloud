@@ -26,7 +26,7 @@ import { normalizeCourtName } from "../courtNames";
 import { formatMissingCollisionDocumentation, getMissingCollisionDocumentation } from "../collisionDocumentation";
 import { useControlUnitsRows } from "./controlUnits/useControlUnitsRows";
 import IncidentPhotoGalleryModal from "./IncidentPhotoGalleryModal";
-import { calculateCollisionCredit } from "./incidents/collisionBalanceRules";
+import { saveCollisionCaseClientEffect } from "../cloud/collisionClientEffects";
 import { availableJudicialCaseTabs, defaultJudicialCaseTab, type JudicialCaseTab } from "./incidents/judicialCaseNavigation";
 import { buildJudicialCaseTimeline } from "./incidents/judicialCaseTimeline";
 
@@ -1025,10 +1025,6 @@ export default function CollisionsPage({ clients, payments, dataOwnerUserId, rea
       const now = new Date().toISOString();
       const chargeId = `collision-expense-${item.id}`;
       const chargeLabel = `SALDO DE COLISIÓN - ${item.unit}`;
-      const nextClients = clients.map((client, index) => index !== clientIndex ? client : ({
-        ...client,
-        otherCharges: [...client.otherCharges.filter((charge) => charge.id !== chargeId), { id: chargeId, label: chargeLabel, amount, createdAt: now }]
-      }));
       const updatedCase: CollisionCaseRecord = {
         ...item,
         clientId: clients[clientIndex].id,
@@ -1036,12 +1032,10 @@ export default function CollisionsPage({ clients, payments, dataOwnerUserId, rea
         expenseInvoice: { chargeId, label: chargeLabel, description, amount, attachment: uploadedInvoice, evaluatedAt, creditedToRentAmount: 0, creditedToRentAt: null, editHistory: [], createdAt: now },
         updatedAt: now
       };
-      await saveCollisionCase(dataOwnerUserId, updatedCase);
-      try { await onClientsChange(nextClients); }
-      catch (error) {
-        try { await saveCollisionCase(dataOwnerUserId, item); } catch (rollbackError) { console.error("No se pudo revertir el saldo de colisión.", rollbackError); }
-        throw error;
-      }
+      const saved = await saveCollisionCaseClientEffect(dataOwnerUserId, item, updatedCase, clients[clientIndex], "set_balance");
+      Object.assign(updatedCase, saved.case);
+      try { await onClientsChange(clients.map((client) => client.id === saved.client.id ? saved.client : client)); }
+      catch (refreshError) { console.error("El expediente se guardó; no se pudo refrescar la vista de clientes.", refreshError); }
       setCases((current) => current.map((candidate) => candidate.id === item.id ? updatedCase : candidate));
       setExpenseInvoiceFiles((current) => ({ ...current, [item.id]: null }));
       setBalanceClientIds((current) => ({ ...current, [item.id]: clients[clientIndex].id }));
@@ -1114,12 +1108,6 @@ export default function CollisionsPage({ clients, payments, dataOwnerUserId, rea
       const now = new Date().toISOString();
       const pendingAmount = Math.max(0, Math.round(((amount - paidToCollision) + Number.EPSILON) * 100) / 100);
       const chargeLabel = `SALDO DE COLISIÓN - ${item.unit}`;
-      const nextClients = clients.map((client, index) => {
-        if (index !== clientIndex) return client;
-        const otherCharges = client.otherCharges.filter((charge) => charge.id !== invoice.chargeId);
-        if (pendingAmount > 0) otherCharges.push({ id: invoice.chargeId, label: chargeLabel, amount: pendingAmount, createdAt: invoice.createdAt });
-        return { ...client, otherCharges };
-      });
       const updatedCase: CollisionCaseRecord = {
         ...item,
         expenseInvoice: {
@@ -1139,12 +1127,10 @@ export default function CollisionsPage({ clients, payments, dataOwnerUserId, rea
         },
         updatedAt: now
       };
-      await saveCollisionCase(dataOwnerUserId, updatedCase);
-      try { await onClientsChange(nextClients); }
-      catch (error) {
-        try { await saveCollisionCase(dataOwnerUserId, item); } catch (rollbackError) { console.error("No se pudo revertir la edición del saldo.", rollbackError); }
-        throw error;
-      }
+      const saved = await saveCollisionCaseClientEffect(dataOwnerUserId, item, updatedCase, clients[clientIndex], "set_balance");
+      Object.assign(updatedCase, saved.case);
+      try { await onClientsChange(clients.map((client) => client.id === saved.client.id ? saved.client : client)); }
+      catch (refreshError) { console.error("El expediente se guardó; no se pudo refrescar la vista de clientes.", refreshError); }
       if (uploadedInvoice && invoice.attachment?.path) {
         try { await removeCollisionPhotos([invoice.attachment.path]); }
         catch (cleanupError) { console.error("No se pudo eliminar la factura reemplazada.", cleanupError); }
@@ -1424,42 +1410,14 @@ export default function CollisionsPage({ clients, payments, dataOwnerUserId, rea
       if (invoice && shouldReleaseCollisionBalance) {
         const clientIndex = findCaseClientIndex(item);
         if (clientIndex < 0) throw new Error("CLIENT_NOT_FOUND");
-        const currentClient = clients[clientIndex];
-        const paidToCollision = Math.min(invoice.amount, Math.max(0, Math.round((payments
-          .filter((payment) => payment.clientId === currentClient.id)
-          .flatMap((payment) => payment.otherChargesApplied ?? [])
-          .filter((charge) => charge.id === invoice.chargeId)
-          .reduce((sum, charge) => sum + charge.amount, 0) + Number.EPSILON) * 100) / 100));
-        const collisionCredit = calculateCollisionCredit({
-          invoiceAmount: invoice.amount,
-          paidToCollision,
-          rentBalance: currentClient.balance,
-          advanceBalance: currentClient.advanceBalance ?? 0,
-          rentAmount: currentClient.rentAmount
-        });
-        const nextClients = clients.map((client, index) => index !== clientIndex ? client : ({
-          ...client,
-          balance: collisionCredit.balanceAfter,
-          advanceBalance: collisionCredit.advanceBalanceAfter,
-          installmentsPaid: client.installmentsPaid + collisionCredit.installmentsCovered,
-          installmentsRemaining: Math.max(0, client.installmentsRemaining - collisionCredit.installmentsCovered),
-          otherCharges: client.otherCharges.filter((charge) => charge.id !== invoice.chargeId)
-        }));
-        updatedCase = {
-          ...updatedCase,
-          expenseInvoice: { ...invoice, creditedToRentAmount: collisionCredit.creditedAmount, creditedToRentAt: now }
-        };
-        await saveCollisionCase(dataOwnerUserId, updatedCase);
-        saveStep = "actualizar el saldo del cliente";
-        try { await onClientsChange(nextClients); }
-        catch (error) {
-          try { await saveCollisionCase(dataOwnerUserId, item); }
-          catch (rollbackError) { console.error("No se pudo revertir la liberación del saldo de colisión.", rollbackError); }
-          throw error;
-        }
+        const saved = await saveCollisionCaseClientEffect(dataOwnerUserId, item, updatedCase, clients[clientIndex], "release_balance");
+        Object.assign(updatedCase, saved.case);
+        try { await onClientsChange(clients.map((client) => client.id === saved.client.id ? saved.client : client)); }
+        catch (refreshError) { console.error("El expediente se guardó; no se pudo refrescar la vista de clientes.", refreshError); }
         setCases((current) => current.map((candidate) => candidate.id === item.id ? updatedCase : candidate));
-        successMessage = collisionCredit.creditedAmount > 0
-          ? `Resolución guardada. ${USD_FORMATTER.format(collisionCredit.creditedAmount)} abonados a la colisión se aplicaron a la letra y el saldo pendiente fue retirado.`
+        const creditedAmount = saved.case.expenseInvoice?.creditedToRentAmount ?? 0;
+        successMessage = creditedAmount > 0
+          ? `Resolución guardada. ${USD_FORMATTER.format(creditedAmount)} abonados a la colisión se aplicaron a la letra y el saldo pendiente fue retirado.`
           : "Resolución guardada. El saldo pendiente de colisión fue retirado.";
         setMessage(successMessage);
       } else {

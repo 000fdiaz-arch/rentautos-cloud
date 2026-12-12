@@ -54,14 +54,15 @@ type Props = {
   saveError?: string;
   saving: boolean;
   vehicleFields: ReactNode;
-  onDetectedData: (data: FleetExtractedVehicleData) => void;
+  onDetectedData: (data: FleetExtractedVehicleData) => boolean | void;
+  onAnalysisComplete?: () => void;
   onDetectedUnitId?: (unitId: string) => boolean;
   onCancel: () => void;
   onSave: () => void;
   onDocumentsChange?: (documents: FleetDocumentDrafts) => void;
 };
 
-export function FleetDocumentIntake({ error, saveError, saving, vehicleFields, onDetectedData, onDetectedUnitId, onCancel, onSave, onDocumentsChange }: Props) {
+export function FleetDocumentIntake({ error, saveError, saving, vehicleFields, onDetectedData, onDetectedUnitId, onCancel, onSave, onDocumentsChange, onAnalysisComplete }: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const saveErrorRef = useRef<HTMLParagraphElement>(null);
   const targetKey = useRef<DocumentKey | null>(null);
@@ -150,16 +151,18 @@ export function FleetDocumentIntake({ error, saveError, saving, vehicleFields, o
       });
       if (version !== analysisVersion.current) return;
       const detectedFieldCount = Object.values(extractedData).filter(Boolean).length;
-      onDetectedData(extractedData);
+      const accepted = onDetectedData(extractedData) !== false;
       setAnalysisResult({ ...initialResult, identifiedCount: identified.size, progress: 1, status: "complete", detectedFieldCount,
         message: detectedFieldCount > 0
           ? `${detectedFieldCount} datos del vehículo detectados y cargados en el formulario.`
           : "Lectura completada. Revisa los documentos pendientes y completa los datos que falten." });
+      if (accepted) onAnalysisComplete?.();
     } catch (readingError) {
       if (version !== analysisVersion.current) return;
       setAnalysisResult({ ...initialResult, identifiedCount: identified.size, progress: 1, status: "error",
         message: "No se pudo completar la lectura automática. Puedes asignar el tipo de los documentos pendientes y completar los datos manualmente." });
       console.warn("No se pudo leer el contenido de los documentos.", readingError);
+      onAnalysisComplete?.();
     }
   }
 

@@ -30,12 +30,70 @@
   gap: 6px;
 }
 
+.fleet-documents-batch-upload {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid #86d2c6;
+  border-radius: 13px;
+  background: #f0fdfa;
+}
+
+.fleet-documents-batch-upload p {
+  margin: 5px 0 0;
+  color: #536a66;
+  font-size: 0.85rem;
+}
+
+.fleet-documents-batch-upload label {
+  position: relative;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.fleet-documents-batch-upload input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.fleet-documents-batch-upload .is-disabled { opacity: 0.5; cursor: default; }
+
+.fleet-documents-batch-status,
+.fleet-documents-pending {
+  display: grid;
+  gap: 10px;
+  padding: 13px;
+  border-radius: 11px;
+  background: #f1f5f4;
+}
+
+.fleet-documents-batch-status progress { width: 100%; }
+
+.fleet-documents-pending-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fleet-documents-pending-row > div { flex: 1 1 220px; min-width: 0; }
+.fleet-documents-pending-row strong,
+.fleet-documents-pending-row small { display: block; overflow-wrap: anywhere; }
+.fleet-documents-pending-row small { margin-top: 4px; color: #8a5a17; }
+.fleet-documents-pending-row select { max-width: 100%; }
+
 @media (max-width: 900px) {
   .fleet-document-slot { grid-template-columns: 34px minmax(0, 1fr); }
   .fleet-document-slot-actions { grid-column: 2; justify-content: flex-start; }
 }
 
 @media (max-width: 600px) {
+  .fleet-documents-batch-upload { align-items: flex-start; flex-direction: column; }
   .fleet-document-slots { grid-template-columns: 1fr; }
   .fleet-intake-file-actions { grid-column: 2 / -1; }
 }

@@ -8,5 +8,6 @@ export function classifyFleetVehicleDocumentContent(value: string): FleetVehicle
   if (/CERTIFICADO.{0,45}INSPECCION|INSPECCION\s+VEHICULAR|ANO\s+REVISADO/.test(text)) return "revisado";
   if (/PANA\s*PASS\b|PANA\s*PAS\b/.test(text)) return "panapass";
   if (/POLIZA\s+(?:DE\s+)?(?:SEGURO\s+(?:DE\s+)?)?(?:AUTOMOVILES|VEHICULOS)|CONDICIONES\s+PARTICULARES.{0,80}SEGURO/.test(text)) return "seguro";
+  if (/SEGURO\s+DE\s+ACCIDENTES\s+PERSONALES/.test(text)) return "seguro";
   return null;
 }
