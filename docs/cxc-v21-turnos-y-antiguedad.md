@@ -26,9 +26,27 @@ publicación ni migraciones remotas.
   Respeta la cartera y muestra consulta pendiente/error sin inventar ausencia
   de abonos. Las marcas manuales del reporte usan una clave local de 2.1 por
   propietario/cartera/día y no completan los checks de los turnos.
-- La cabecera Check ofrece Seleccionar todos para marcar o desmarcar solo las
-  filas de los filtros actuales, también al agrupar por antigüedad. Indica una
-  selección parcial y conserva las marcas de filas ocultas por otros filtros.
+- Desde la revisión local del 12 de diciembre, cada grupo de antigüedad tiene
+  su propio Todos: marca o desmarca únicamente las filas visibles de ese grupo.
+  El estado completo o parcial se calcula por grupo y conserva las marcas de
+  otros grupos y de filas ocultas por filtros. En Lista completa, Todos actúa
+  sobre todas las filas visibles de esa lista.
+- En la revisión local del 12 de diciembre, los filtros, el orden, Restaurar
+  orden, Limpiar filtros, Limpiar checks y Excel operan por grupo. Los filtros
+  se abren desde Filtros de este grupo y un grupo sin resultados conserva sus
+  controles para corregirlos. Los totales superiores suman los resultados
+  visibles. Cambiar a Lista completa y volver conserva los filtros y el orden
+  de cada grupo durante la sesión. La pertenencia a ruta se consulta para
+  mostrar exclusivamente unidades fuera de ruta, sin columna ni selector de
+  estado de ruta; el Excel tampoco incluye esa columna.
+- Cada cabecera permite Contraer/Expandir su grupo sin perder filtros ni
+  checks. Muestra el progreso de checks de todo el grupo, incluidas las filas
+  ocultas por filtros. Todos con check aparece únicamente cuando todas las
+  unidades del grupo están marcadas y sigue visible al contraerlo.
+- La lista contempla exclusivamente unidades activas, antes de formar los
+  grupos. Los demás estados no cuentan en unidades, saldos, checks completos
+  ni Excel; se retiró el selector que permitía incluirlos. Los filtros por
+  grupo solo operan dentro de este conjunto de unidades activas.
 - La copia local de los checks reales sigue funcionando como se documentó en
   `cxc-v21-copia-local-checks.md`.
 - Desde el 9 de diciembre, las unidades al día con renta y compromiso del período

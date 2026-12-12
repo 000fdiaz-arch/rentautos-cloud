@@ -14,7 +14,7 @@
 @media(pointer:coarse) { .cxc-aging-report .cxc-aging-select-all { min-height:44px; } }
 .cxc-aging-check-summary { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-top:8px; font-size:13px; color:#52657b; }
 .cxc-aging-list-actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
-.cxc-aging-list-actions label { display:flex; align-items:center; gap:6px; }
+.cxc-aging-report .cxc-aging-list-actions label { display:flex; flex-direction:row; align-items:center; gap:6px; margin:0; }
 .cxc-aging-list-actions select { padding:6px 8px; border:1px solid #cbd5e1; border-radius:7px; background:#fff; color:#183047; font:inherit; }
 .cxc-aging-report .cxc-aging-sort { display:inline-flex; align-items:center; justify-content:inherit; gap:4px; padding:0; border:0; border-radius:3px; background:transparent; color:inherit; font:inherit; font-weight:600; text-transform:inherit; white-space:nowrap; cursor:pointer; }
 .cxc-aging-sort span { color:#64748b; }
@@ -26,6 +26,15 @@
 .cxc-aging-heading p { margin:6px 0 0; font-size:13px; color:#52657b; }
 .cxc-aging-heading button { flex-shrink:0; }
 .cxc-aging-content { padding:12px 20px 20px; }
+.cxc-aging-guide { margin-top:12px; padding:10px 12px; border:1px solid #bae6fd; border-radius:10px; background:#f0f9ff; }
+.cxc-aging-guide summary { color:#075985; font-size:12px; font-weight:600; cursor:pointer; }
+.cxc-aging-guide-steps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; padding-top:12px; }
+.cxc-aging-guide-steps > div { display:flex; flex-direction:column; gap:5px; }
+.cxc-aging-guide strong { font-size:13px; color:#075985; }
+.cxc-aging-guide span,.cxc-aging-guide p { font-size:12px; line-height:1.5; color:#475569; }
+.cxc-aging-guide p { grid-column:1/-1; margin:0; padding-top:10px; border-top:1px solid #cfe5f2; }
+.cxc-aging-payment-days { display:inline-block; padding:3px 8px; border:1px solid #bae6fd; border-radius:7px; background:#e0f2fe; color:#075985; font-variant-numeric:tabular-nums; }
+.cxc-aging-payment-days--unknown { border-color:#dbe4ed; background:#f1f5f9; color:#52657b; }
 .cxc-aging-note { font-size:13px; line-height:1.6; color:#52657b; margin:16px 0; }
 .cxc-aging-filters { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; padding:12px; background:#f7f9fc; border:1px solid #dbe4ed; border-radius:12px; }
 .cxc-aging-filters label { display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:600; min-width:0; }
@@ -43,6 +52,16 @@
 .cxc-aging-group-heading { padding:10px 14px; background:#f1f5f9; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
 .cxc-aging-group-heading h3 { margin:0; font-size:16px; }
 .cxc-aging-group-heading span { font-size:13px; }
+.cxc-aging-group-heading-actions { display:flex; align-items:center; justify-content:flex-end; gap:10px; flex-wrap:wrap; }
+.cxc-aging-group-heading .cxc-aging-group-progress { padding:4px 8px; border:1px solid #cbd5e1; border-radius:999px; background:#fff; color:#52657b; font-size:12px; }
+.cxc-aging-group-heading .cxc-aging-group-progress--complete { border-color:#86cbb5; background:#dcfce7; color:#166534; font-weight:600; }
+.cxc-aging-group-toggle { white-space:nowrap; }
+.cxc-aging-group-body[hidden] { display:none; }
+.cxc-aging-group-tools { padding:10px 12px; border-bottom:1px solid #dbe4ed; }
+.cxc-aging-group-filters summary { cursor:pointer; color:#075985; font-size:13px; font-weight:600; }
+.cxc-aging-group-filters[open] summary { margin-bottom:10px; }
+.cxc-aging-overview-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.cxc-aging-overview-actions p { margin:0; font-size:13px; color:#52657b; }
 .cxc-aging-table-scroll { overflow-x:auto; }
 .cxc-aging-report table { width:100%; min-width:820px; border-collapse:collapse; font-size:13px; }
 .cxc-aging-report th,.cxc-aging-report td { padding:12px 10px; text-align:left; border-bottom:1px solid #e8edf3; white-space:nowrap; }
@@ -59,6 +78,8 @@
 .cxc-aging-explanation { margin-top:16px; font-size:13px; color:#52657b; }
 .cxc-aging-explanation summary { cursor:pointer; }
 @media(max-width:700px) {
+  .cxc-aging-group-heading-actions { width:100%; justify-content:flex-start; }
+  .cxc-aging-guide-steps { grid-template-columns:1fr; gap:10px; }
   .cxc-aging-heading { padding:16px; gap:8px; }
   .cxc-aging-heading h2 { font-size:19px; }
   .cxc-aging-content { padding:12px 12px 20px; }
