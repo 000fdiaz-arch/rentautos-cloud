@@ -104,6 +104,27 @@ try{
  assert.deepEqual(regression.amounts.previousPayments,[{date:receiptDates.older,amount:40},{date:receiptDates.yesterday,amount:28.13}]);
  await save(regression,'keep','');await db.exec('reset role');await payment('b13-next','B23',10,8);
  await actor(jose);regression=(await read()).find(r=>r.unitId==='B23');assert.equal(regression.confirmedAmount,10);assert.equal(regression.amounts.previousPendingAmount,0);assert.equal(regression.amounts.receivedToday,50);assert.equal(regression.amounts.rentFromTodayPayments,46);
+ // C85: exercise the real settlement and the review snapshot together.
+ await db.exec(`reset role;
+ alter table public.route_payment_reports add column snapshot jsonb default '{}'::jsonb;
+ alter table public.route_payment_reports add column bank_settled_at timestamptz;
+ create table public.notified_payments_cloud(user_id uuid,id text,data jsonb);`);
+ await db.exec(fs.readFileSync('supabase/110-route-bank-confirmation-timeout-fast-path.sql','utf8'));
+ await db.query('insert into public.active_route_items_cloud(user_id,client_id,data)values($1,$2,$3)',[owner,'C85',{clientId:'C85',unitId:'C85',clientName:'C85 regression',publishedAt:pub,routeStartedAt:pub,releaseAmount:72,comment:'Completo no aceptar menos'}]);
+ const c85report='85858585-8585-4585-8585-858585858585';
+ await db.query("insert into public.route_payment_reports(id,user_id,client_id,published_at,status,bank_amount,confirmed_bank_amount,bank_confirmed_visually_at,reported_at)values($1,$2,'C85',$3,'confirmed',36.85,36.85,$4,$4)",[c85report,owner,pub,at]);
+ await db.query('insert into public.payments_cloud(user_id,id,data)values($1,$2,$3)',[owner,'c85-receipt',{id:'c85-receipt',clientId:'C85',clientUnit:'C85',amountReceived:36.85,centavosAhorro:.85,appliedToRent:32,otherChargesApplied:[{amount:4}],dateApplied:time.today,fundsReceivedDate:time.today,createdAt:at,paymentMethod:'ACH Express'}]);
+ await actor(ambar);let c85=(await read()).find(r=>r.unitId==='C85');
+ assert.equal(c85.amounts.receivedToday,73.70);assert.equal(c85.rentPaidToday,68.85);assert.equal(c85.remainingAmount,3.15,'Reproduce the screenshot');
+ await db.exec('reset role');
+ const c85FinancialBefore=(await db.query('select * from public.payments_cloud order by id')).rows;
+ const c85RouteBefore=(await db.query("select * from public.active_route_items_cloud where client_id='C85'")).rows;
+ await db.exec(fs.readFileSync('supabase/migrations/20261212000100_route_visual_bank_gross_settlement.sql','utf8'));
+ await actor(ambar);c85=(await read()).find(r=>r.unitId==='C85');
+ assert.equal(c85.amounts.receivedToday,36.85);assert.equal(c85.amounts.rentFromTodayPayments,32);assert.equal(c85.rentPaidToday,32);assert.equal(c85.remainingAmount,40);
+ await db.exec('reset role');
+ assert.deepEqual((await db.query('select * from public.payments_cloud order by id')).rows,c85FinancialBefore);
+ assert.deepEqual((await db.query("select * from public.active_route_items_cloud where client_id='C85'")).rows,c85RouteBefore,'Reconciliation preserves the route objective, instructions and history');
  await actor(yomira);
  // Reassignment is enforced by the server, including an already-open dialog.
  const oldE=(await read()).find(r=>r.unitId==='E03');await db.exec('reset role');config.collectors[0].groups.push('E');config.collectors[2].groups=['T'];await db.query('update public.receivables_portfolios_cloud set data=$1',[config]);await actor(yomira);await assert.rejects(save(oldE),/no pertenece/);assert.equal((await read()).some(r=>r.unitId==='E03'),false);

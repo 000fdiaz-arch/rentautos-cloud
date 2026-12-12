@@ -266,7 +266,46 @@ try {
     "confirming after the invoice also settles the notice"
   );
 
-  console.log("OK: visual bank confirmations remain notified only until a matching invoiced payment exists");
+  // C85: a visual report can include the identifier cents already in the receipt.
+  const c85Report = report("85858585-8585-4585-8585-858585858585", "c85", 36.85, "2026-12-12T14:00:12.242Z");
+  const c85Payment = {
+    ...payment("c85-receipt", "c85", 36.85, "2026-12-12T16:47:13.418Z", "2026-12-12", 0.85),
+    appliedToRent: 32, otherChargesApplied: [{ amount: 4 }]
+  };
+  await insertReport(c85Report);
+  await insertPayment("c85-receipt", c85Payment);
+  assert.equal((await settlement(c85Report.id)).bank_settled_payment_id, null, "reproduce the gross-versus-net mismatch");
+  const receiptsBefore = (await db.query("select * from payments_cloud order by id")).rows;
+  const grossSql = readFileSync("supabase/151-route-visual-bank-gross-settlement.sql", "utf8");
+  assert.equal(grossSql, readFileSync("supabase/migrations/20261212000100_route_visual_bank_gross_settlement.sql", "utf8"));
+  await db.exec(grossSql);
+  assert.equal((await settlement(c85Report.id)).bank_settled_payment_id, "c85-receipt", "backfill C85 as one receipt");
+  const settledAt = (await settlement(c85Report.id)).bank_settled_at;
+  await db.exec(grossSql);
+  assert.deepEqual((await settlement(c85Report.id)).bank_settled_at, settledAt, "rerunning preserves the existing settlement");
+  assert.deepEqual((await db.query("select * from payments_cloud order by id")).rows, receiptsBefore, "reconciliation never changes receipt allocations or balances");
+
+  const futureReport = report("85858585-8585-4585-8585-858585858586", "new85", 36.85, "2026-12-12T14:00:00Z");
+  await insertReport(futureReport);
+  for (const [id, overrides] of [
+    ["wrong-client", { clientId: "another-client" }],
+    ["wrong-date", { fundsReceivedDate: "2026-12-01" }],
+    ["older-receipt", { createdAt: "2026-12-12T13:59:59Z" }],
+    ["wrong-context", { paymentContext: "insurance" }],
+    ["short-receipt", { amountReceived: 35.85 }],
+    ["wrong-method", { paymentMethod: "Efectivo" }]
+  ]) {
+    await insertPayment(id, { ...payment(id, "new85", 36.85, "2026-12-12T16:00:00Z", "2026-12-12", 0.85), ...overrides });
+    assert.equal((await settlement(futureReport.id)).bank_settled_payment_id, null, id + " must not settle the report");
+  }
+  await insertPayment("new-gross-receipt", payment("new-gross-receipt", "new85", 36.85, "2026-12-12T16:01:00Z", "2026-12-12", 0.85));
+  assert.equal((await settlement(futureReport.id)).bank_settled_payment_id, "new-gross-receipt", "new gross reports reconcile automatically");
+  const duplicate = report("85858585-8585-4585-8585-858585858587", "new85", 36.85, "2026-12-12T14:00:00Z");
+  await insertReport(duplicate);
+  assert.equal((await settlement(duplicate.id)).bank_settled_payment_id, null, "one receipt cannot settle two reports");
+  await db.query("delete from payments_cloud where user_id=$1 and id='new-gross-receipt'", [owner]);
+  assert.equal((await settlement(futureReport.id)).bank_settled_payment_id, null, "annulling the receipt reopens its visual confirmation");
+  console.log("OK: gross/net visual bank settlement, C85 backfill, idempotency, receipt preservation, identity/date/context guards, exclusive links and annulment");
 } finally {
   await db.close();
 }
