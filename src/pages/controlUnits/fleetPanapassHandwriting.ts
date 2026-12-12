@@ -3,7 +3,7 @@ import { loadHandwrittenDigitModel, predictHandwrittenDigit } from "./fleetHandw
 
 type Point = { x: number; y: number };
 type Glyph = { points: Point[]; x0: number; x1: number; y0: number; y1: number };
-type Bounds = { x0: number; x1: number; y0: number; y1: number; labelHeight: number };
+type Bounds = { x0: number; x1: number; y0: number; y1: number; labelHeight: number; labelTop: number; labelBottom: number };
 const normalize = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
 
 // Locate the account label in the OCR layout, rather than guessing from other
@@ -18,7 +18,10 @@ export function findPanapassNumberBounds(page: Pick<Page, "blocks">, width: numb
   return {
     x0: Math.min(width - 1, Math.round(word.bbox.x1 + width * 0.012)), x1: Math.round(width * 0.98),
     y0: Math.max(0, Math.round(word.bbox.y0 - labelHeight * 3)),
-    y1: Math.min(height, Math.round(word.bbox.y1 + labelHeight)), labelHeight
+    // Large account digits can span both rows of the printed boxes. Keep the
+    // full strokes, then use the label's row to exclude a separate password.
+    y1: Math.min(height, Math.round(word.bbox.y1 + labelHeight * 3)), labelHeight,
+    labelTop: word.bbox.y0, labelBottom: word.bbox.y1
   };
 }
 
@@ -134,7 +137,10 @@ export async function readPanapassHandwriting(imageDataUrl: string, page: Pick<P
   context.drawImage(image, bounds.x0, bounds.y0, bounds.x1 - bounds.x0, bounds.y1 - bounds.y0, 0, 0, canvas.width, canvas.height);
   const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
   for (const mode of ["blue", "brown", "dark"] as const) {
-    const groups = numberGroups(components(pixels, mode, Math.max(8, bounds.labelHeight * density * 0.9)));
+    const groups = numberGroups(components(pixels, mode, Math.max(8, bounds.labelHeight * density * 0.9)))
+      .filter(group => group.some(glyph => glyph.y0 < (bounds.labelBottom - bounds.y0) * density &&
+        glyph.y1 > (bounds.labelTop - bounds.y0) * density) &&
+        group.every(glyph => glyph.y0 > 0 && glyph.y1 < canvas.height - 1));
     if (!groups.length) continue;
     const model = await loadHandwrittenDigitModel(), numbers = new Set<string>();
     for (const group of groups) {
