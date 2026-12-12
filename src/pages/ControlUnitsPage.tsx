@@ -422,17 +422,18 @@ export default function ControlUnitsPage({
           console.warn("La nueva foto se guardo, pero no se pudo eliminar la anterior.", error);
         });
       }
-      for (const [key, file] of Object.entries(documentDrafts)) {
-        if (!file) continue;
-        try {
-          await saveFleetDocument(dataOwnerUserId, fleetId, key as keyof FleetDocumentDrafts, file);
-          setDocumentDrafts((current) => {
-            const next = { ...current };
-            delete next[key as keyof FleetDocumentDrafts];
-            return next;
-          });
-        } catch (error) {
-          throw new Error(`Los datos del auto se guardaron, pero falta adjuntar ${file.name}. ${describeStatusError(error)} Puedes volver a guardar para reintentar.`);
+      for (const [key, files] of Object.entries(documentDrafts)) {
+        for (const file of files ?? []) {
+          try {
+            await saveFleetDocument(dataOwnerUserId, fleetId, key as keyof FleetDocumentDrafts, file);
+            setDocumentDrafts((current) => {
+              const next = { ...current };
+              next[key as keyof FleetDocumentDrafts] = current[key as keyof FleetDocumentDrafts]?.filter(item => item !== file);
+              return next;
+            });
+          } catch (error) {
+            throw new Error(`Los datos del auto se guardaron, pero falta adjuntar ${file.name}. ${describeStatusError(error)} Puedes volver a guardar para reintentar.`);
+          }
         }
       }
       setDocumentDrafts({});

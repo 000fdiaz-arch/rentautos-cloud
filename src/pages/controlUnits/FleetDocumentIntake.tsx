@@ -15,6 +15,7 @@ type UploadedDocument = {
   file?: File;
   note?: string;
 };
+type UploadedDocuments = Partial<Record<DocumentKey, UploadedDocument[]>>;
 
 function documentFileId(file: File): string {
   return `${file.name}:${file.size}:${file.lastModified}`;
@@ -66,16 +67,17 @@ export function FleetDocumentIntake({ error, saveError, saving, vehicleFields, o
   const fileInputRef = useRef<HTMLInputElement>(null);
   const saveErrorRef = useRef<HTMLParagraphElement>(null);
   const targetKey = useRef<DocumentKey | null>(null);
+  const replacementFile = useRef<File | null>(null);
   const [preview, setPreview] = useState<File | null>(null);
   const [fileError, setFileError] = useState("");
   const [unitNameNotice, setUnitNameNotice] = useState<{ message: string; warning: boolean } | null>(null);
-  const [uploadedDocuments, setUploadedDocuments] = useState<Partial<Record<DocumentKey, UploadedDocument>>>({});
+  const [uploadedDocuments, setUploadedDocuments] = useState<UploadedDocuments>({});
   const [unidentifiedFiles, setUnidentifiedFiles] = useState<File[]>([]);
   const analysisVersion = useRef(0);
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
-  const completedCount = Object.keys(uploadedDocuments).length;
-  const hasContentClassification = Object.values(uploadedDocuments).some((document) => document?.note === "Identificado por el contenido");
-  const attachedUnitConflict = detectFleetUnitFromFileNames(Object.values(uploadedDocuments).flatMap(doc => doc ? [doc.fileName] : []), UNIT_GROUP_MAX).conflictingUnitIds;
+  const completedCount = Object.values(uploadedDocuments).filter(docs => docs?.length).length;
+  const hasContentClassification = Object.values(uploadedDocuments).flat().some(document => document?.note === "Identificado por el contenido");
+  const attachedUnitConflict = detectFleetUnitFromFileNames(Object.values(uploadedDocuments).flatMap(docs => docs?.map(doc => doc.fileName) ?? []), UNIT_GROUP_MAX).conflictingUnitIds;
   const isAnalyzing = analysisResult?.status === "reading";
 
   useEffect(() => {
@@ -84,17 +86,17 @@ export function FleetDocumentIntake({ error, saveError, saving, vehicleFields, o
 
   useEffect(() => () => { analysisVersion.current += 1; }, []);
 
-  function publishDocuments(documents: Partial<Record<DocumentKey, UploadedDocument>>) {
+  function publishDocuments(documents: UploadedDocuments) {
     setUploadedDocuments({ ...documents });
-    onDocumentsChange?.(Object.fromEntries(Object.entries(documents).flatMap(([key, doc]) => doc?.file ? [[key, doc.file]] : [])));
+    onDocumentsChange?.(Object.fromEntries(Object.entries(documents).map(([key, docs]) => [key, docs?.flatMap(doc => doc.file ? [doc.file] : []) ?? []])));
   }
 
-  function placeDocument(documents: Partial<Record<DocumentKey, UploadedDocument>>, file: File, key: DocumentKey, note: string) {
+  function placeDocument(documents: UploadedDocuments, file: File, key: DocumentKey, note: string) {
     for (const existingKey of Object.keys(documents) as DocumentKey[]) {
-      const existingFile = documents[existingKey]?.file;
-      if (existingFile && documentFileId(existingFile) === documentFileId(file)) delete documents[existingKey];
+      documents[existingKey] = documents[existingKey]?.filter(doc => !doc.file || documentFileId(doc.file) !== documentFileId(file));
     }
-    documents[key] = { fileName: file.name, file, note };
+    const entry = { fileName: file.name, file, note };
+    documents[key] = key === "seguro" ? [...(documents[key] ?? []), entry] : [entry];
   }
 
   function assignDocument(file: File, key: DocumentKey) {
@@ -109,6 +111,8 @@ export function FleetDocumentIntake({ error, saveError, saving, vehicleFields, o
     if (!selectedFiles.length) return;
     const requestedKey = targetKey.current;
     targetKey.current = null;
+    const replacing = replacementFile.current;
+    replacementFile.current = null;
     try { selectedFiles.forEach(validateFleetDocument); }
     catch (error) { setFileError(error instanceof Error ? error.message : "Archivo no válido."); return; }
     setFileError("");
@@ -126,13 +130,18 @@ export function FleetDocumentIntake({ error, saveError, saving, vehicleFields, o
     }
     const version = ++analysisVersion.current;
     const nextDocuments = { ...uploadedDocuments };
+    if (replacing) {
+      for (const key of Object.keys(nextDocuments) as DocumentKey[]) {
+        nextDocuments[key] = nextDocuments[key]?.filter(doc => doc.file !== replacing);
+      }
+    }
     setUnidentifiedFiles(current => [...new Map([...current, ...selectedFiles].map(file => [documentFileId(file), file])).values()]);
     // An explicit Add action is a manual assignment. Content identification
     // can still move this attachment to its actual category.
-    if (requestedKey && selectedFiles.length === 1) {
-      placeDocument(nextDocuments, selectedFiles[0], requestedKey, "Asignado manualmente");
+    if (requestedKey && (selectedFiles.length === 1 || requestedKey === "seguro")) {
+      for (const file of selectedFiles) placeDocument(nextDocuments, file, requestedKey, "Asignado manualmente");
       publishDocuments(nextDocuments);
-      setUnidentifiedFiles(current => current.filter(file => documentFileId(file) !== documentFileId(selectedFiles[0])));
+      setUnidentifiedFiles(current => current.filter(file => !selectedFiles.some(selected => documentFileId(file) === documentFileId(selected))));
     }
     const identified = new Set<File>();
     const initialResult: AnalysisResult = { fileCount: selectedFiles.length, identifiedCount: 0, detectedFieldCount: 0, progress: 0, status: "reading" };
@@ -167,11 +176,11 @@ export function FleetDocumentIntake({ error, saveError, saving, vehicleFields, o
   }
 
   function loadExampleDocuments() {
-    const examples: Partial<Record<DocumentKey, UploadedDocument>> = {
-      registro: { fileName: "REGISTRO UNICO.pdf" },
-      revisado: { fileName: "REVISADO.pdf" },
-      seguro: { fileName: "SEGURO.pdf" },
-      panapass: { fileName: "PANAPASS.pdf" }
+    const examples: UploadedDocuments = {
+      registro: [{ fileName: "REGISTRO UNICO.pdf" }],
+      revisado: [{ fileName: "REVISADO.pdf" }],
+      seguro: [{ fileName: "SEGURO.pdf" }],
+      panapass: [{ fileName: "PANAPASS.pdf" }]
     };
     setUploadedDocuments(examples);
     setUnidentifiedFiles([]);
@@ -189,7 +198,7 @@ export function FleetDocumentIntake({ error, saveError, saving, vehicleFields, o
           <strong>Sube los documentos del vehículo</strong>
           <small>Opcional · PDF o fotografía · Registro Único, Revisado, Seguro y Panapass</small>
         </span>
-        <button type="button" className="button primary fleet-doc-demo-upload-button" disabled={isAnalyzing || saving} onClick={() => { targetKey.current = null; fileInputRef.current?.click(); }}>Elegir documentos</button>
+        <button type="button" className="button primary fleet-doc-demo-upload-button" disabled={isAnalyzing || saving} onClick={() => { targetKey.current = null; replacementFile.current = null; if (fileInputRef.current) { fileInputRef.current.multiple = true; fileInputRef.current.click(); } }}>Elegir documentos</button>
         <input
           ref={fileInputRef}
           type="file"
@@ -248,18 +257,35 @@ export function FleetDocumentIntake({ error, saveError, saving, vehicleFields, o
           </div>
           <div className="fleet-doc-unified-rows">
             {DOCUMENTS.map((document) => {
-              const uploaded = uploadedDocuments[document.key];
+              const uploads = uploadedDocuments[document.key] ?? [];
+              const uploaded = uploads[0];
               return (
                 <article key={document.key} className={`fleet-doc-unified-row ${uploaded ? "is-ready" : ""}`}>
                   <span className="fleet-doc-demo-icon" aria-hidden="true">{document.icon}</span>
                   <span>
                     <strong>{document.title}</strong>
-                    <small title={uploaded?.fileName}>{uploaded?.fileName ?? "No cargado"}</small>
-                    {uploaded?.note && <em>{uploaded.note}</em>}
+                    {!uploaded && <small>No cargado</small>}
+                    {uploads.map((item, index) => <span className="fleet-intake-document-file" key={item.file ? documentFileId(item.file) : index}>
+                      <small title={item.fileName}>{item.fileName}</small>
+                      {item.note && <em>{item.note}</em>}
+                      {item.file && <span className="fleet-intake-file-actions">
+                        <button type="button" onClick={() => setPreview(item.file!)}>Ver</button>
+                        {document.key === "seguro" && <>
+                          <button type="button" aria-label={`Reemplazar ${item.fileName}`} disabled={isAnalyzing || saving} onClick={() => {
+                            targetKey.current = document.key; replacementFile.current = item.file!;
+                            if (fileInputRef.current) { fileInputRef.current.multiple = false; fileInputRef.current.click(); }
+                          }}>Reemplazar</button>
+                          <button type="button" aria-label={`Quitar ${item.fileName}`} disabled={isAnalyzing || saving} onClick={() => publishDocuments({ ...uploadedDocuments, seguro: uploads.filter(doc => doc !== item) })}>Quitar</button>
+                        </>}
+                      </span>}
+                    </span>)}
                   </span>
                   <b>{uploaded ? "Cargado" : "Falta"}</b>
-                  <div className="fleet-intake-file-actions">{uploaded?.file && <button type="button" onClick={() => setPreview(uploaded.file!)}>Ver</button>}
-                  <button type="button" disabled={isAnalyzing || saving} onClick={() => { targetKey.current = document.key; fileInputRef.current?.click(); }}>{uploaded ? "Reemplazar" : "Agregar"}</button></div>
+                  <div className="fleet-intake-file-actions">
+                  <button type="button" disabled={isAnalyzing || saving} onClick={() => {
+                    targetKey.current = document.key; replacementFile.current = null;
+                    if (fileInputRef.current) { fileInputRef.current.multiple = document.key === "seguro"; fileInputRef.current.click(); }
+                  }}>{document.key === "seguro" || !uploaded ? "Agregar" : "Reemplazar"}</button></div>
                 </article>
               );
             })}

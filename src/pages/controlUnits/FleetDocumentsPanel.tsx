@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FLEET_DOCUMENT_TYPES, loadFleetDocuments, saveFleetDocument, validateFleetDocument, type FleetDocument, type FleetDocumentKey } from "../../cloud/fleetDocuments";
 import { FleetDocumentPreview } from "./FleetDocumentPreview";
+import { FleetDocumentDownload } from "./FleetDocumentDownload";
 import { analyzeFleetVehicleDocuments } from "./fleetVehicleDocumentOcr";
 import type { FleetExtractedVehicleData } from "./fleetVehicleDocumentParsing";
 import { detectFleetUnitFromFileNames } from "./fleetVehicleFileNames";
@@ -41,21 +42,35 @@ export function FleetDocumentsPanel({ unitId, ownerId, fleetId, readOnly = false
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; version.current += 1; };
   }, [ownerId, fleetId, retry]);
-  async function attach(key: FleetDocumentKey, file: File, pendingItem?: PendingDocument) {
+  function retainSaved(current: FleetDocument[], saved: FleetDocument, replacing?: FleetDocument) {
+    return [...current.filter(doc => saved.document_type === "seguro"
+      ? doc.storage_path !== replacing?.storage_path && doc.storage_path !== saved.storage_path
+      : doc.document_type !== saved.document_type), saved];
+  }
+  async function attach(key: FleetDocumentKey, files: File[], pendingItem?: PendingDocument, replacing?: FleetDocument) {
     if (readOnly || locked.current) return;
+    try { files.forEach(validateFleetDocument); }
+    catch (e) { setError(e instanceof Error ? e.message : "Archivo no válido."); return; }
     locked.current = true;
     const currentVersion = version.current;
     setBusy(key); setError("");
     try {
-      const saved = await saveFleetDocument(ownerId, fleetId, key, file);
-      if (currentVersion !== version.current) return;
-      setDocuments((current) => [...current.filter((doc) => doc.document_type !== key), saved]);
-      if (pendingItem) {
-        setPending(current => current.filter(item => item !== pendingItem));
-        setStatus(`Adjunto guardado: ${file.name}.${onDetectedData ? " Revisa Datos del auto y pulsa Guardar para conservar los datos detectados." : ""}`);
+      for (const file of files) {
+        if (currentVersion !== version.current) return;
+        try {
+          const saved = await saveFleetDocument(ownerId, fleetId, key, file, replacing);
+          if (currentVersion !== version.current) return;
+          setDocuments(current => retainSaved(current, saved, replacing));
+          if (pendingItem) setPending(current => current.filter(item => item !== pendingItem));
+          setStatus(`Adjunto guardado: ${file.name}.${onDetectedData ? " Revisa Datos del auto y pulsa Guardar para conservar los datos detectados." : ""}`);
+        } catch (e) {
+          if (currentVersion !== version.current) return;
+          const message = e instanceof Error ? e.message : "No se pudo guardar el adjunto.";
+          setError(message);
+          if (files.length > 1 && !pendingItem && !replacing) setPending(current => [...current, { file, key, message }]);
+        }
       }
-    } catch (e) { if (currentVersion === version.current) setError(e instanceof Error ? e.message : "No se pudo guardar el adjunto."); }
-    finally { locked.current = false; if (currentVersion === version.current) setBusy(null); }
+    } finally { locked.current = false; if (currentVersion === version.current) setBusy(null); }
   }
   async function attachBatch(files: File[]) {
     if (!files.length || readOnly || locked.current) return;
@@ -101,7 +116,7 @@ export function FleetDocumentsPanel({ unitId, ownerId, fleetId, readOnly = false
       for (const file of files) {
         if (!active()) return;
         const key = identified.get(file);
-        if (!key || (counts.get(key) ?? 0) > 1) {
+        if (!key || (key !== "seguro" && (counts.get(key) ?? 0) > 1)) {
           remaining.push({ file, key: "", message: key
             ? "Hay varios archivos del mismo tipo. Elige cuál guardar en cada categoría."
             : "No se reconoció el contenido. Selecciona el tipo para guardarlo." });
@@ -111,7 +126,7 @@ export function FleetDocumentsPanel({ unitId, ownerId, fleetId, readOnly = false
         try {
           const saved = await saveFleetDocument(ownerId, fleetId, key, file);
           if (!active()) return;
-          setDocuments(current => [...current.filter(doc => doc.document_type !== key), saved]);
+          setDocuments(current => retainSaved(current, saved));
           savedCount++;
         } catch (e) {
           remaining.push({ file, key, message: e instanceof Error ? e.message : "No se pudo guardar el adjunto." });
@@ -129,7 +144,7 @@ export function FleetDocumentsPanel({ unitId, ownerId, fleetId, readOnly = false
     }
   }
   return <div className="fleet-documents-panel">
-    <div className="fleet-documents-panel-head"><div><h3>Documentos del auto {unitId}</h3><p className="hint">Abre los adjuntos para consultar su contenido. PDF o imagen, hasta 15 MB.</p></div><span>{documents.length} de 4 adjuntos</span></div>
+    <div className="fleet-documents-panel-head"><div><h3>Documentos del auto {unitId}</h3><p className="hint">PDF o imagen, hasta 15 MB por archivo. Seguro admite varios adjuntos.</p></div><span>{new Set(documents.map(doc => doc.document_type)).size} de 4 categorías · {documents.length} adjuntos</span></div>
     {!readOnly && <div className="fleet-documents-batch-upload">
       <div><strong>Sube todos los documentos de una sola vez</strong><p>Selecciona los PDF o fotos de este auto. La app leerá su contenido y los ubicará en Registro único, Revisado, Seguro o Panapass.</p></div>
       <label className={`button primary ${isBusy || loading ? "is-disabled" : ""}`}>
@@ -149,24 +164,36 @@ export function FleetDocumentsPanel({ unitId, ownerId, fleetId, readOnly = false
         const key = event.target.value as PendingDocument["key"];
         setPending(current => current.map(entry => entry === item ? { ...entry, key } : entry));
       }}><option value="">Selecciona el tipo</option>{FLEET_DOCUMENT_TYPES.map(type => <option key={type.key} value={type.key}>{type.title}</option>)}</select>
-      <button type="button" className="button primary small" disabled={isBusy || !item.key} onClick={() => { if (item.key) void attach(item.key, item.file, item); }}>Guardar adjunto</button>
+      <button type="button" className="button primary small" disabled={isBusy || !item.key} onClick={() => { if (item.key) void attach(item.key, [item.file], item); }}>Guardar adjunto</button>
       <button type="button" className="button ghost small" disabled={isBusy} onClick={() => setPending(current => current.filter(entry => entry !== item))}>Quitar</button>
     </div>)}</div>}
     <div className="fleet-document-slots">{FLEET_DOCUMENT_TYPES.map((type) => {
-      const doc = documents.find((item) => item.document_type === type.key);
-      return <article className={`fleet-document-slot ${doc ? "has-file" : ""}`} key={type.key}>
-        <span className="fleet-document-slot-icon" aria-hidden="true">{doc ? "✓" : "+"}</span>
-        <div className="fleet-document-slot-info"><strong>{type.title}</strong><small>{type.description}</small><em title={doc?.file_name}>{doc ? doc.file_name : "Sin documento adjunto"}</em></div>
+      const docs = documents.filter(item => item.document_type === type.key);
+      return <article className={`fleet-document-slot ${docs.length ? "has-file" : ""}`} key={type.key} aria-label={type.title}>
+        <span className="fleet-document-slot-icon" aria-hidden="true">{docs.length ? "✓" : "+"}</span>
+        <div className="fleet-document-slot-info"><strong>{type.title}</strong><small>{type.description}</small>{!docs.length && <em>Sin documento adjunto</em>}</div>
         <div className="fleet-document-slot-actions">
-          {doc && <button type="button" className="button ghost small" onClick={() => setPreview(doc)} aria-label={`Ver ${type.title}`}>Ver adjunto</button>}
           {!readOnly && <label className={`button small ghost ${isBusy || loading ? "is-disabled" : ""}`}>
-            {busy === type.key ? "Guardando..." : doc ? "Reemplazar" : "Adjuntar"}
-            <input type="file" aria-label={`Adjuntar ${type.title}`} accept={ACCEPT} disabled={isBusy || loading} onChange={(event) => {
-              const file = event.target.files?.[0]; event.target.value = "";
-              if (file) void attach(type.key, file);
+            {busy === type.key ? "Guardando..." : type.key === "seguro" ? "Agregar archivos" : docs.length ? "Reemplazar" : "Adjuntar"}
+            <input type="file" multiple={type.key === "seguro"} aria-label={`Adjuntar ${type.title}`} accept={ACCEPT} disabled={isBusy || loading} onChange={(event) => {
+              const files = Array.from(event.target.files ?? []); event.target.value = "";
+              if (files.length) void attach(type.key, files);
             }} />
           </label>}
         </div>
+        {docs.map(doc => <div className="fleet-document-file-row" key={doc.storage_path}>
+          <em title={doc.file_name}>{doc.file_name}</em>
+          <div className="fleet-document-slot-actions">
+            <button type="button" className="button ghost small" onClick={() => setPreview(doc)} aria-label={type.key === "seguro" ? `Ver ${doc.file_name}` : `Ver ${type.title}`}>Ver adjunto</button>
+            <FleetDocumentDownload document={doc} />
+            {type.key === "seguro" && !readOnly && <label className={`button small ghost ${isBusy ? "is-disabled" : ""}`}>Reemplazar
+              <input type="file" aria-label={`Reemplazar ${doc.file_name}`} accept={ACCEPT} disabled={isBusy || loading} onChange={event => {
+                const file = event.target.files?.[0]; event.target.value = "";
+                if (file) void attach(type.key, [file], undefined, doc);
+              }} />
+            </label>}
+          </div>
+        </div>)}
       </article>;
     })}</div>
     <div className="fleet-documents-note"><span aria-hidden="true">▣</span><div><strong>Documentos privados</strong><p>Los adjuntos se guardan al cargarlos y quedan disponibles para próximas consultas. Solo los usuarios con acceso a Autos pueden verlos.</p></div></div>

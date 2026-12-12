@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { fleetDocumentUrl, type FleetDocument } from "../../cloud/fleetDocuments";
 import "./FleetDocumentPreview.css";
+import { FleetDocumentDownload } from "./FleetDocumentDownload";
 
 export function FleetDocumentPreview({ document, onClose }: { document: File | FleetDocument; onClose: () => void }) {
   const [url, setUrl] = useState("");
@@ -38,7 +39,7 @@ export function FleetDocumentPreview({ document, onClose }: { document: File | F
           ? <iframe src={url} title={name} />
           : <img src={url} alt={name} onError={() => setError("No se pudo mostrar la imagen.")} />}
       </div>
-      <div className="modal-actions">{url && <a className="button ghost" href={url} target="_blank" rel="noreferrer">Abrir en otra pestaña</a>}<button type="button" className="button primary" onClick={onClose}>Cerrar</button></div>
+      <div className="modal-actions"><FleetDocumentDownload document={document} />{url && <a className="button ghost" href={url} target="_blank" rel="noreferrer">Abrir en otra pestaña</a>}<button type="button" className="button primary" onClick={onClose}>Cerrar</button></div>
     </div>
   </div>;
 }

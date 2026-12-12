@@ -24,6 +24,20 @@
   overflow-wrap: anywhere;
 }
 
+.fleet-document-file-row {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px solid #dce6e4;
+}
+.fleet-document-file-row > em { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; font-style: normal; }
+.fleet-document-download { display: inline-flex; flex-direction: column; gap: 4px; max-width: 100%; }
+.fleet-document-download .error-text { max-width: 260px; overflow-wrap: anywhere; }
+
 .fleet-intake-file-actions {
   display: flex;
   flex-wrap: wrap;

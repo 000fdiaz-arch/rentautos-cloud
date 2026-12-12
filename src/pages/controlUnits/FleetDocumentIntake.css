@@ -281,6 +281,12 @@
   font-size: 0.8rem;
 }
 
+.fleet-intake-document-file { display: block; padding: 6px 0; min-width: 0; }
+.fleet-intake-document-file > small,
+.fleet-intake-document-file > em { display: block; }
+.fleet-intake-document-file + .fleet-intake-document-file { border-top: 1px solid #dce6e4; }
+.fleet-intake-document-file .fleet-intake-file-actions { margin-top: 6px; }
+
 .fleet-doc-unidentified-row {
   display: flex;
   flex-wrap: wrap;

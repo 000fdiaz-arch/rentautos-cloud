@@ -10,8 +10,9 @@ export const FLEET_DOCUMENT_TYPES = [
   { key: "panapass", title: "Panapass", description: "Cuenta y número de sticker" }
 ] as const;
 export type FleetDocumentKey = typeof FLEET_DOCUMENT_TYPES[number]["key"];
-export type FleetDocumentDrafts = Partial<Record<FleetDocumentKey, File>>;
+export type FleetDocumentDrafts = Partial<Record<FleetDocumentKey, File[]>>;
 export type FleetDocument = {
+  document_id: string;
   user_id: string; fleet_id: string; document_type: FleetDocumentKey;
   storage_path: string; file_name: string; mime_type: string; size_bytes: number; updated_at: string;
 };
@@ -35,17 +36,28 @@ export async function loadFleetDocuments(owner: string, fleetId: string): Promis
   return data ?? [];
 }
 
-export async function saveFleetDocument(owner: string, fleetId: string, key: FleetDocumentKey, file: File): Promise<FleetDocument> {
+export async function saveFleetDocument(owner: string, fleetId: string, key: FleetDocumentKey, file: File, replacing?: FleetDocument): Promise<FleetDocument> {
   validateFleetDocument(file);
+  if (replacing && (replacing.user_id !== owner || replacing.fleet_id !== fleetId || replacing.document_type !== key)) {
+    throw new Error("El documento que quieres reemplazar no pertenece a esta categoría del auto.");
+  }
   const storage = client().storage.from(BUCKET);
-  const current = (await loadFleetDocuments(owner, fleetId)).find((doc) => doc.document_type === key);
+  const current = replacing ?? (key === "seguro" ? undefined : (await loadFleetDocuments(owner, fleetId)).find((doc) => doc.document_type === key));
   const path = `${owner}/${fleetId}/${key}/${crypto.randomUUID()}`;
   const { error: uploadError } = await storage.upload(path, file, { contentType: file.type, upsert: false });
   if (uploadError) throw new Error(`No se pudo adjuntar ${file.name}. ${uploadError.message}`);
-  const { data, error } = await client().from("fleet_documents_cloud").upsert({
+  const payload = {
     user_id: owner, fleet_id: fleetId, document_type: key, storage_path: path,
     file_name: file.name, mime_type: file.type, size_bytes: file.size, updated_at: new Date().toISOString()
-  }, { onConflict: "fleet_id,document_type" }).select().single();
+  };
+  const table = client().from("fleet_documents_cloud");
+  // Replacements compare the previous path so concurrent edits cannot silently overwrite each other.
+  const query = replacing
+    ? table.update(payload).eq("user_id", owner).eq("fleet_id", fleetId).eq("document_type", key).eq("storage_path", replacing.storage_path)
+    : key === "seguro"
+      ? table.insert({ ...payload, document_id: crypto.randomUUID() })
+      : table.upsert({ ...payload, document_id: "00000000-0000-0000-0000-000000000000" }, { onConflict: "fleet_id,document_type,document_id" });
+  const { data, error } = await query.select().single();
   if (error) {
     await storage.remove([path]);
     throw new Error(`No se pudo guardar ${file.name}. ${error.message}`);
