@@ -25,9 +25,10 @@ const ocr = `
         logger({status:'loading language traineddata',progress:1});
         logger({status:'recognizing text',progress:.42});
         if(window.pauseOcr) { window.pauseOcr = false; await new Promise(resolve => window.resumeOcr = resolve); }
-        const title = 'REGISTRO UNICO DE PROPIEDAD VEHICULAR';
+        const title = window.mockMode === 'panapass' ? 'CONTRATO DE AFILIACION PANAPASS' : 'REGISTRO UNICO DE PROPIEDAD VEHICULAR';
         const values = [title,'MARCA: KIA','MODELO: PICANTO','ANO: 2024','PLACA: AB1234','NUMERO DE MOTOR: MOTOR1234567','NUMERO DE CHASIS: KNAB2512AMT234567','COLOR: PLATEADO','TRANSMISION: AUTOMATICA'];
         if(window.mockMode === 'vision') values.splice(6,1);
+        if(window.mockMode === 'panapass') values.push('No. de Panapass: 001304217');
         if(window.mockMode === 'insurance') { values[0]='POLIZA DE SEGURO DE AUTOMOVILES';values.splice(2,0,title); }
         let text = full ? values.slice(window.mockMode === 'faint' ? 1 : 0).join('\\n') : (height < 200 ? 'NUMERO DE MOTOR: MOTOR1234567' : title);
         if(!full && height < 200 && window.mockMode === 'engineConflict' && ++window.engineChecks === 2) text='NUMERO DE MOTOR: M0TOR1234567';
@@ -50,7 +51,7 @@ const ocr = `
     await page.route('**/tesseract__js.js*', route => route.fulfill({contentType:'application/javascript',body:ocr}));
     await page.route('**/rest/v1/**', route => route.fulfill({json:[]}));
     await page.route('**/src/cloud/fleetDocumentVision.ts*', route => route.fulfill({contentType:'application/javascript',body:`
-      export async function fleetDocumentVisionAvailable(){return window.useVision === true}
+      export async function fleetDocumentVisionAvailable(){window.visionStatusCalls=(window.visionStatusCalls||0)+1;return window.useVision === true}
       export async function readFleetDocumentVision(){await new Promise(resolve=>window.finishVision=resolve); return null}
     `}));
     await page.goto(url + '/tests/fixtures/fleet-workspace.html');
@@ -64,7 +65,7 @@ const ocr = `
         window.engineChecks=0;
         const events=[],callsBefore=window.readerStats.calls.length;
         let report;
-        const data = await analyzeFleetVehicleDocuments([file],event=>events.push(event),undefined,{vision:false,onReport:value=>report=value});
+        const data = await analyzeFleetVehicleDocuments([file],event=>events.push(event),undefined,{vision:mode==='panapass',ownerId:'11111111-1111-4111-8111-111111111111',onReport:value=>report=value});
         return {data,events,calls:window.readerStats.calls.slice(callsBefore),issues:report.issues,kind:report.sources[0].kind};
       };
       const normal=await run('normal'),faint=await run('faint');
@@ -73,7 +74,9 @@ const ocr = `
       const recovered=await run('normal');
       const insurance=await run('insurance');
       const engineConflict=await run('engineConflict');
-      return {normal,faint,recovered,insurance,engineConflict,stats:window.readerStats};
+      window.useVision=true;
+      const panapass=await run('panapass');
+      return {normal,faint,recovered,insurance,engineConflict,panapass,visionStatusCalls:window.visionStatusCalls||0,stats:window.readerStats};
     });
     for(const sample of [result.normal,result.faint,result.recovered]) {
       assert.equal(sample.data.engine_serial,'MOTOR1234567');
@@ -91,6 +94,11 @@ const ocr = `
     assert.equal(result.insurance.kind,'seguro','The focused title takes priority over references to another document in the body.');
     assert.equal(result.engineConflict.data.engine_serial,undefined,'A high-confidence initial engine must not bypass disagreeing focused reads.');
     assert.ok(result.engineConflict.issues.some(issue=>issue.field==='engine_serial' && issue.reason==='uncertain'));
+    assert.equal(result.panapass.kind,'panapass','Keep content-based document classification.');
+    assert.deepEqual(result.panapass.data,{},'Classify the attachment without extracting its account.');
+    assert.equal(result.panapass.issues.length,0,'No account review is generated.');
+    assert.equal(result.visionStatusCalls,0,'A Panapass-only batch must not call the paid vision service.');
+    assert.ok(!result.panapass.events.some(event=>/manuscrit|casilla/i.test(event.label)),'No handwriting or fixed-cell reading.');
     assert.equal(result.stats.created,2,'Reuse reader between successful analyses, replace after failure.');
     assert.equal(result.stats.terminated,1);
 

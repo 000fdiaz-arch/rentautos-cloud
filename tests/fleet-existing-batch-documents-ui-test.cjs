@@ -75,6 +75,11 @@ const files = [
       assert.equal(documents.get(kind).fleet_id, fleet);
       assert.equal(documents.get(kind).user_id, owner);
     }
+    const completion = page.getByRole('dialog', { name: 'Completar datos pendientes', exact: true });
+    await completion.waitFor();
+    assert.equal(await completion.getByLabel('Número de Panapass').inputValue(), '', 'The account remains manual after attachment reading.');
+    await completion.getByLabel('Número de Panapass').fill('0001341709');
+    await completion.getByRole('button', { name: 'Volver a la ficha', exact: true }).click();
     await page.getByRole('tab', { name: 'Datos del auto', exact: true }).click();
     for (const [label, value] of [['Año', '2024'], ['Serial Motor', 'MOTOR1234567'], ['Serial Chasis', 'JTDBR32E640123456'], ['Transmisión', 'Automático'], ['Número de Panapass', '0001341709'], ['Color', 'PLATEADO']]) {
       assert.equal(await page.getByLabel(label).inputValue(), value, `${label}: fill missing values and retain existing data.`);
@@ -113,24 +118,27 @@ const files = [
     const opaque = name => ({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-test') });
     await batchInput.setInputFiles(opaque('unknown.pdf'));
     await page.getByText('Archivos por revisar (1)', { exact: true }).waitFor();
-    await page.getByRole('dialog', { name: 'Completar datos pendientes', exact: true }).getByRole('button', { name: 'Volver a la ficha', exact: true }).click();
+    assert.equal(await completion.count(), 0, 'Resolve attachment classification before manual vehicle fields.');
     assert.equal(await page.getByRole('button', { name: 'Guardar adjunto', exact: true }).isDisabled(), true);
     await page.getByLabel('Tipo de unknown.pdf', { exact: true }).selectOption('seguro');
     await page.getByRole('button', { name: 'Guardar adjunto', exact: true }).click();
     await page.locator('.fleet-documents-pending').waitFor({ state: 'hidden' });
+    await completion.getByRole('button', { name: 'Volver a la ficha', exact: true }).click();
     assert.equal(documents.get('seguro').file_name, 'unknown.pdf');
     const beforeDuplicateUploads = uploads.length;
     await batchInput.setInputFiles([opaque('duplicates.pdf'), opaque('second.pdf')]);
     await page.getByText('Archivos por revisar (2)', { exact: true }).waitFor();
-    await page.getByRole('dialog', { name: 'Completar datos pendientes', exact: true }).getByRole('button', { name: 'Volver a la ficha', exact: true }).click();
+    assert.equal(await completion.count(), 0);
     assert.equal(uploads.length, beforeDuplicateUploads, 'Same-type documents require review instead of silently overwriting each other.');
     await page.locator('.fleet-documents-pending').getByRole('button', { name: 'Quitar', exact: true }).first().click();
     await page.locator('.fleet-documents-pending').getByRole('button', { name: 'Quitar', exact: true }).click();
+    await completion.getByRole('button', { name: 'Volver a la ficha', exact: true }).click();
     await batchInput.setInputFiles(opaque('failed.pdf'));
     await page.getByText(/No se pudo completar la lectura automática/).waitFor();
-    await page.getByRole('dialog', { name: 'Completar datos pendientes', exact: true }).getByRole('button', { name: 'Volver a la ficha', exact: true }).click();
+    assert.equal(await completion.count(), 0);
     await page.getByText('Archivos por revisar (1)', { exact: true }).waitFor();
     await page.locator('.fleet-documents-pending').getByRole('button', { name: 'Quitar', exact: true }).click();
+    await completion.getByRole('button', { name: 'Volver a la ficha', exact: true }).click();
     await batchInput.setInputFiles(opaque('mismatch.pdf'));
     await page.getByText(/La información del documento no coincide con la placa/).waitFor();
     assert.equal(uploads.length, beforeDuplicateUploads, 'Mismatched vehicle identity must not persist attachments.');

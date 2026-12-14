@@ -22,6 +22,7 @@ export const normalizeFleetReading = (value: string) => value.normalize("NFD").r
 export function reconcileFleetReadings(sources: FleetReadingSource[]): Pick<FleetDocumentAnalysisReport, "data" | "issues"> {
   const data: FleetExtractedVehicleData = {}, issues: FleetReadingIssue[] = [];
   for (const field of Object.keys(FLEET_READING_LABELS) as FleetVisionField[]) {
+    if (field === "panapass_number") continue; // The account is entered manually.
     const groups = new Map<string, FleetReadingCandidate>();
     const ordered = [...sources].sort((a, b) => (a.kind ? priority[a.kind] : 4) - (b.kind ? priority[b.kind] : 4) || Number(a.method === "vision") - Number(b.method === "vision"));
     for (const source of ordered) {
@@ -46,11 +47,11 @@ export function reconcileFleetReadings(sources: FleetReadingSource[]): Pick<Flee
 const expected: Record<FleetVisionKind, FleetVisionField[]> = {
   registro: ["brand_model", "year", "plate", "engine_serial", "chassis_serial", "color", "transmission"],
   revisado: ["brand_model", "year", "plate", "engine_serial", "chassis_serial", "color"],
-  seguro: ["brand_model", "year", "plate", "engine_serial", "chassis_serial"], panapass: ["panapass_number"]
+  seguro: ["brand_model", "year", "plate", "engine_serial", "chassis_serial"], panapass: []
 };
 export function fleetVisionTargets(kind: FleetVisionKind | null, report: Pick<FleetDocumentAnalysisReport, "data" | "issues">): FleetVisionField[] {
   const fields = kind ? expected[kind] : Object.keys(FLEET_READING_LABELS) as FleetVisionField[];
-  return fields.filter(field => !report.data[field] || report.issues.some(issue => issue.field === field));
+  return fields.filter(field => field !== "panapass_number" && (!report.data[field] || report.issues.some(issue => issue.field === field)));
 }
 
 export class FleetDocumentReviewCancelled extends Error {

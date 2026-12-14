@@ -2,7 +2,6 @@ import type { Page } from "tesseract.js";
 import type { FleetExtractedVehicleData } from "./fleetVehicleDocumentParsing";
 import { FLEET_READING_LABELS, normalizeFleetReading } from "./fleetDocumentAnalysisRules";
 import type { FleetVisionBox, FleetVisionField, FleetVisionKind } from "../../../supabase/functions/_shared/fleetDocumentVisionContract";
-import { findPanapassNumberBounds } from "./fleetPanapassHandwriting";
 import { loadFleetDocumentImage } from "./fleetDocumentImage";
 
 const labels: Record<FleetVisionField, RegExp> = {
@@ -32,6 +31,7 @@ export async function buildFleetPageEvidence(source: string | HTMLImageElement, 
   const evidence: Partial<Record<FleetVisionField, string>> = {}, confidence: Partial<Record<FleetVisionField, number>> = {};
   const lines: FleetEvidenceLine[] = page?.blocks?.flatMap(block => block.paragraphs.flatMap(paragraph => paragraph.lines)) ?? nativeLines;
   for (const field of Object.keys(FLEET_READING_LABELS) as FleetVisionField[]) {
+    if (field === "panapass_number") continue;
     const token = data[field] ? normalizeFleetReading(data[field]!) : "";
     const line = lines.find(line => labels[field].test(line.text) && (!token || normalizeFleetReading(line.text).includes(token)))
       ?? (token ? lines.find(line => normalizeFleetReading(line.text) === token || line.words?.some(word => normalizeFleetReading(word.text) === token)) : undefined)
@@ -43,17 +43,6 @@ export async function buildFleetPageEvidence(source: string | HTMLImageElement, 
       if (token) confidence[field] = line.words?.find(word => normalizeFleetReading(word.text).includes(token))?.confidence ?? line.confidence;
     } else if (field === "transmission" && kind === "registro") evidence[field] = draw(image, { x: 0.1, y: 0.4, width: 0.3, height: 0.085 }, 1600, 0.94);
     else evidence[field] = preview;
-  }
-  if (kind === "panapass" && page) {
-    const box = findPanapassNumberBounds(page, image.naturalWidth, image.naturalHeight);
-    if (box) {
-      // Keep the account label in the close-up. Without it the adjoining
-      // password/sticker rows and crossed-out writing have no reliable context.
-      const label = lines.find(line => labels.panapass_number.test(line.text));
-      const x0 = Math.max(0, Math.min(box.x0, (label?.bbox.x0 ?? box.x0) - 12));
-      evidence.panapass_number = draw(image, { x: x0 / image.naturalWidth, y: box.y0 / image.naturalHeight,
-        width: (box.x1 - x0) / image.naturalWidth, height: (box.y1 - box.y0) / image.naturalHeight }, 2400, 0.97);
-    }
   }
   return { preview, visionImage, evidence, confidence };
 }

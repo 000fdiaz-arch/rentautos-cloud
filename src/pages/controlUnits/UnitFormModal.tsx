@@ -80,11 +80,11 @@ export const UnitFormModal = memo(function UnitFormModal({
   const detectedUnitIdRef = useRef("");
 
   useEffect(() => {
-    if (!completionRequested || editorBusy) return;
+    if (!completionRequested || editorBusy || documentsPending) return;
     const fields = getPendingFleetFields(form, !editTarget).filter(field => !readingReport?.reviewedFields?.some(reviewed => reviewed === field));
     setPendingFields(fields.length ? fields : null);
     setCompletionRequested(false);
-  }, [completionRequested, editorBusy, form, editTarget, readingReport]);
+  }, [completionRequested, editorBusy, documentsPending, form, editTarget, readingReport]);
 
   function applyDetectedUnitId(unitId: string): boolean {
     if (editTarget) return false;
@@ -128,11 +128,12 @@ export const UnitFormModal = memo(function UnitFormModal({
   }
 
   function applyExtractedVehicleData(extractedData: FleetExtractedVehicleData) {
-    if (!validateExtractedVehicleData(extractedData)) return false;
+    const automaticData = Object.fromEntries(Object.entries(extractedData).filter(([key]) => Object.prototype.hasOwnProperty.call(FLEET_DOCUMENT_DATA_COLUMNS, key))) as FleetExtractedVehicleData;
+    if (!validateExtractedVehicleData(automaticData)) return false;
     onFormChange((current) => {
       const detected = editTarget
-        ? Object.fromEntries(Object.entries(extractedData).filter(([key]) => !current[key as keyof UnitFormState].trim()))
-        : extractedData;
+        ? Object.fromEntries(Object.entries(automaticData).filter(([key]) => !current[key as keyof UnitFormState].trim()))
+        : automaticData;
       return { ...current, ...detected };
     });
     return true;

@@ -2,7 +2,7 @@
 
 La carga y la lectura de adjuntos guardados recorren todas las páginas de cada PDF. Las páginas se renderizan de forma secuencial; se conservan vistas previas y recortes para la revisión, y se liberan los recursos del PDF al terminar. El contenido identifica la categoría del archivo; su nombre solo se utiliza para comprobar la unidad.
 
-El lector utiliza la capa de texto del PDF, OCR y relecturas ampliadas de los campos difíciles. Compara placa, motor, chasis, año, transmisión y cuenta Panapass entre las páginas y los documentos. Las discrepancias no se aplican automáticamente. Dos páginas del mismo archivo no equivalen a dos documentos independientes.
+El lector utiliza la capa de texto del PDF, OCR y relecturas ampliadas de los campos difíciles. Compara placa, motor, chasis, año y transmisión entre las páginas y los documentos. Las discrepancias no se aplican automáticamente. Dos páginas del mismo archivo no equivalen a dos documentos independientes.
 
 La revisión muestra las distintas lecturas, el archivo, el número de página y el recorte del campo, con opción de ver la página completa. El usuario puede confirmar un valor, corregirlo, dejarlo pendiente o cancelar. Cancelar la revisión del lote detiene la carga antes de subir adjuntos. Los campos existentes de la ficha y las comprobaciones de identidad del auto siguen teniendo prioridad.
 
@@ -12,9 +12,9 @@ Las pólizas pueden identificarse por los títulos de automóvil o accidentes pe
 
 El motor se verifica aislando el valor de su etiqueta y comparando dos lecturas ampliadas: original y con contraste. Se requieren dos resultados coincidentes con confianza mínima de 75. No se sustituyen caracteres ambiguos (A/4, O/0) por reglas del modelo del vehículo. Si las lecturas discrepan, el resultado original queda pendiente de revisión aunque el OCR inicial le asignara confianza alta. También se reconoce el rótulo abreviado «No. Motor» de las pólizas.
 
-Panapass utiliza su etiqueta para ubicar la cuenta manuscrita. El recorte de segunda lectura conserva la etiqueta y los trazos que abarcan ambas filas. Se retiró el respaldo de ocho casillas en coordenadas fijas: los formularios desplazados o con siete dígitos no deben leerse como si usaran esa plantilla. Un número sobreescrito que el lector local no distingue pasa a visión cuando está configurada; una única lectura de IA sigue requiriendo confirmación.
+El número de cuenta de Panapass se ingresa manualmente en Datos del auto o en el formulario de datos pendientes. Se conservan los valores ya guardados y los ceros iniciales. El documento se sigue identificando y adjuntando en su categoría. Su número no se extrae del texto, OCR, manuscrito ni IA; tampoco genera una revisión de lecturas. Las cargas y las lecturas de adjuntos guardados excluyen ese campo de sus actualizaciones automáticas, incluso si reciben un resultado antiguo que lo incluye.
 
-Las imágenes se leen a su resolución original. La primera lectura completa se reutiliza para identificar el encabezado y extraer los datos; si el encabezado no se reconoce, se conservan las dos lecturas de respaldo con tratamiento de tinta. Las verificaciones ampliadas de motor, chasis, transmisión y cuenta Panapass siguen activas. Los recortes y las pruebas visuales comparten la imagen decodificada de cada página. Cada PDF se abre una sola vez y se libera al terminar, incluso si falla la lectura.
+Las imágenes se leen a su resolución original. La primera lectura completa se reutiliza para identificar el encabezado y extraer los datos; si el encabezado no se reconoce, se conservan las dos lecturas de respaldo con tratamiento de tinta. Las verificaciones ampliadas de motor, chasis y transmisión siguen activas. Los recortes y las pruebas visuales comparten la imagen decodificada de cada página. Cada PDF se abre una sola vez y se libera al terminar, incluso si falla la lectura.
 
 El lector de texto se conserva hasta 30 segundos después de una lectura correcta para acelerar cargas seguidas. Solo se conserva uno inactivo; las lecturas simultáneas utilizan lectores separados y reinician sus parámetros. Un error descarta el lector afectado.
 
@@ -28,7 +28,7 @@ La barra indica el avance de la **etapa nombrada**, no un porcentaje estimado de
 
 La clave permanece en los secretos de Supabase. El navegador no la conoce. El servicio valida el JWT con `auth.getUser`, verifica `can_edit_owner_screen(owner, 'control_units')` y consume un presupuesto atómico de 12 solicitudes por minuto y 120 por día por usuario. Cada análisis intenta como máximo seis páginas con IA. Los fallos o la falta de configuración conservan el resultado del OCR y permiten revisar las excepciones. Una lectura de IA de un solo documento necesita confirmación; dos documentos independientes coincidentes pueden completarla automáticamente.
 
-La cuenta Panapass se distingue del sticker/tag, contraseña, teléfonos e identificación. No se infiere transmisión por modelo ni color por la foto del vehículo. Las lecturas siguen siendo falibles; ni la coincidencia de dos métodos ni un porcentaje de confianza son garantías de exactitud.
+Panapass no solicita una segunda lectura de IA y los archivos desconocidos tampoco solicitan su número de cuenta. La IA sigue disponible para los demás campos difíciles. No se infiere transmisión por modelo ni color por la foto del vehículo. Las lecturas siguen siendo falibles; ni la coincidencia de dos métodos ni un porcentaje de confianza son garantías de exactitud.
 
 ## Activación
 

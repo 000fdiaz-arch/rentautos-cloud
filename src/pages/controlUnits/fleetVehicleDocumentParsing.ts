@@ -72,11 +72,6 @@ function normalizeTransmission(value: string): string {
   return "";
 }
 
-function normalizePanapassNumber(value: string, minimumLength = 8): string {
-  const digits = value.replace(/\D/g, "");
-  return digits.length >= minimumLength && digits.length <= 14 ? digits : "";
-}
-
 function normalizeChassis(value: string, allowLegacySerial = false): string {
   const code = cleanCode(value);
   if (code.length === 17) {
@@ -116,24 +111,11 @@ export function extractFleetVehicleDataFromText(rawText: string): FleetExtracted
   const transmission = normalizeTransmission(
     transmissionText || (text.length <= 120 ? text : "")
   );
-  const panapassText = firstMatch(text, [
-    /(?:NO\.?|NUMERO)\s+DE\s+PANAPASS\s*:?\s*([0-9 OIL|.-]{7,30})/m,
-    /PANAPASS(?:\s+NO\.?)?\s*:?\s*([0-9 OIL|.-]{8,30})/m
-  ]);
-  const panapassAccount = /PANAPASS|DATOS DE LA CUENTA/.test(text) ? firstMatch(text, [
-    /(?:NUMERO|NO\.?)\s+DE\s+CUENTA\s*:?\s*([0-9][0-9 .-]{6,24})/m
-  ]) : "";
-  const panapassNumber = normalizePanapassNumber(
-    panapassText || panapassAccount || (text.length <= 80 && /^[0-9\s.OIL|\-]+$/.test(text) ? text : ""),
-    panapassText || panapassAccount ? 7 : 8
-  );
-
   const result: FleetExtractedVehicleData = {};
   const brandModel = [brand, model].filter(Boolean).join(" ");
   if (brandModel) result.brand_model = brandModel;
   if (year) result.year = year;
   if (plate) result.plate = plate;
-  if (panapassNumber) result.panapass_number = panapassNumber;
   if (/^[A-Z0-9]{5,24}$/.test(engine) && /\d/.test(engine)) result.engine_serial = engine;
   if (chassis) result.chassis_serial = chassis;
   if (color) result.color = color;

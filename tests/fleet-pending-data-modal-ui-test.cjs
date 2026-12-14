@@ -64,8 +64,12 @@ const fleet = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     assert.equal(saves.at(-1).panapass_number, '001304217'); assert.equal(saves.at(-1).model_year, 2024);
 
     await create(); await uploadNew('complete.pdf');
-    await page.getByText('8 datos del vehículo detectados y cargados en el formulario.', { exact: true }).waitFor();
-    assert.equal(await dialog.count(), 0, 'A complete vehicle does not open an empty modal.');
+    await dialog.waitFor();
+    assert.equal(await dialog.locator('input,select').count(), 1, 'Ignore a legacy automatic account; request only the manual number.');
+    assert.equal(await dialog.getByLabel('Número de Panapass').inputValue(), '');
+    await dialog.getByLabel('Número de Panapass').fill('007654321');
+    await back();
+    assert.equal(await page.getByLabel('Número de Panapass').inputValue(), '007654321');
     await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
 
     await create(); await page.getByLabel('Marca / Modelo').fill('MODELO MANUAL'); await uploadNew('failed.pdf');
@@ -114,6 +118,6 @@ const fleet = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     await page.getByRole('button', { name: 'Guardar', exact: true }).click(); await page.locator('.fleet-create-modal').waitFor({ state: 'hidden' });
     assert.equal(saves.at(-1).panapass_number, '1304217'); assert.equal(saves.at(-1).brand_model, 'KIA PICANTO');
     assert.deepEqual(errors, []);
-    console.log('PASS pending data modal: automatic partial/failure completion, only missing fields, complete/no-popup, manual save, preserved drafts/data, identity protection, cancellation, focus, Escape and mobile layout.');
+    console.log('PASS pending data modal: missing fields, manual Panapass despite legacy reader output, manual save, preserved drafts/data, identity protection, cancellation, focus, Escape and mobile layout.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

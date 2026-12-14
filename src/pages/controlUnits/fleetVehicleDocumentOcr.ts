@@ -6,7 +6,6 @@ import * as tesseract from "tesseract.js";
 import { acquireFleetDocumentWorker } from "./fleetDocumentWorker";
 import { loadFleetDocumentImage } from "./fleetDocumentImage";
 import { classifyFleetVehicleDocumentContent, type FleetVehicleDocumentKind } from "./fleetVehicleDocumentClassification";
-import { readPanapassHandwriting } from "./fleetPanapassHandwriting";
 import { buildFleetPageEvidence, cropFleetVisionEvidence, type FleetEvidenceLine } from "./fleetDocumentEvidence";
 import { fleetDocumentVisionAvailable, readFleetDocumentVision } from "../../cloud/fleetDocumentVision";
 import { reconcileFleetReadings, fleetVisionTargets, type FleetDocumentAnalysisReport, type FleetReadingSource } from "./fleetDocumentAnalysisRules";
@@ -374,10 +373,10 @@ export async function analyzeFleetVehicleDocuments(
         activeName = `${document.file.name} · página ${page.pageNumber}/${page.pageCount} · ${completedPages}/${totalPages} páginas verificadas`;
         report("Leyendo datos del vehículo");
         const image = page === document && document.image ? document.image : await loadFleetDocumentImage(page.imageDataUrl);
-        const nativeData = extractFleetVehicleDataFromText(page.embeddedText);
+        const nativeData = document.kind === "panapass" ? {} : extractFleetVehicleDataFromText(page.embeddedText);
         let documentData: FleetExtractedVehicleData = {}, bodyPage: tesseract.Page | undefined;
         let focusedChassis = false, focusedTransmission = false, focusedEngine: boolean | undefined;
-        if (!hasCoreFleetVehicleData(nativeData) || !document.kind) {
+        if (document.kind !== "panapass" && (!hasCoreFleetVehicleData(nativeData) || !document.kind)) {
           const reader = await getWorker();
           bodyPage = page === document ? document.bodyPage : undefined;
           bodyPage ??= (await recognize(page.imageDataUrl, "Leyendo texto de la página", true)).data;
@@ -417,13 +416,6 @@ export async function analyzeFleetVehicleDocuments(
             const transmission = await readFocusedFleetField(reader, image, "transmission", recognize);
             if (transmission) { documentData.transmission = transmission; focusedTransmission = true; }
           }
-        }
-        if (document.kind === "panapass" && !pageData.panapass_number && bodyPage) {
-          try {
-            report("Verificando número manuscrito de Panapass");
-            const number = await readPanapassHandwriting(image, bodyPage);
-            if (number) documentData.panapass_number = number;
-          } catch (error) { console.warn("No se pudo completar la lectura manuscrita de Panapass.", error); }
         }
         const combined = mergeFleetVehicleData(nativeData, documentData);
         report("Preparando comprobación de campos");
@@ -478,7 +470,7 @@ export async function analyzeFleetVehicleDocuments(
             }
             const data: FleetExtractedVehicleData = {}, images = { ...page.source.evidence };
             for (const [field, reading] of Object.entries(result.fields)) {
-              if (!reading?.value) continue;
+              if (!reading?.value || field === "panapass_number") continue;
               const key = field as keyof FleetExtractedVehicleData; data[key] = reading.value;
               if (reading.box && (!images[key] || images[key] === page.source.preview)) images[key] = await cropFleetVisionEvidence(page.image, reading.box);
             }

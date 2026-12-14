@@ -2,7 +2,7 @@ import type { FleetExtractedVehicleData } from "./fleetVehicleDocumentParsing";
 
 export const FLEET_DOCUMENT_DATA_COLUMNS = {
   brand_model: "brand_model", year: "model_year", plate: "plate", engine_serial: "engine_serial",
-  chassis_serial: "chassis_serial", color: "color", transmission: "transmission_type", panapass_number: "panapass_number"
+  chassis_serial: "chassis_serial", color: "color", transmission: "transmission_type"
 } as const;
 export type FleetDocumentDataKey = keyof typeof FLEET_DOCUMENT_DATA_COLUMNS;
 const identifier = (value: unknown) => String(value ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -19,8 +19,6 @@ export function missingFleetDocumentPatch(current: Record<string, unknown>, dete
     if (key === "year") {
       const year = Number(value);
       if (Number.isInteger(year) && year >= 1900 && year <= 2099) patch[column] = year;
-    } else if (key === "panapass_number") {
-      if (/^\d{7,14}$/.test(value)) patch[column] = value;
     } else if (key === "transmission") {
       if (value === "Automático" || value === "Manual") patch[column] = value;
     } else patch[column] = key === "plate" ? value.toUpperCase() : value;

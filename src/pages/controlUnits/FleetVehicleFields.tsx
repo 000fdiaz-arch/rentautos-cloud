@@ -70,7 +70,7 @@ export function FleetVehicleFields({ form, editTarget, groups, onFormChange, onU
           }))}
           placeholder="Ejemplo: 0011335608"
         />
-        <small className="hint">{onlyFields ? "Escribe el número que aparece en el documento." : "Se lee del documento, incluso escrito a mano. Revisa el número detectado antes de guardar."}</small>
+        <small className="hint">Ingresa manualmente el número de cuenta de Panapass.</small>
       </label>)}
       {field("engine_serial", <label>Serial Motor
         <input value={form.engine_serial} onChange={(event) => onFormChange((s) => ({ ...s, engine_serial: event.target.value }))} />

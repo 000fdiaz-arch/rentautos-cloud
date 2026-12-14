@@ -27,7 +27,7 @@ const inputs = [
       const event = page.waitForEvent('filechooser');
       await page.getByRole('button', { name: 'Elegir documentos', exact: true }).click();
       await (await event).setFiles(chosen);
-      await page.getByText('8 datos del vehículo detectados y cargados en el formulario.', { exact: true }).waitFor();
+      await page.getByText('7 datos del vehículo detectados y cargados en el formulario.', { exact: true }).waitFor();
       await page.getByRole('dialog', { name: 'Completar datos pendientes', exact: true }).getByRole('button', { name: 'Volver a la ficha', exact: true }).click();
       for (const [index, input] of inputs.entries()) {
         const row = page.locator('.fleet-doc-unified-row').filter({ has: page.getByText(input.label, { exact: true }) });
@@ -35,7 +35,9 @@ const inputs = [
         assert.ok((await row.innerText()).includes('Identificado por el contenido'));
       }
       assert.equal(await page.getByLabel('Transmisión').inputValue(), 'Automático');
-      assert.equal(await page.getByLabel('Número de Panapass').inputValue(), '0001341709');
+      assert.equal(await page.getByLabel('Número de Panapass').inputValue(), '', 'The account stays manual even in a PDF text layer.');
+      await page.getByLabel('Número de Panapass').fill('0001341709');
+      assert.equal(await page.getByLabel('Número de Panapass').inputValue(), '0001341709', 'Manual entry keeps leading zeros.');
       assert.equal(await page.getByLabel('Placa', { exact: true }).inputValue(), 'ZZ1234');
       assert.equal(await page.locator('.fleet-doc-unidentified').count(), 0);
       assert.equal(await page.getByRole('button', { name: 'Guardar auto', exact: true }).isEnabled(), true);
@@ -43,6 +45,6 @@ const inputs = [
       await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
     }
     assert.deepEqual(errors, []);
-    console.log('PASS actual PDF reader and intake: 4 document types, misleading and opaque filenames, correct slots, automatic transmission, Panapass and unit prefix preserved.');
+    console.log('PASS actual PDF reader and intake: 4 document types, opaque filenames, correct slots, automatic transmission, manual Panapass and unit prefix preserved.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
