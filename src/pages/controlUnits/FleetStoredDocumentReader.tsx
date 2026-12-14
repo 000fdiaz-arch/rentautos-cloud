@@ -44,7 +44,7 @@ export function FleetStoredDocumentReader(props: Props) {
     locked.current = true;
     const currentVersion = version.current, unit = latest.current.unit;
     const active = () => currentVersion === version.current;
-    setBusy(true); setError(""); setStatus("Consultando los adjuntos guardados…"); setProgress(0);
+    setBusy(true); setError(""); setStatus("Consultando los adjuntos guardados…"); setProgress(null);
     setReadingReport(null);
     let complete = false;
     try {
@@ -57,17 +57,18 @@ export function FleetStoredDocumentReader(props: Props) {
       const files: File[] = [];
       for (const [index, document] of documents.entries()) {
         if (!active()) return;
-        setStatus(`Leyendo adjunto guardado · ${document.file_name}`);
-        files.push(await downloadFleetDocument(document)); setProgress((index + 1) / documents.length * 0.15);
+        setStatus(`Descargando adjunto ${index + 1}/${documents.length} · ${document.file_name}`);
+        setProgress(index / documents.length);
+        files.push(await downloadFleetDocument(document));
       }
-      const detected = await analyzeFleetVehicleDocuments(files, ({ progress, fileName }) => {
-        if (active()) { setProgress(0.15 + progress * 0.75); setStatus(`Leyendo contenido · ${fileName}`); }
+      const detected = await analyzeFleetVehicleDocuments(files, ({ progress, fileName, label = "Leyendo contenido" }) => {
+        if (active()) { setProgress(progress); setStatus(`${label} · ${fileName}`); }
       }, undefined, { ownerId: unit.user_id,
         onReport: report => { if (active()) { setReadingReport(report); latest.current.onAnalysisReport?.(report); } },
         review: report => active() ? readingReview.review(report) : Promise.reject(new FleetDocumentReviewCancelled()) });
       if (!active() || !latest.current.onValidate(detected)) return;
       const skip = (Object.keys(FLEET_DOCUMENT_DATA_COLUMNS) as FleetDocumentDataKey[]).filter(key => latest.current.form[key].trim());
-      setStatus("Guardando los datos que faltaban…"); setProgress(0.95);
+      setStatus("Guardando los datos que faltaban…"); setProgress(null);
       const result = await completeFleetDataFromDocuments(unit.user_id, unit.fleet_id, detected, skip, active);
       if (!active()) return;
       latest.current.onSaved(result.row);
@@ -85,7 +86,7 @@ export function FleetStoredDocumentReader(props: Props) {
   return <section className="fleet-stored-document-reader" aria-label="Leer documentos ya adjuntos">
     <div><strong>Completar con los documentos guardados</strong><p>Lee los PDF o fotos ya adjuntos y guarda únicamente los datos que faltan.</p></div>
     <button type="button" className="button primary" disabled={busy} onClick={() => void readStored()}>{busy ? "Leyendo y guardando…" : "Leer adjuntos guardados"}</button>
-    {status && <div className="fleet-stored-document-status" role="status">{status}{progress !== null && <progress aria-label="Lectura de adjuntos guardados" max={1} value={progress} />}</div>}
+    {status && <div className="fleet-stored-document-status" role="status">{status}{busy && <><progress aria-label="Lectura de adjuntos guardados" aria-valuetext={status} max={1} value={progress ?? undefined} />{progress !== null && <small>{Math.round(progress * 100)}% de esta etapa</small>}</>}</div>}
     {error && <p className="error-text fleet-stored-document-status" role="alert">{error}</p>}
     <FleetDocumentReadingSummary report={readingReport} />
     {readingReview.dialog}

@@ -1,5 +1,6 @@
 import type { Page } from "tesseract.js";
 import { loadHandwrittenDigitModel, predictHandwrittenDigit } from "./fleetHandwrittenDigitModel";
+import { loadFleetDocumentImage } from "./fleetDocumentImage";
 
 type Point = { x: number; y: number };
 type Glyph = { points: Point[]; x0: number; x1: number; y0: number; y1: number };
@@ -127,8 +128,8 @@ function normalizedDigit(points: Point[], deskew: boolean): Float32Array {
   return Float32Array.from({ length: 784 }, (_, index) => gray[index * 4] / 255);
 }
 
-export async function readPanapassHandwriting(imageDataUrl: string, page: Pick<Page, "blocks">): Promise<string | undefined> {
-  const image = new Image(); image.src = imageDataUrl; await image.decode();
+export async function readPanapassHandwriting(source: string | HTMLImageElement, page: Pick<Page, "blocks">): Promise<string | undefined> {
+  const image = await loadFleetDocumentImage(source);
   const bounds = findPanapassNumberBounds(page, image.naturalWidth, image.naturalHeight);
   if (!bounds || bounds.x1 <= bounds.x0 || bounds.y1 <= bounds.y0) return;
   const density = Math.min(4, 4600 / image.naturalHeight);

@@ -93,7 +93,7 @@ export function FleetDocumentsPanel({ unitId, ownerId, fleetId, readOnly = false
     locked.current = true;
     const currentVersion = version.current;
     const active = () => currentVersion === version.current;
-    setProcessing(true); setError(""); setProgress(0); setStatus("Leyendo y clasificando documentos…");
+    setProcessing(true); setError(""); setProgress(null); setStatus("Preparando documentos…");
     setReadingReport(null);
     const identified = new Map<File, FleetDocumentKey>();
     let extracted: FleetExtractedVehicleData = {};
@@ -101,8 +101,8 @@ export function FleetDocumentsPanel({ unitId, ownerId, fleetId, readOnly = false
     let completed = false;
     try {
       try {
-        extracted = await analyzeFleetVehicleDocuments(files, ({ progress, fileName }) => {
-          if (active()) { setProgress(progress); setStatus(`Leyendo y clasificando · ${fileName}`); }
+        extracted = await analyzeFleetVehicleDocuments(files, ({ progress, fileName, label = "Leyendo y clasificando" }) => {
+          if (active()) { setProgress(progress); setStatus(`${label} · ${fileName}`); }
         }, (file, key) => { identified.set(file, key); }, {
           ownerId, onReport: report => { if (active()) { setReadingReport(report); onAnalysisReport?.(report); } },
           review: report => active() ? readingReview.review(report) : Promise.reject(new FleetDocumentReviewCancelled())
@@ -123,7 +123,12 @@ export function FleetDocumentsPanel({ unitId, ownerId, fleetId, readOnly = false
       identified.forEach(key => counts.set(key, (counts.get(key) ?? 0) + 1));
       const remaining: PendingDocument[] = [];
       let savedCount = 0;
-      setProgress(null);
+      const saveTotal = files.filter(file => {
+        const key = identified.get(file);
+        return key && (key === "seguro" || counts.get(key) === 1);
+      }).length;
+      let saveCompleted = 0;
+      setProgress(0);
       for (const file of files) {
         if (!active()) return;
         const key = identified.get(file);
@@ -133,7 +138,8 @@ export function FleetDocumentsPanel({ unitId, ownerId, fleetId, readOnly = false
             : "No se reconoció el contenido. Selecciona el tipo para guardarlo." });
           continue;
         }
-        setStatus(`Guardando · ${file.name}`);
+        setProgress(saveCompleted / saveTotal);
+        setStatus(`Guardando adjunto ${saveCompleted + 1}/${saveTotal} · ${file.name}`);
         try {
           const saved = await saveFleetDocument(ownerId, fleetId, key, file);
           if (!active()) return;
@@ -142,6 +148,9 @@ export function FleetDocumentsPanel({ unitId, ownerId, fleetId, readOnly = false
         } catch (e) {
           remaining.push({ file, key, message: e instanceof Error ? e.message : "No se pudo guardar el adjunto." });
         }
+        if (!active()) return;
+        saveCompleted++;
+        setProgress(saveCompleted / saveTotal);
       }
       if (!active()) return;
       setPending(current => [...current, ...remaining]);
@@ -166,7 +175,7 @@ export function FleetDocumentsPanel({ unitId, ownerId, fleetId, readOnly = false
         }} />
       </label>
     </div>}
-    {status && <div className="fleet-documents-batch-status" role="status"><span>{status}</span>{progress !== null && <progress aria-label="Lectura de documentos" max={1} value={progress} />}</div>}
+    {status && <div className="fleet-documents-batch-status" role="status"><span>{status}</span>{processing && <><progress aria-label="Lectura de documentos" aria-valuetext={status} max={1} value={progress ?? undefined} />{progress !== null && <small>{Math.round(progress * 100)}% de esta etapa</small>}</>}</div>}
     <FleetDocumentReadingSummary report={readingReport} />
     {loading && <p role="status">Cargando documentos...</p>}
     {error && <div role="alert"><p className="error-text">{error}</p><button type="button" className="button ghost small" disabled={isBusy} onClick={() => setRetry((value) => value + 1)}>Volver a cargar</button></div>}

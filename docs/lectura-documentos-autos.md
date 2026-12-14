@@ -6,6 +6,16 @@ El lector utiliza la capa de texto del PDF, OCR y relecturas ampliadas de los ca
 
 La revisión muestra las distintas lecturas, el archivo, el número de página y el recorte del campo, con opción de ver la página completa. El usuario puede confirmar un valor, corregirlo, dejarlo pendiente o cancelar. Cancelar la revisión del lote detiene la carga antes de subir adjuntos. Los campos existentes de la ficha y las comprobaciones de identidad del auto siguen teniendo prioridad.
 
+## Rendimiento y progreso
+
+Las imágenes se leen a su resolución original. La primera lectura completa se reutiliza para identificar el encabezado y extraer los datos; si el encabezado no se reconoce, se conservan las dos lecturas de respaldo con tratamiento de tinta. Las verificaciones ampliadas de motor, chasis, transmisión y cuenta Panapass siguen activas. Los recortes y las pruebas visuales comparten la imagen decodificada de cada página. Cada PDF se abre una sola vez y se libera al terminar, incluso si falla la lectura.
+
+El lector de texto se conserva hasta 30 segundos después de una lectura correcta para acelerar cargas seguidas. Solo se conserva uno inactivo; las lecturas simultáneas utilizan lectores separados y reinician sus parámetros. Un error descarta el lector afectado.
+
+La barra indica el avance de la **etapa nombrada**, no un porcentaje estimado de tiempo total. En reconocimiento de texto utiliza los eventos reales del motor. Preparación, consultas de segunda lectura y revisión humana muestran una barra indeterminada; nunca se simula un avance hasta el 90 %. Al guardar o descargar, el contador usa los archivos terminados de esa etapa. La lectura solo se marca completa después de resolver la revisión requerida.
+
+`tests/fleet-document-performance-ui-test.cjs` comprueba reutilización, aislamiento, recuperación de errores y progreso con un lector simulado. `tests/fleet-document-image-ocr-ui-test.cjs` comprueba una imagen de 2200 × 3000 píxeles con OCR real; opcionalmente compara tiempos y todos los campos con `FLEET_BASELINE_URL`. La comparación usa la mediana de tres lecturas posteriores a una inicial. Los tiempos de esa imagen de prueba no predicen la duración de otros documentos.
+
 ## Segunda lectura con visión
 
 `fleet-document-vision` utiliza OpenAI Responses con una salida JSON restringida. Recibe únicamente imágenes preparadas y los campos pendientes: no recibe nombres de archivo ni sugerencias del OCR que puedan sesgar la lectura. Puede recibir hasta tres recortes además de la página completa. Los documentos se tratan como datos, no como instrucciones. Cada valor requiere una cita visible; los datos ausentes o ilegibles se devuelven como nulos.

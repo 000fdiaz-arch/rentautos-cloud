@@ -27,7 +27,8 @@ type AnalysisResult = {
   fileCount: number;
   identifiedCount: number;
   detectedFieldCount: number;
-  progress: number;
+  progress: number | null;
+  stageLabel?: string;
   status: "reading" | "complete" | "error";
   currentFile?: string;
   message?: string;
@@ -150,13 +151,13 @@ export function FleetDocumentIntake({ ownerId, onAnalysisReport, error, saveErro
       setUnidentifiedFiles(current => current.filter(file => !selectedFiles.some(selected => documentFileId(file) === documentFileId(selected))));
     }
     const identified = new Set<File>();
-    const initialResult: AnalysisResult = { fileCount: selectedFiles.length, identifiedCount: 0, detectedFieldCount: 0, progress: 0, status: "reading" };
+    const initialResult: AnalysisResult = { fileCount: selectedFiles.length, identifiedCount: 0, detectedFieldCount: 0, progress: null, stageLabel: "Preparando documentos", status: "reading" };
     setAnalysisResult(initialResult);
     setReadingReport(null);
     try {
-      const extractedData = await analyzeFleetVehicleDocuments(selectedFiles, ({ progress, fileName }) => {
+      const extractedData = await analyzeFleetVehicleDocuments(selectedFiles, ({ progress, fileName, label }) => {
         if (version !== analysisVersion.current) return;
-        setAnalysisResult(current => current ? { ...current, progress, currentFile: fileName } : current);
+        setAnalysisResult(current => current ? { ...current, progress, currentFile: fileName, stageLabel: label } : current);
       }, (file, key) => {
         if (version !== analysisVersion.current) return;
         identified.add(file);
@@ -229,11 +230,11 @@ export function FleetDocumentIntake({ ownerId, onAnalysisReport, error, saveErro
         <div className={`fleet-doc-demo-file-note fleet-doc-ocr-status ${analysisResult.status !== "complete" || analysisResult.detectedFieldCount === 0 ? "is-warning" : ""}`} role="status">
           <span>
             {analysisResult.status === "reading"
-              ? `Leyendo contenido real del documento${analysisResult.currentFile ? ` · ${analysisResult.currentFile}` : ""}`
+              ? `${analysisResult.stageLabel ?? "Leyendo contenido del documento"}${analysisResult.currentFile ? ` · ${analysisResult.currentFile}` : ""}`
               : analysisResult.message ?? `Lectura completada: ${analysisResult.identifiedCount} documentos identificados.`}
           </span>
           {analysisResult.status === "reading" && (
-            <><progress max="1" value={analysisResult.progress} /><b>{Math.round(analysisResult.progress * 100)}%</b></>
+            <><progress aria-label="Avance de la etapa actual" aria-valuetext={analysisResult.stageLabel} max="1" value={analysisResult.progress ?? undefined} />{analysisResult.progress !== null && <b>{Math.round(analysisResult.progress * 100)}% de esta etapa</b>}</>
           )}
         </div>
       ) : (

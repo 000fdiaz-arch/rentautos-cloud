@@ -3,6 +3,7 @@ import type { FleetExtractedVehicleData } from "./fleetVehicleDocumentParsing";
 import { FLEET_READING_LABELS, normalizeFleetReading } from "./fleetDocumentAnalysisRules";
 import type { FleetVisionBox, FleetVisionField, FleetVisionKind } from "../../../supabase/functions/_shared/fleetDocumentVisionContract";
 import { findPanapassNumberBounds } from "./fleetPanapassHandwriting";
+import { loadFleetDocumentImage } from "./fleetDocumentImage";
 
 const labels: Record<FleetVisionField, RegExp> = {
   brand_model: /\bMARCA|MODELO\b/i, year: /\bA[NÑ]O\b/i, plate: /\bPLACA\b/i,
@@ -25,8 +26,8 @@ export async function cropFleetVisionEvidence(imageDataUrl: string, box: FleetVi
   const image = new Image(); image.src = imageDataUrl; await image.decode();
   return draw(image, box, 1600, 0.94);
 }
-export async function buildFleetPageEvidence(imageDataUrl: string, data: FleetExtractedVehicleData, kind: FleetVisionKind | null, page?: Page, nativeLines: FleetEvidenceLine[] = []) {
-  const image = new Image(); image.src = imageDataUrl; await image.decode();
+export async function buildFleetPageEvidence(source: string | HTMLImageElement, data: FleetExtractedVehicleData, kind: FleetVisionKind | null, page?: Page, nativeLines: FleetEvidenceLine[] = []) {
+  const image = await loadFleetDocumentImage(source);
   const preview = draw(image, null, 1400, 0.85), visionImage = draw(image, null, 2100, 0.94);
   const evidence: Partial<Record<FleetVisionField, string>> = {}, confidence: Partial<Record<FleetVisionField, number>> = {};
   const lines: FleetEvidenceLine[] = page?.blocks?.flatMap(block => block.paragraphs.flatMap(paragraph => paragraph.lines)) ?? nativeLines;
