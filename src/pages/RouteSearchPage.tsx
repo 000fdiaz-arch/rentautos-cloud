@@ -203,7 +203,7 @@ function RouteSearchContent({
   canConfirmCaptures: permittedCaptureConfirmation = false,
   dataOwnerUserId,
   clients,
-  payments,
+  payments: livePayments,
   readOnly: requestedReadOnly = true,
   canRemoveFromRoute: permittedRouteRemoval = false,
   onRegisterPayment,
@@ -215,6 +215,7 @@ function RouteSearchContent({
   const [reportsReady, setReportsReady] = useState(false);
   const [itemsUpdatedAt, setItemsUpdatedAt] = useState(preview?.savedAt ?? 0);
   const dataReady = itemsReady && reportsReady && !paymentsLoading;
+  const payments = dataReady ? livePayments : preview?.payments ?? livePayments;
   const canReportPayment = permittedReportPayment && dataReady;
   const preferredRouteFilter = initialRouteFilter
     ? activeRouteFilterValue(initialRouteFilter)
@@ -241,7 +242,8 @@ function RouteSearchContent({
   }, []);
   const [confirmedPeriod, setConfirmedPeriod] = useState<"today" | "previous">("today");
   const [items, setItems] = useState<ActiveRouteItem[]>(preview?.items ?? []);
-  const [reports, setReports] = useState<RoutePaymentReport[]>([]);
+  const [liveReports, setReports] = useState<RoutePaymentReport[]>(preview?.reports ?? []);
+  const reports = dataReady ? liveReports : preview?.reports ?? liveReports;
   const [captureEvents, setCaptureEvents] = useState<RouteCaptureEvent[]>([]);
   const [routeRuns, setRouteRuns] = useState<RouteRun[]>([]);
   const [captureError, setCaptureError] = useState("");
@@ -804,7 +806,7 @@ function RouteSearchContent({
     void reload();
     void reloadBankNotices();
     void reloadCaptures();
-    setReports([]);
+    setReports(preview?.reports ?? []);
     setReportsReady(false);
     void reloadReports();
     return () => {
@@ -815,8 +817,8 @@ function RouteSearchContent({
   }, [dataOwnerUserId]);
 
   useEffect(() => {
-    if (itemsReady && itemsUpdatedAt) saveRouteSearchPreview(previewScope, items, itemsUpdatedAt);
-  }, [previewScope, items, itemsReady, itemsUpdatedAt]);
+    if (dataReady && itemsUpdatedAt) saveRouteSearchPreview(previewScope, items, itemsUpdatedAt, livePayments, liveReports);
+  }, [previewScope, items, dataReady, itemsUpdatedAt, livePayments, liveReports]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setElapsedNow(Date.now()), 30_000);
@@ -1602,7 +1604,7 @@ function RouteSearchContent({
           </div> : null}
           <p>{workflowView === "managed" ? visibleManagedActions.length : visibleItems.length} unidades · {workflowView === "work" ? "Trabajo" : workflowView === "review" ? "Pagos por revisar" : workflowView === "custody" ? "En custodia" : workflowView === "managed" ? "Gestionados hoy" : "Cobro en ruta"}{deltaFilter ? ` · ${routeDeltaLabel(deltaFilter)}` : ""}{publishedAt ? ` | Publicada ${publishedAt}` : ""}</p>
           <div className="route-search-cash-actions">
-          <RoutePendingCashPanel prominent payments={payments} dateKey={businessDateKey} loading={paymentsLoading} team={scopedCollectionTeam || undefined} delta={activeScopeDelta || undefined} />
+          <RoutePendingCashPanel prominent payments={livePayments} dateKey={businessDateKey} loading={paymentsLoading} team={scopedCollectionTeam || undefined} delta={activeScopeDelta || undefined} />
           {canDeclarePayment && canReportPayment ? <RoutePaymentDeclarationActions disabled={paymentsLoading || loading || !reportsReady || !dataOwnerUserId}
             onSelect={setDeclarationMethod} /> : null}
           </div>

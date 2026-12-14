@@ -132,6 +132,10 @@ async function createCase(options = {}) {
       if (state.routeError) return route.fulfill({ status: 503, json: { message: "Route unavailable" } });
       return route.fulfill({ json: (state.routeItems ?? []).map(item => ({ client_id: item.clientId, data: item })) });
     }
+    if (url.pathname.endsWith("/route_payment_reports")) {
+      if (state.routeReportsGate) await state.routeReportsGate.promise;
+      return route.fulfill({ json: state.routeReports ?? [] });
+    }
     if (url.pathname.endsWith("/pending_bank_items_cloud")) {
       state.mirrorReads++;
       if (state.mirrorGate) await state.mirrorGate.promise;
@@ -781,6 +785,35 @@ try {
       assert.ok(state.modules.has("/src/components/PaymentReceipt.tsx"), "Opening a receipt downloads its code on demand");
       await page.getByRole("button", { name: "Cerrar vista previa", exact: true }).click();
       assert.equal(await page.getByRole("button", { name: "Ver recibo", exact: true }).isVisible(), true);
+
+      const reportedItem = { ...item, clientId: "reported-client", unitId: "A02" };
+      const workItem = { ...item, clientId: "work-client", unitId: "A03" };
+      state.routeItems = [item, reportedItem, workItem];
+      state.initialPayments = { recent: [{ ...state.initialPayments.recent[0], appliedToRent: 10, amountReceived: 10 }], pending: [] };
+      state.routeReports = [{ id: "cached-review", user_id: ownerId, client_id: reportedItem.clientId,
+        published_at: reportedItem.publishedAt, status: "review", method: "cash", amount: 10,
+        cash_amount: 10, bank_amount: 0, confirmed_cash_amount: 0, confirmed_bank_amount: 0,
+        reported_at: collectedAt, reported_by: userId, reporter_name: "Delta 1", snapshot: reportedItem }];
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.getByRole("button", { name: "Organizar asignación", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Trabajo (1)", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Pagos por revisar (2)", exact: true }).waitFor();
+      await page.waitForFunction(() => {
+        const cache = JSON.parse(sessionStorage.getItem("cobrapp.route-search-preview.v1"));
+        return cache.version === 2 && cache.payments.length === 1 && cache.reports.length === 1;
+      });
+      state.routeGate = deferred(); state.paymentsValidationGate = deferred(); state.routeReportsGate = deferred();
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.getByText("Mostrando la última consulta.", { exact: false }).waitFor();
+      await page.getByRole("button", { name: "Trabajo (1)", exact: true }).waitFor();
+      assert.equal(await page.getByRole("article", { name: "A01 · Cliente de prueba", exact: true }).count(), 0, "Partial payments must not briefly reappear as work in the preview");
+      assert.equal(await page.getByRole("article", { name: "A02 · Cliente de prueba", exact: true }).count(), 0, "Reported payments keep their review classification before cloud validation");
+      await page.getByRole("button", { name: "Pagos por revisar (2)", exact: true }).click();
+      await page.getByRole("article", { name: "A01 · Cliente de prueba", exact: true }).waitFor();
+      await page.getByRole("article", { name: "A02 · Cliente de prueba", exact: true }).waitFor();
+      assert.equal(await page.getByRole("button", { name: "Organizar asignación", exact: true }).count(), 0);
+      state.routeGate.resolve(); state.paymentsValidationGate.resolve(); state.routeReportsGate.resolve();
+      await page.getByRole("button", { name: "Organizar asignación", exact: true }).waitFor();
       assert.deepEqual(state.writes, [], "Preview/cache operations must never write to the cloud");
       assert.deepEqual(state.errors, []);
       console.log("PASS Ruta: parallel route/core reads, instant session preview with pending network, fresh amounts replace cache, actions wait for validated payments, refresh/error retains list, empty cloud clears cache, scope/expiry/corruption rejection and no writes.");
@@ -788,6 +821,7 @@ try {
       paymentsValidationGate.resolve();
       state.routeGate?.resolve();
       state.paymentsValidationGate.resolve();
+      state.routeReportsGate?.resolve();
       await context.close();
     }
   }
