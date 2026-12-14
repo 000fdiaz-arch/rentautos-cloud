@@ -144,58 +144,6 @@ async function cropTransmissionRegion(image: HTMLImageElement, legacyLayout: boo
   return croppedDataUrl;
 }
 
-async function cropPanapassNumberCells(image: HTMLImageElement): Promise<string[]> {
-  const startX = image.naturalWidth * 0.19;
-  const cropY = Math.round(image.naturalHeight * 0.396);
-  const cellWidth = image.naturalWidth * 0.0525;
-  const cropHeight = Math.round(image.naturalHeight * 0.04);
-  const marginX = image.naturalWidth * 0.001;
-  const cellImages: string[] = [];
-  for (let cellIndex = 0; cellIndex < 8; cellIndex += 1) {
-    const cropX = Math.round(startX + (cellWidth * cellIndex) + marginX);
-    const cropWidth = Math.round(cellWidth - (marginX * 2));
-    const scale = Math.min(4, 420 / cropWidth);
-    const canvas = window.document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(cropWidth * scale));
-    canvas.height = Math.max(1, Math.round(cropHeight * scale));
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("No se pudo preparar la lectura del número de Panapass.");
-    context.drawImage(image, cropX, cropY, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height);
-
-    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-    const darkByRow = new Uint32Array(canvas.height);
-    for (let y = 0; y < canvas.height; y += 1) {
-      for (let x = 0; x < canvas.width; x += 1) {
-        const offset = ((y * canvas.width) + x) * 4;
-        const gray = Math.round(
-          (pixels.data[offset] * 0.3) +
-          (pixels.data[offset + 1] * 0.59) +
-          (pixels.data[offset + 2] * 0.11)
-        );
-        const monochrome = gray < 170 ? 0 : 255;
-        pixels.data[offset] = monochrome;
-        pixels.data[offset + 1] = monochrome;
-        pixels.data[offset + 2] = monochrome;
-        if (monochrome === 0) darkByRow[y] += 1;
-      }
-    }
-    darkByRow.forEach((count, row) => {
-      if (count <= canvas.width * 0.55) return;
-      for (let x = 0; x < canvas.width; x += 1) {
-        const offset = ((row * canvas.width) + x) * 4;
-        pixels.data[offset] = 255;
-        pixels.data[offset + 1] = 255;
-        pixels.data[offset + 2] = 255;
-      }
-    });
-    context.putImageData(pixels, 0, 0);
-    cellImages.push(canvas.toDataURL("image/png"));
-    canvas.width = 1;
-    canvas.height = 1;
-  }
-  return cellImages;
-}
-
 async function cropDocumentHeader(image: HTMLImageElement, focused: boolean): Promise<string> {
   const canvas = document.createElement("canvas");
   const [x, y, width, height] = focused ? [0.07, 0.055, 0.86, 0.09] : [0, 0, 1, 0.28];
@@ -229,26 +177,44 @@ async function readFocusedEngineSerial(
     .find(line => extractFleetVehicleDataFromText(line.text).engine_serial);
   if (!line) return;
   const originalEngine = extractFleetVehicleDataFromText(line.text).engine_serial!;
-  const originalConfidence = line.words.find(word => word.text.toUpperCase().replace(/[^A-Z0-9]/g, "").includes(originalEngine))?.confidence ?? line.confidence;
-  const x = Math.max(0, line.bbox.x0 - 8);
-  const y = Math.max(0, line.bbox.y0 - 8);
-  const width = Math.min(image.naturalWidth - x, line.bbox.x1 - x + 8);
-  const height = Math.min(image.naturalHeight - y, line.bbox.y1 - y + 8);
+  // Labels and nearby strokes can make 4 look like A even at high confidence.
+  // Locate the value using its labeled line, then read the value independently.
+  const word = line.words.find(word => word.bbox && word.text.toUpperCase().replace(/[^A-Z0-9]/g, "") === originalEngine);
+  const box = word?.bbox ?? line.bbox;
+  const x = Math.max(0, box.x0 - 4);
+  const y = Math.max(0, box.y0 - 4);
+  const width = Math.min(image.naturalWidth - x, box.x1 - x + 4);
+  const height = Math.min(image.naturalHeight - y, box.y1 - y + 4);
+  if (width <= 0 || height <= 0) return;
   const canvas = document.createElement("canvas");
-  canvas.width = Math.ceil(width * 3);
-  canvas.height = Math.ceil(height * 3);
-  const context = canvas.getContext("2d");
+  canvas.width = Math.ceil(width * 2);
+  canvas.height = Math.ceil(height * 2);
+  const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) return;
-  context.drawImage(image, x, y, width, height, 0, 0, canvas.width, canvas.height);
+  const readings: { text: string; confidence: number }[] = [];
   try {
-    await reader.setParameters({ tessedit_pageseg_mode: tesseract.PSM.SINGLE_LINE });
-    const focused = await recognize(canvas, "Verificando serial de motor");
-    if (focused.data.confidence >= originalConfidence) {
-      return extractFleetVehicleDataFromText(focused.data.text).engine_serial;
+    await reader.setParameters({ tessedit_pageseg_mode: word ? tesseract.PSM.SINGLE_WORD : tesseract.PSM.SINGLE_LINE,
+      tessedit_char_whitelist: word ? "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-" : "" });
+    for (const enhanced of [false, true]) {
+      context.drawImage(image, x, y, width, height, 0, 0, canvas.width, canvas.height);
+      if (enhanced) {
+        const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+        for (let i = 0; i < pixels.data.length; i += 4) {
+          const value = pixels.data[i] * 0.3 + pixels.data[i + 1] * 0.59 + pixels.data[i + 2] * 0.11 < 125 ? 0 : 255;
+          pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = value;
+        }
+        context.putImageData(pixels, 0, 0);
+      }
+      const { data } = await recognize(canvas, `Verificando serial de motor · lectura ${enhanced ? 2 : 1}/2`);
+      const raw = data.text.trim().toUpperCase();
+      const value = extractFleetVehicleDataFromText(data.text).engine_serial ??
+        (word && /^[A-Z0-9-]{5,24}$/.test(raw) && /\d/.test(raw) ? raw : "");
+      readings.push({ text: value ? `NUMERO DE MOTOR: ${value}` : "", confidence: data.confidence });
     }
+    return resolveFocusedFleetField("engine_serial", readings);
   } finally {
     canvas.width = canvas.height = 1;
-    await reader.setParameters({ tessedit_pageseg_mode: tesseract.PSM.SPARSE_TEXT });
+    await reader.setParameters({ tessedit_pageseg_mode: tesseract.PSM.SPARSE_TEXT, tessedit_char_whitelist: "" });
   }
 }
 
@@ -410,7 +376,7 @@ export async function analyzeFleetVehicleDocuments(
         const image = page === document && document.image ? document.image : await loadFleetDocumentImage(page.imageDataUrl);
         const nativeData = extractFleetVehicleDataFromText(page.embeddedText);
         let documentData: FleetExtractedVehicleData = {}, bodyPage: tesseract.Page | undefined;
-        let focusedChassis = false, focusedTransmission = false;
+        let focusedChassis = false, focusedTransmission = false, focusedEngine: boolean | undefined;
         if (!hasCoreFleetVehicleData(nativeData) || !document.kind) {
           const reader = await getWorker();
           bodyPage = page === document ? document.bodyPage : undefined;
@@ -422,9 +388,10 @@ export async function analyzeFleetVehicleDocuments(
             onDocumentIdentified?.(document.file, kind);
           }
           documentData = extractFleetVehicleDataFromText(bodyPage.text);
-          if ((document.kind === "revisado" || document.kind === "registro") && documentData.engine_serial) {
+          if (document.kind && document.kind !== "panapass" && documentData.engine_serial) {
             report("Preparando verificación de motor");
             const engine = await readFocusedEngineSerial(reader, image, bodyPage, recognize);
+            focusedEngine = Boolean(engine);
             if (engine) documentData.engine_serial = engine;
           }
           if ((document.kind === "revisado" || document.kind === "registro") && !documentData.chassis_serial && !nativeData.chassis_serial) {
@@ -458,22 +425,10 @@ export async function analyzeFleetVehicleDocuments(
             if (number) documentData.panapass_number = number;
           } catch (error) { console.warn("No se pudo completar la lectura manuscrita de Panapass.", error); }
         }
-        if (document.kind === "panapass" && page.pageNumber === 1 && !pageData.panapass_number && !documentData.panapass_number) {
-          report("Preparando casillas de Panapass");
-          const reader = await getWorker(), digits: string[] = []; let reliable = true;
-          try {
-            for (const [index, cell] of (await cropPanapassNumberCells(image)).entries()) {
-              await reader.setParameters({ tessedit_pageseg_mode: index < 2 ? tesseract.PSM.SINGLE_WORD : tesseract.PSM.SINGLE_CHAR, tessedit_char_whitelist: "0123456789" });
-              const recognition = await recognize(cell, `Verificando Panapass · casilla ${index + 1}/8`), value = recognition.data.text.replace(/\D/g, "");
-              if (!value || recognition.data.confidence < 60) reliable = false;
-              digits.push(value);
-            }
-            if (reliable) documentData = mergeFleetVehicleData(documentData, extractFleetVehicleDataFromText(digits.join("")));
-          } finally { await reader.setParameters({ tessedit_pageseg_mode: tesseract.PSM.SPARSE_TEXT, tessedit_char_whitelist: "" }); }
-        }
         const combined = mergeFleetVehicleData(nativeData, documentData);
         report("Preparando comprobación de campos");
         const evidence = await buildFleetPageEvidence(image, combined, document.kind, bodyPage, page.textLines);
+        if (focusedEngine !== undefined) evidence.confidence.engine_serial = focusedEngine ? 80 : Math.min(74, evidence.confidence.engine_serial ?? 0);
         if (focusedChassis) evidence.confidence.chassis_serial = 80;
         if (focusedTransmission) evidence.confidence.transmission = 80;
         const common = { fileIndex: files.indexOf(document.file), fileName: document.file.name, pageNumber: page.pageNumber, kind: document.kind, evidence: evidence.evidence, preview: evidence.preview };

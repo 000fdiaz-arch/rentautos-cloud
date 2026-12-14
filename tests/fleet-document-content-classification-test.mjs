@@ -18,6 +18,13 @@ assert.equal(classify('ASEGURADORA: SEGUROS FEDPA'), null, 'An insurer name alon
 assert.equal(classify('CERTIFICADO DE INSPECCION VEHICULAR\nSEGURO DE AUTOMOVIL'), 'revisado', 'Inspection documents can mention their insurance.');
 assert.equal(classify('SEGUROS FEDPA S.A.\nSEGURO DE ACCIDENTES PERSONALES\nCertificado # 59'), 'seguro');
 assert.equal(classify('SEGURO DE\nACCIDENTES PERSONALES'), 'seguro');
+for (const title of ['AUTOMÓVIL / PLAN AUTO # 25 / 2014', 'ACCIDENTES PERSONALES']) {
+  assert.equal(classify(`${title}\nCondiciones Particulares de la Póliza`), 'seguro');
+  assert.equal(classify(`${title}\nCondiciones Particulares de la Péliza`), 'seguro', 'Tolerate the OCR accent error in the policy heading.');
+}
+assert.equal(classify('AUTOMOVIL\nFactura de reparación'), null);
+assert.equal(classify('ACCIDENTES PERSONALES\nManual de prevención'), null);
+assert.equal(classify('CERTIFICADO DE INSPECCION VEHICULAR\nAUTOMOVIL Condiciones Particulares de la Póliza'), 'revisado');
 for (const text of ['', 'REGISTRO UNICO DE CONTRIBUYENTE / CEDULA', 'NUMERO DE CUENTA: 1234567890', 'DOCUMENTO BORROSO', 'REVISADO.pdf', 'REGISTRO UNICO.pdf']) assert.equal(classify(text), null, text);
 assert.equal(classify('REGISTRO UNICO DE CONTRIBUYENTE / CEDULA GENERALES DEL VEHICULO'), null);
 console.log('PASS document content: registration/inspection/Panapass/insurance headings, accents, line breaks and no guessing from names or generic tax/policy references.');

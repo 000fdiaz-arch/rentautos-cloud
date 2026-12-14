@@ -29,7 +29,7 @@ function cleanWords(value: string): string {
 // PDF text layers can list adjacent form labels before their values. A label
 // must never become a model, color or engine number and suppress the image OCR.
 function vehicleWords(value: string): string {
-  return cleanWords(value).split(/\b(?:MARCA|MODELO|COLOR|TIPO|NUMERO|CHASIS|COMBUSTIBLE|CILINDRADA|TRANSM(?:ISION)?|ANO)\b/)[0].trim();
+  return cleanWords(value).split(/\b(?:MARCA|MODELO|COLOR|TIPO|NUMERO|CHASIS|COMBUSTIBLE|CILINDRADA|TRANSM(?:ISION|I)?|ANO)\b/)[0].trim();
 }
 
 function firstMatch(text: string, patterns: RegExp[]): string {
@@ -103,9 +103,10 @@ export function extractFleetVehicleDataFromText(rawText: string): FleetExtracted
     /(?:NUMERO|NO\.?)\s+(?:DE\s+)?CHASIS\s*[:;]\s*([A-Z0-9][A-Z0-9 -]{11,35})/,
     /(?:^|\n)\s*CHASIS\s*[:;]\s*([A-Z0-9][A-Z0-9 -]{11,35})/
   ]), true);
-  const engine = cleanCode(firstMatch(text, [
-    /(?:NUMERO|NO\.?)\s+DE\s+MOTOR\s*:\s*([A-Z0-9 -]{5,24})/
-  ]));
+  const engine = cleanCode(vehicleWords(firstMatch(text, [
+    /\b(?:NUMERO|NO\.?)\s+(?:DE\s+)?MOTOR\s*:\s*([A-Z0-9][A-Z0-9 -]{4,79})/,
+    /(?:^|\n)\s*MOTOR\s*:\s*([A-Z0-9][A-Z0-9 -]{4,79})/m
+  ])));
   const year = firstMatch(text, [/(?:^|\n)\s*A[NÑ]O\s*:\s*((?:19|20)\d{2})\b/m]);
   const color = vehicleWords(firstMatch(text, [/(?:^|\n)\s*COLOR\s*:\s*([A-Z ]{2,24})/m]));
   const transmissionText = firstMatch(text, [
@@ -133,7 +134,7 @@ export function extractFleetVehicleDataFromText(rawText: string): FleetExtracted
   if (year) result.year = year;
   if (plate) result.plate = plate;
   if (panapassNumber) result.panapass_number = panapassNumber;
-  if (engine && /\d/.test(engine)) result.engine_serial = engine;
+  if (/^[A-Z0-9]{5,24}$/.test(engine) && /\d/.test(engine)) result.engine_serial = engine;
   if (chassis) result.chassis_serial = chassis;
   if (color) result.color = color;
   if (transmission) result.transmission = transmission;
@@ -154,7 +155,7 @@ export function mergeFleetVehicleData(
 }
 
 export function resolveFocusedFleetField(
-  field: "chassis_serial" | "transmission",
+  field: "engine_serial" | "chassis_serial" | "transmission",
   readings: readonly { text: string; confidence: number }[]
 ): string | undefined {
   if (readings.length < 2 || readings.some(reading => !Number.isFinite(reading.confidence) || reading.confidence < 75)) return;

@@ -7,7 +7,7 @@ import { loadFleetDocumentImage } from "./fleetDocumentImage";
 
 const labels: Record<FleetVisionField, RegExp> = {
   brand_model: /\bMARCA|MODELO\b/i, year: /\bA[NÑ]O\b/i, plate: /\bPLACA\b/i,
-  engine_serial: /\b(?:NUMERO|NO\.?).{0,12}MOTOR\b/i, chassis_serial: /\b[CG]HASIS|\bVIN\b/i,
+  engine_serial: /\bMOTOR\s*:/i, chassis_serial: /\b[CG]HASIS|\bVIN\b/i,
   color: /\bCOLOR\b/i, transmission: /TRANSM|AUTOMAT|MANUAL|MECANIC/i,
   panapass_number: /\b(?:NO\.?|NUMERO).{0,12}(?:PANAPASS|CUENTA)\b/i
 };
@@ -46,7 +46,14 @@ export async function buildFleetPageEvidence(source: string | HTMLImageElement, 
   }
   if (kind === "panapass" && page) {
     const box = findPanapassNumberBounds(page, image.naturalWidth, image.naturalHeight);
-    if (box) evidence.panapass_number = draw(image, { x: box.x0 / image.naturalWidth, y: box.y0 / image.naturalHeight, width: (box.x1 - box.x0) / image.naturalWidth, height: (box.y1 - box.y0) / image.naturalHeight }, 1600, 0.94);
+    if (box) {
+      // Keep the account label in the close-up. Without it the adjoining
+      // password/sticker rows and crossed-out writing have no reliable context.
+      const label = lines.find(line => labels.panapass_number.test(line.text));
+      const x0 = Math.max(0, Math.min(box.x0, (label?.bbox.x0 ?? box.x0) - 12));
+      evidence.panapass_number = draw(image, { x: x0 / image.naturalWidth, y: box.y0 / image.naturalHeight,
+        width: (box.x1 - x0) / image.naturalWidth, height: (box.y1 - box.y0) / image.naturalHeight }, 2400, 0.97);
+    }
   }
   return { preview, visionImage, evidence, confidence };
 }

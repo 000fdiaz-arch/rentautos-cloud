@@ -8,6 +8,12 @@ La revisión muestra las distintas lecturas, el archivo, el número de página y
 
 ## Rendimiento y progreso
 
+Las pólizas pueden identificarse por los títulos de automóvil o accidentes personales seguidos de «Condiciones particulares de la póliza», incluso con el error de OCR «Péliza». El nombre de la aseguradora por sí solo no identifica un seguro. La inspección y el registro conservan prioridad cuando mencionan su póliza.
+
+El motor se verifica aislando el valor de su etiqueta y comparando dos lecturas ampliadas: original y con contraste. Se requieren dos resultados coincidentes con confianza mínima de 75. No se sustituyen caracteres ambiguos (A/4, O/0) por reglas del modelo del vehículo. Si las lecturas discrepan, el resultado original queda pendiente de revisión aunque el OCR inicial le asignara confianza alta. También se reconoce el rótulo abreviado «No. Motor» de las pólizas.
+
+Panapass utiliza su etiqueta para ubicar la cuenta manuscrita. El recorte de segunda lectura conserva la etiqueta y los trazos que abarcan ambas filas. Se retiró el respaldo de ocho casillas en coordenadas fijas: los formularios desplazados o con siete dígitos no deben leerse como si usaran esa plantilla. Un número sobreescrito que el lector local no distingue pasa a visión cuando está configurada; una única lectura de IA sigue requiriendo confirmación.
+
 Las imágenes se leen a su resolución original. La primera lectura completa se reutiliza para identificar el encabezado y extraer los datos; si el encabezado no se reconoce, se conservan las dos lecturas de respaldo con tratamiento de tinta. Las verificaciones ampliadas de motor, chasis, transmisión y cuenta Panapass siguen activas. Los recortes y las pruebas visuales comparten la imagen decodificada de cada página. Cada PDF se abre una sola vez y se libera al terminar, incluso si falla la lectura.
 
 El lector de texto se conserva hasta 30 segundos después de una lectura correcta para acelerar cargas seguidas. Solo se conserva uno inactivo; las lecturas simultáneas utilizan lectores separados y reinician sus parámetros. Un error descarta el lector afectado.
@@ -40,6 +46,8 @@ La verificación del JWT se realiza dentro de la función antes de comprobar con
 5. Publicar el frontend y comprobar una lectura autenticada. Sin `OPENAI_API_KEY`, el estado devuelve `configured: false` y el OCR sigue operativo. Las pruebas con proveedor simulado no sustituyen esta verificación autenticada con la API real.
 
 ## Validación
+
+Para probar originales privados, `tests/fleet-private-documents-ui-test.cjs` acepta `FLEET_PRIVATE_MANIFEST` con `{ "documents": [{ "path": "ruta-al-pdf", "kind": "seguro" }], "expected": { "engine_serial": "valor-verificado" } }`. Usa OCR real sin visión y reemplaza todos los nombres por nombres opacos antes de leerlos. Los archivos y el manifiesto permanecen fuera del repositorio y del despliegue. `FLEET_TEST_URL` indica el servidor de prueba.
 
 `npm run test:fleet-reading` valida la conciliación, la confirmación de campos, la función, los presupuestos y los formatos existentes. `npm run test:fleet-reading:ui` utiliza `FLEET_TEST_URL` (por defecto `http://127.0.0.1:5282`) con Vite iniciado y conexión de prueba:
 

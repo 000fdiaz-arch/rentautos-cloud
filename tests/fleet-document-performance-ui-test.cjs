@@ -29,7 +29,8 @@ const ocr = `
         const values = [title,'MARCA: KIA','MODELO: PICANTO','ANO: 2024','PLACA: AB1234','NUMERO DE MOTOR: MOTOR1234567','NUMERO DE CHASIS: KNAB2512AMT234567','COLOR: PLATEADO','TRANSMISION: AUTOMATICA'];
         if(window.mockMode === 'vision') values.splice(6,1);
         if(window.mockMode === 'insurance') { values[0]='POLIZA DE SEGURO DE AUTOMOVILES';values.splice(2,0,title); }
-        const text = full ? values.slice(window.mockMode === 'faint' ? 1 : 0).join('\\n') : (height < 200 ? 'NUMERO DE MOTOR: MOTOR1234567' : title);
+        let text = full ? values.slice(window.mockMode === 'faint' ? 1 : 0).join('\\n') : (height < 200 ? 'NUMERO DE MOTOR: MOTOR1234567' : title);
+        if(!full && height < 200 && window.mockMode === 'engineConflict' && ++window.engineChecks === 2) text='NUMERO DE MOTOR: M0TOR1234567';
         const lines = values.map((text,index) => ({text,confidence:95,bbox:{x0:100,x1:800,y0:100+index*90,y1:130+index*90},words:[{text,confidence:95}]}));
         if(window.mockMode === 'faint') lines.shift();
         logger({status:'recognizing text',progress:1});
@@ -60,6 +61,7 @@ const ocr = `
       const file = new File([await new Promise(resolve=>canvas.toBlob(resolve))],'documento.png',{type:'image/png'});
       const run = async mode => {
         window.mockMode=mode;
+        window.engineChecks=0;
         const events=[],callsBefore=window.readerStats.calls.length;
         let report;
         const data = await analyzeFleetVehicleDocuments([file],event=>events.push(event),undefined,{vision:false,onReport:value=>report=value});
@@ -70,7 +72,8 @@ const ocr = `
       try {await run('error')} catch {}
       const recovered=await run('normal');
       const insurance=await run('insurance');
-      return {normal,faint,recovered,insurance,stats:window.readerStats};
+      const engineConflict=await run('engineConflict');
+      return {normal,faint,recovered,insurance,engineConflict,stats:window.readerStats};
     });
     for(const sample of [result.normal,result.faint,result.recovered]) {
       assert.equal(sample.data.engine_serial,'MOTOR1234567');
@@ -83,9 +86,11 @@ const ocr = `
       assert.ok(sample.events.some(event=>event.progress===.42 && event.label==='Leyendo texto de la página'));
       assert.equal(sample.events.at(-1).label,'Lectura completada');
     }
-    assert.equal(result.normal.calls.length,2,'Full image plus engine check; no separate header scan.');
-    assert.equal(result.faint.calls.length,3,'Preserve enhanced-header fallback.');
+    assert.equal(result.normal.calls.length,3,'Full image plus two engine checks; no separate header scan.');
+    assert.equal(result.faint.calls.length,4,'Preserve enhanced-header fallback.');
     assert.equal(result.insurance.kind,'seguro','The focused title takes priority over references to another document in the body.');
+    assert.equal(result.engineConflict.data.engine_serial,undefined,'A high-confidence initial engine must not bypass disagreeing focused reads.');
+    assert.ok(result.engineConflict.issues.some(issue=>issue.field==='engine_serial' && issue.reason==='uncertain'));
     assert.equal(result.stats.created,2,'Reuse reader between successful analyses, replace after failure.');
     assert.equal(result.stats.terminated,1);
 
