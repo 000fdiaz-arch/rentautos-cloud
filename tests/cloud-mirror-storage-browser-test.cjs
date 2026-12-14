@@ -61,11 +61,19 @@ async function main() {
     assert.equal(first.seq, "51");
     await page.reload();
     const reloaded = await page.evaluate(async () => {
-      await api.initializeMirrorStorage();
-      return { date: api.loadCashClosings()[0].date, length: api.loadCashClosings()[0].notes.length };
+      const open = indexedDB.open;
+      let opens = 0;
+      indexedDB.open = function (...args) { opens++; return open.apply(this, args); };
+      try {
+        await api.initializeMirrorStorage();
+        return { date: api.loadCashClosings()[0].date, length: api.loadCashClosings()[0].notes.length, opens };
+      } finally {
+        indexedDB.open = open;
+      }
     });
     assert.equal(reloaded.date, "2026-12-03");
     assert.equal(reloaded.length, first.notesLength);
+    assert.equal(reloaded.opens, 1, "Startup reads all mirrored groups through one IndexedDB connection");
     assert.deepEqual(errors, []);
     console.log("PASS real Chromium: actual localStorage quota, migration with intact legacy archive, >6 MiB cloud snapshot in real IndexedDB, backups, markers/scalars and reload without cloud writes or browser errors.");
   } finally {

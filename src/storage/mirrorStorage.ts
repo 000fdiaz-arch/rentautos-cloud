@@ -1,4 +1,4 @@
-import { readIndexedDb, writeIndexedDb } from "./indexedDbStorage";
+import { readIndexedDb, readIndexedDbMany, writeIndexedDb } from "./indexedDbStorage";
 
 // Collections mirrored from the cloud must not compete for localStorage's
 // small quota. Keep the existing synchronous readers backed by a hydrated cache.
@@ -85,9 +85,12 @@ export async function flushMirrorStorage(): Promise<void> {
 export function initializeMirrorStorage(): Promise<void> {
   if (!initialization) {
     initialization = (async () => {
-      await Promise.all(KEYS.map(async key => {
-        const legacy = localStorage.getItem(key);
-        const stored = await readIndexedDb(`mirror.v1:${key}`);
+      const legacyValues = KEYS.map(key => localStorage.getItem(key));
+      // One connection and one readonly transaction for the startup snapshot.
+      const storedValues = await readIndexedDbMany(KEYS.map(key => `mirror.v1:${key}`));
+      await Promise.all(KEYS.map(async (key, index) => {
+        const legacy = legacyValues[index];
+        const stored = storedValues[index];
         if (legacy !== null) {
           // Archive the complete original payload before hydration can replace
           // it, including local records which may not have reached the cloud.

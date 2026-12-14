@@ -8,13 +8,17 @@ import { preloadRequestedAppPage } from "./app/pageLoaders";
 import "./styles.css";
 import { initializeMirrorStorage } from "./storage/mirrorStorage";
 
+const preloadAppShell = () => import("./AppShell");
 const loadAppShell = async () => {
   // Preserve legacy readers if IndexedDB is unavailable. The cloud bootstrap
   // retries this initialization and reports the failure in the existing UI.
-  await initializeMirrorStorage().catch(error => {
-    console.error("No se pudo preparar el almacenamiento local. Se conservaron los datos anteriores.", error);
-  });
-  return import("./AppShell");
+  const [shell] = await Promise.all([
+    preloadAppShell(),
+    initializeMirrorStorage().catch(error => {
+      console.error("No se pudo preparar el almacenamiento local. Se conservaron los datos anteriores.", error);
+    })
+  ]);
+  return shell;
 };
 const AppShell = lazy(loadAppShell);
 const ForcePasswordChangePanel = lazy(() => import("./components/ForcePasswordChangePanel"));

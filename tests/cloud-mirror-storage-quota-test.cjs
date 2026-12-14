@@ -42,6 +42,7 @@ async function bundle(indexedDbMock) {
       if (indexedDbMock) build.onResolve({ filter: /indexedDbStorage$/ }, () => ({ path: "indexeddb", namespace: "test" }));
       build.onLoad({ filter: /.*/, namespace: "test" }, args => ({ loader: "js", contents: args.path === "supabase" ? supabaseMock : `
         export const readIndexedDb = async key => globalThis.__db.get(key);
+        export const readIndexedDbMany = async keys => keys.map(key => globalThis.__db.get(key));
         export const writeIndexedDb = async (key, value) => {
           if (globalThis.__failWrites) throw new Error("IndexedDB write failed");
           globalThis.__db.set(key, structuredClone(value));

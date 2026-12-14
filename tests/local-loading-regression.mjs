@@ -6,6 +6,7 @@ import { chromium } from "playwright";
 
 // Real React/App lifecycle, synthetic auth and intercepted cloud reads only.
 const testPort = Number(process.env.RENTAUTOS_LOADING_TEST_PORT ?? 4196);
+const productionMode = process.env.RENTAUTOS_LOADING_PRODUCTION === "1";
 const base = `http://127.0.0.1:${testPort}`;
 const userId = "11111111-1111-4111-8111-111111111111";
 const ownerId = "22222222-2222-4222-8222-222222222222";
@@ -19,9 +20,17 @@ const startupClients = [{ id: "startup-client", data: {
 } }];
 const snapshotMappings = JSON.parse(readFileSync("tests/fixtures/cloud-mirror-snapshot-map.json", "utf8"));
 const server = spawn(process.execPath, ["--input-type=module", "-e", `
-  import { createServer } from 'vite';
-  const server = await createServer({ cacheDir: 'node_modules/.vite-local-loading-regression-${testPort}', server: { host: '127.0.0.1', port: ${testPort}, strictPort: true } });
-  await server.listen(); server.printUrls();
+  import { build, createServer, preview } from 'vite';
+  let server;
+  if (${productionMode}) {
+    const outDir = 'tmp/route-loading-production-test';
+    await build({ logLevel: 'error', build: { outDir, emptyOutDir: false } });
+    server = await preview({ build: { outDir }, preview: { host: '127.0.0.1', port: ${testPort}, strictPort: true } });
+  } else {
+    server = await createServer({ cacheDir: 'node_modules/.vite-local-loading-regression-${testPort}', server: { host: '127.0.0.1', port: ${testPort}, strictPort: true } });
+    await server.listen();
+  }
+  server.printUrls();
 `], {
   stdio: "pipe", windowsHide: true,
   env: { ...process.env, VITE_SUPABASE_URL: "https://local-loading-tests.invalid", VITE_SUPABASE_ANON_KEY: "synthetic-public-key",
@@ -117,6 +126,12 @@ async function createCase(options = {}) {
       if (state.coreGate) await state.coreGate.promise;
       return route.fulfill({ json: state.clientRows ?? [] });
     }
+    if (url.pathname.endsWith("/active_route_items_cloud")) {
+      state.routeReads = (state.routeReads ?? 0) + 1;
+      if (state.routeGate) await state.routeGate.promise;
+      if (state.routeError) return route.fulfill({ status: 503, json: { message: "Route unavailable" } });
+      return route.fulfill({ json: (state.routeItems ?? []).map(item => ({ client_id: item.clientId, data: item })) });
+    }
     if (url.pathname.endsWith("/pending_bank_items_cloud")) {
       state.mirrorReads++;
       if (state.mirrorGate) await state.mirrorGate.promise;
@@ -172,8 +187,8 @@ async function createCase(options = {}) {
   return { context, page, state };
 }
 
-async function waitFor(check, message) {
-  const until = Date.now() + 15000;
+async function waitFor(check, message, timeoutMs = 15000) {
+  const until = Date.now() + timeoutMs;
   while (!check()) {
     if (Date.now() > until) throw Error(message);
     await delay(30);
@@ -181,10 +196,47 @@ async function waitFor(check, message) {
 }
 
 try {
-  await waitFor(() => output.includes(base + "/") || server.exitCode !== null, "Vite startup timeout");
+  await waitFor(() => output.includes(base + "/") || server.exitCode !== null, "Vite startup timeout", productionMode ? 120000 : 15000);
   assert.equal(server.exitCode, null, output);
   browser = await chromium.launch({ headless: true });
 
+  if (productionMode) {
+    const now = new Date().toISOString();
+    const routeItems = Array.from({ length: 14 }, (_, index) => ({
+      clientId: `route-client-${index}`, unitId: `A${String(index + 1).padStart(2, "0")}`,
+      clientName: "Cliente de prueba", assignedDelta: "delta1", releaseAmount: 30, pendingAmount: 30,
+      overdueBalance: 30, rentAmount: 10, daysLate: 3, publishedAt: now, routeStartedAt: now, lastPaymentDate: null
+    }));
+    const { context, page, state } = await createCase({
+      batchedMirror: true, clientSnapshotRows: startupClients, initialPayments: { recent: [], pending: [] }, routeItems
+    });
+    try {
+      await page.goto(base + "/ruta-en-calle", { waitUntil: "domcontentloaded", timeout: 60000 });
+      await page.getByRole("button", { name: "Organizar asignación", exact: true }).waitFor();
+      assert.equal(await page.getByRole("article").count(), 14);
+      await page.waitForFunction(() => sessionStorage.getItem("cobrapp.route-search-preview.v1") !== null);
+      const samples = [];
+      for (let sample = 0; sample < 5; sample++) {
+        state.routeGate = deferred();
+        const started = Date.now();
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await page.getByRole("article", { name: "A01 · Cliente de prueba", exact: true }).waitFor();
+        samples.push(Date.now() - started);
+        await page.getByText("Mostrando la última consulta.", { exact: false }).waitFor();
+        assert.equal(await page.getByRole("article").count(), 14);
+        assert.equal(await page.getByRole("button", { name: "Organizar asignación", exact: true }).count(), 0);
+        state.routeGate.resolve();
+        await page.getByRole("button", { name: "Organizar asignación", exact: true }).waitFor();
+      }
+      assert.deepEqual(state.errors, []);
+      assert.deepEqual(state.writes, []);
+      console.log(`Ruta COMPILED preview benchmark (localhost, 14 synthetic units, cloud withheld): ${samples.join(", ")}ms; mean ${Math.round(samples.reduce((sum, ms) => sum + ms, 0) / samples.length)}ms. This does not measure production cloud latency.`);
+    } finally {
+      state.routeGate?.resolve();
+      await context.close();
+    }
+  } else {
+  if (process.env.RENTAUTOS_LOADING_ROUTE_ONLY !== "1") {
   for (const publicRoute of [
     { path: "/portal-cliente", heading: "Bienvenido", module: "/src/pages/ClientPortalPage.tsx" },
     { path: `/catalogo/${ownerId}`, heading: "Catálogo", module: "/src/pages/PublicFleetCatalogPage.tsx" }
@@ -352,12 +404,20 @@ try {
     const { context, page, state } = await createCase({ auditGate, auditCount: 2501 });
     await page.goto(base + "/autos", { waitUntil: "domcontentloaded", timeout: 60000 });
     await page.getByRole("heading", { name: "Auto de prueba", exact: true }).waitFor();
-    await waitFor(() => state.auditReads.length > 0, "Audit did not start in the background");
+    assert.equal(state.auditReads.length, 0, "Unrelated screens must not download payment audit history");
     await page.getByRole("link", { name: "Pagos", exact: true }).click();
-    await page.getByText("Cargando auditoria de pagos...", { exact: true }).waitFor();
-    assert.equal(await page.getByRole("heading", { name: "Registrar pago", exact: true }).count(), 0);
-    auditGate.resolve();
     await page.getByRole("heading", { name: "Registrar pago", exact: true }).waitFor();
+    assert.equal(state.auditReads.length, 0, "Payment entry must not download bank assignment audit history");
+    assert.equal(state.operationalReads.filter(path => /\/charge_run_headers_cloud$/.test(path)).length, 0,
+      "Hidden cash charge runs must not issue database reads");
+    await page.getByRole("tab", { name: "Ver pendientes", exact: true }).click();
+    await page.getByText("Cargando auditoria de pagos...", { exact: true }).waitFor();
+    await waitFor(() => state.auditReads.length > 0, "Bank assignment must load its full audit on demand");
+    await page.getByRole("tab", { name: "Registrar pago", exact: true }).click();
+    await page.getByRole("heading", { name: "Registrar pago", exact: true }).waitFor({ state: "visible" });
+    await page.getByRole("tab", { name: "Ver pendientes", exact: true }).click();
+    auditGate.resolve();
+    await page.getByRole("heading", { name: "Pendientes del banco", exact: true }).waitFor();
     const snapshot = await page.evaluate(async () => {
       const { loadManualBankAssignmentAuditFromIndexedDb } = await import("/src/storage.ts");
       const rows = await loadManualBankAssignmentAuditFromIndexedDb();
@@ -368,6 +428,9 @@ try {
     assert.ok(state.auditReads.every(read => read.owner === `eq.${ownerId}`));
     assert.equal(state.writes.length, 0, JSON.stringify(state.writes));
     assert.deepEqual(state.errors, []);
+    await page.getByRole("tab", { name: "Registrar pago", exact: true }).click();
+    await page.getByRole("tab", { name: "Ver pendientes", exact: true }).click();
+    assert.equal(state.auditReads.length, 3, "Reopening the bank tab reuses its complete owner snapshot");
     await page.evaluate(async () => {
       const { loadManualBankAssignmentAuditFromIndexedDb, saveManualBankAssignmentAudit } = await import("/src/storage.ts");
       const rows = await loadManualBankAssignmentAuditFromIndexedDb();
@@ -382,7 +445,7 @@ try {
     assert.ok(state.auditSaves[0].every(row => row.user_id === ownerId));
     assert.equal(state.auditSaves[0].filter(row => row.id === "new-audit").length, 1);
     await context.close();
-    console.log("PASS slow audit does not block Autos; Payments waits for 2501 rows; hydration has no echo and later edits sync all 2502 rows.");
+    console.log("PASS payment entry stays usable with slow bank audit; bank assignment waits for all 2501 rows, reuses the snapshot and preserves all 2502 rows on later edits.");
   }
 
   {
@@ -390,14 +453,21 @@ try {
     await page.goto(base + "/autos", { waitUntil: "domcontentloaded", timeout: 60000 });
     await page.getByRole("heading", { name: "Auto de prueba", exact: true }).waitFor();
     await page.getByRole("link", { name: "Pagos", exact: true }).click();
+    await page.getByRole("heading", { name: "Registrar pago", exact: true }).waitFor();
+    await page.getByRole("tab", { name: "Ver pendientes", exact: true }).click();
     await page.getByText("No se pudo cargar la auditoria de pagos. Vuelve a intentar.").waitFor();
-    assert.equal(await page.getByRole("heading", { name: "Registrar pago", exact: true }).count(), 0);
+    await page.getByRole("tab", { name: "Registrar pago", exact: true }).click();
+    await page.getByRole("heading", { name: "Registrar pago", exact: true }).waitFor({ state: "visible" });
+    await page.getByRole("tab", { name: "Ver pendientes", exact: true }).click();
+    await page.getByText("No se pudo cargar la auditoria de pagos. Vuelve a intentar.").waitFor();
+    await waitFor(() => state.auditReads.length >= 2, "Reopening the failed bank tab must finish its new read");
+    await page.getByRole("button", { name: "Volver a intentar", exact: true }).waitFor();
     state.auditError = false;
     await page.getByRole("button", { name: "Volver a intentar", exact: true }).click();
-    await page.getByRole("heading", { name: "Registrar pago", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Pendientes del banco", exact: true }).waitFor();
     assert.deepEqual(state.errors, []);
     await context.close();
-    console.log("PASS audit failure leaves other modules available, blocks partial Payments state, and retry recovers.");
+    console.log("PASS bank audit failure leaves payment entry available, blocks incomplete assignments, and retry recovers.");
   }
 
   {
@@ -601,6 +671,126 @@ try {
     assert.deepEqual(state.errors, []);
     await context.close();
     console.log("PASS validated startup snapshots: 2501 clients, recent and older pending payments, fresh server validation, remote updates/deletions, corruption recovery, grouped fleet and no echo writes.");
+  }
+  }
+  {
+    const paymentsValidationGate = deferred();
+    const item = {
+      clientId: "startup-client", unitId: "A01", clientName: "Cliente de prueba", assignedDelta: "delta1",
+      releaseAmount: 30, pendingAmount: 30, overdueBalance: 30, rentAmount: 10, daysLate: 3,
+      publishedAt: new Date().toISOString(), routeStartedAt: new Date().toISOString(), lastPaymentDate: null
+    };
+    const { context, page, state } = await createCase({
+      batchedMirror: true, clientSnapshotRows: startupClients, initialPayments: { recent: [], pending: [] },
+      paymentsValidationGate, routeItems: Array.from({ length: 14 }, (_, index) => ({
+        ...item, clientId: index ? `route-client-${index}` : item.clientId,
+        unitId: `A${String(index + 1).padStart(2, "0")}`
+      }))
+    });
+    try {
+      await page.goto(base + "/ruta-en-calle", { waitUntil: "domcontentloaded", timeout: 60000 });
+      const card = page.getByRole("article", { name: "A01 · Cliente de prueba", exact: true });
+      await card.waitFor();
+      await page.getByText("Actualizando ruta, saldos y pagos…", { exact: true }).waitFor();
+      assert.ok(state.routeReads >= 1, "Route read runs before the payment startup finishes");
+      assert.equal(await card.getByRole("button", { name: "Cambiar ruta de A01" }).count(), 0, "No changes while payments are unvalidated");
+      assert.equal(await page.getByRole("button", { name: "Organizar asignación", exact: true }).count(), 0);
+      paymentsValidationGate.resolve();
+      await page.getByRole("button", { name: "Organizar asignación", exact: true }).waitFor();
+      await page.waitForFunction(() => sessionStorage.getItem("cobrapp.route-search-preview.v1") !== null);
+      assert.ok(!state.modules.has("/src/components/PaymentReceipt.tsx"), "Receipt code must not delay the initial route list");
+      assert.ok(!state.modules.has("/src/pages/payments/PaymentDialogs.tsx"), "Receipt dialogs load only when requested");
+
+      const previewChecks = await page.evaluate(async () => {
+        const key = "cobrapp.route-search-preview.v1";
+        const original = sessionStorage.getItem(key);
+        const saved = JSON.parse(original);
+        const { readRouteSearchPreview } = await import("/src/pages/routeSearchPreview.ts");
+        const wrongUser = readRouteSearchPreview("different-user");
+        sessionStorage.setItem(key, JSON.stringify({ ...saved, savedAt: Date.now() - 300001 }));
+        const expired = readRouteSearchPreview(saved.scope);
+        sessionStorage.setItem(key, "malformed");
+        const corrupt = readRouteSearchPreview(saved.scope);
+        sessionStorage.setItem(key, original);
+        return { wrongUser, expired, corrupt };
+      });
+      assert.deepEqual(previewChecks, { wrongUser: null, expired: null, corrupt: null });
+
+      state.routeGate = deferred();
+      state.paymentsValidationGate = deferred();
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await card.waitFor();
+      await page.getByText("Mostrando la última consulta.", { exact: false }).waitFor();
+      assert.equal(await page.getByText("Cargando ruta...", { exact: true }).count(), 0, "Cached cards appear while the route request is still pending");
+      assert.equal(await card.getByRole("button", { name: "Cambiar ruta de A01" }).count(), 0);
+      state.routeItems = state.routeItems.map(row => row.clientId === item.clientId ? { ...row, releaseAmount: 45 } : row);
+      state.routeGate.resolve();
+      await card.getByText("$45.00", { exact: true }).waitFor();
+      assert.equal(await page.getByRole("button", { name: "Organizar asignación", exact: true }).count(), 0, "Fresh route alone cannot unlock changes before payments validate");
+      state.paymentsValidationGate.resolve();
+      await page.getByRole("button", { name: "Organizar asignación", exact: true }).waitFor();
+
+      const previewTimes = [];
+      for (let sample = 0; sample < 3; sample++) {
+        state.routeGate = deferred();
+        const started = Date.now();
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await card.waitFor();
+        previewTimes.push(Date.now() - started);
+        if (process.env.RENTAUTOS_LOADING_TRACE === "1") console.log(JSON.stringify(await page.evaluate(() => ({
+          atMs: Math.round(performance.now()),
+          phases: Object.fromEntries(Array.from(document.documentElement.attributes).filter(attr => attr.name.startsWith("data-rentautos-phase-")).map(attr => [attr.name, attr.value])),
+          resources: performance.getEntriesByType("resource").filter(entry => new URL(entry.name).origin === location.origin)
+            .sort((a, b) => b.responseEnd - a.responseEnd).slice(0, 12).map(entry => ({ path: new URL(entry.name).pathname, start: Math.round(entry.startTime), end: Math.round(entry.responseEnd) }))
+        })), null, 2));
+        await page.getByText("Mostrando la última consulta.", { exact: false }).waitFor();
+        state.routeGate.resolve();
+        await page.getByRole("button", { name: "Organizar asignación", exact: true }).waitFor();
+      }
+      console.log(`Ruta preview benchmark (local, synthetic data, cloud withheld): ${previewTimes.join(", ")}ms; mean ${Math.round(previewTimes.reduce((sum, ms) => sum + ms, 0) / previewTimes.length)}ms.`);
+
+      state.routeGate = deferred();
+      await page.getByRole("button", { name: "Actualizar", exact: true }).click();
+      await page.getByRole("button", { name: "Actualizando...", exact: true }).waitFor();
+      assert.equal(await card.isVisible(), true, "Refreshing retains the existing cards");
+      state.routeError = true;
+      state.routeGate.resolve();
+      await page.getByText("No se pudo cargar Cobro en Ruta.", { exact: true }).waitFor();
+      assert.equal(await card.isVisible(), true, "A temporary network error must retain the existing list");
+
+      state.routeError = false;
+      state.routeItems = [];
+      await page.getByRole("button", { name: "Actualizar", exact: true }).click();
+      await page.getByText("No hay unidades pendientes con estos filtros.", { exact: true }).waitFor();
+      await card.waitFor({ state: "detached" });
+      await page.waitForFunction(() => JSON.parse(sessionStorage.getItem("cobrapp.route-search-preview.v1")).items.length === 0);
+
+      const businessDay = await page.evaluate(async () => (await import("/src/billing.ts")).getBusinessDateKey());
+      const collectedAt = new Date().toISOString();
+      state.initialPayments = { recent: [{
+        id: "route-receipt-preview", receiptNumber: "TEST-0001", clientId: item.clientId, clientUnit: item.unitId,
+        clientName: item.clientName, source: "route", amountReceived: 30, amount: 30, appliedToRent: 30,
+        paymentMethod: "Efectivo", moneyDelivered: false, dateApplied: businessDay, createdAt: collectedAt,
+        outsideRouteCollection: { version: "legacy", delta: "delta1", team: "PTY", collectedAt }
+      }], pending: [] };
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.getByRole("button", { name: "Organizar asignación", exact: true }).waitFor();
+      await page.getByRole("button", { name: /^Gestionados hoy \(/ }).click();
+      await page.getByRole("button", { name: "Ver recibo", exact: true }).click();
+      await page.getByRole("button", { name: "Cerrar vista previa", exact: true }).waitFor();
+      assert.ok(state.modules.has("/src/components/PaymentReceipt.tsx"), "Opening a receipt downloads its code on demand");
+      await page.getByRole("button", { name: "Cerrar vista previa", exact: true }).click();
+      assert.equal(await page.getByRole("button", { name: "Ver recibo", exact: true }).isVisible(), true);
+      assert.deepEqual(state.writes, [], "Preview/cache operations must never write to the cloud");
+      assert.deepEqual(state.errors, []);
+      console.log("PASS Ruta: parallel route/core reads, instant session preview with pending network, fresh amounts replace cache, actions wait for validated payments, refresh/error retains list, empty cloud clears cache, scope/expiry/corruption rejection and no writes.");
+    } finally {
+      paymentsValidationGate.resolve();
+      state.routeGate?.resolve();
+      state.paymentsValidationGate.resolve();
+      await context.close();
+    }
+  }
   }
   console.log("PASS local loading regression suite. No production sessions or database writes.");
 } catch (error) {

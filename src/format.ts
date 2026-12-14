@@ -1,7 +1,8 @@
 const MONTH_ABBREVIATIONS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const currencyFormatter = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
 export function formatCurrency(value: number): string {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value);
+  return currencyFormatter.format(value);
 }
 
 export function formatFileDate(date: Date): string {

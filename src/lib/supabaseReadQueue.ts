@@ -3,7 +3,7 @@ const READ_RPCS = new Set([
   "read_cloud_mirror_snapshot", "read_initial_payments_snapshot", "read_pending_cash_payments",
   "read_payment_history_page", "read_payment_history_summary", "read_cxc_v21_route_payment_reviews", "read_cxc_v21_payment_snapshot"
 ]);
-const CORE_TABLES = new Set(["user_profiles", "clients_cloud", "payments_cloud", "vw_control_unidades"]);
+const CORE_TABLES = new Set(["user_profiles", "clients_cloud", "payments_cloud", "vw_control_unidades", "active_route_items_cloud"]);
 
 // Bound concurrent database work during bootstrap. Keep native Responses,
 // request options and bodies intact; mutations/auth/storage bypass the queue.

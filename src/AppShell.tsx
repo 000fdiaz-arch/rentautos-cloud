@@ -1121,7 +1121,13 @@ export default function AppShell({
             </button>
           </div>
         )}
-        {!pageReady ? (
+        {page === "route_search" && !pageReady && pageLoadError ? (
+          <section className="panel" role="alert">
+            <p className="hint">{pageLoadError}</p>
+            <button type="button" className="button ghost" onClick={retryPageLoad}>Volver a intentar</button>
+          </section>
+        ) : null}
+        {!pageReady && page !== "route_search" ? (
           <section className="panel" role={pageLoadError ? "alert" : "status"}>
             <p className="hint">{pageLoadError || "Cargando data de nube..."}</p>
             {cloudBootTimedOut && !pageLoadError && <p className="hint">La carga esta tardando mas de lo habitual. Puedes abrir otra pantalla mientras termina.</p>}
