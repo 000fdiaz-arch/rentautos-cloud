@@ -2,17 +2,23 @@ import type { ActiveRouteItem } from "./cloudData";
 import type { Payment } from "./types";
 import type { RoutePaymentReport } from "./cloud/routeReportCloudData";
 
+const routeBusinessDateFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Panama", year: "numeric", month: "2-digit", day: "2-digit"
+});
+
 function routeReportBusinessDateKey(value: string): string | null {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Panama",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit"
-  }).formatToParts(date);
+  const parts = routeBusinessDateFormatter.formatToParts(date);
   const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
   return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+// Visual confirmation has no receipt allocation yet. Its fractional dollars
+// belong to savings; settled receipts continue using their actual appliedToRent.
+export function routeVisualBankRentAmount(report: Pick<RoutePaymentReport, "confirmed_bank_amount">): number {
+  const amount = report.confirmed_bank_amount;
+  return Number.isFinite(amount) ? Math.trunc(Math.round(Math.max(0, amount) * 100) / 100) : 0;
 }
 
 export function isPendingCashRouteReport(report?: RoutePaymentReport): boolean {
@@ -73,7 +79,7 @@ export function routeRentAmountForDay(
     .filter((report) => report.bank_confirmed_visually_at
       && !report.bank_settled_payment_id
       && routeReportBusinessDateKey(report.bank_confirmed_visually_at) === dateKey)
-    .reduce((sum, report) => sum + Math.max(0, report.confirmed_bank_amount), 0);
+    .reduce((sum, report) => sum + routeVisualBankRentAmount(report), 0);
   const total = paymentTotal + visualBankTotal;
   return Math.round(total * 100) / 100;
 }
