@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { PGlite } from "@electric-sql/pglite";
+import { PGlite } from "../.tmp/lead-portal-tests/node_modules/@electric-sql/pglite/dist/index.js";
 
 const page = readFileSync("src/pages/PaymentsPage.tsx", "utf8");
 const hook = readFileSync("src/pages/payments/useNotifiedPayments.ts", "utf8");
@@ -30,8 +30,8 @@ assert.match(routeHook, /route_payment_reports/, "Payments listens to the shared
 assert.match(routeHook, /reviewRelevantOnly: true/, "Payments loads review and visually confirmed route reports");
 assert.match(routeHook, /!report\.bank_settled_payment_id/, "a matched invoiced payment removes the visual confirmation from Pago notificado");
 assert.match(panel, /linkedReportIds\.has\(row\.routeReportId\)/, "the shared record is rendered only once");
-assert.match(panel, /if \(row\.routeBankConfirmedAt\) return false;/, "confirmed route notices are excluded from Pago notificado");
-assert.match(panel, /!row\.routeBankConfirmedAt && !confirmedReportIds\.has\(row\.routeReportId\)/, "stale linked copies of confirmed route notices are also excluded");
+assert.match(panel, /Confirmado en banco/, "confirmed route notices retain their status in Pago notificado");
+assert.match(panel, /!confirmedReportIds\.has\(row\.routeReportId\)/, "the confirmed route report replaces its stale linked notice");
 assert.match(sql, /can_view_owner_screen\(user_id, 'payments'\)/, "Payments can read shared route reports");
 assert.match(sql, /route_report_remove_linked_notice/, "closing a route report removes its linked persisted notification");
 assert.match(routePage, /'review', 'Pagos por revisar'/, "the Route tab uses the combined review name");
