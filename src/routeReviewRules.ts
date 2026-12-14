@@ -27,6 +27,7 @@ export function isPendingCashRouteReport(report?: RoutePaymentReport): boolean {
 }
 
 export type RouteReviewIndex = {
+  paymentsByClient?: Map<string, Payment[]>;
   paymentsByClientAndDate: Map<string, Payment[]>;
   reportsByRouteItem: Map<string, RoutePaymentReport[]>;
 };
@@ -40,8 +41,12 @@ function routeItemIndexKey(clientId: string, publishedAt: string): string {
 }
 
 export function buildRouteReviewIndex(payments: Payment[], reports: RoutePaymentReport[] = []): RouteReviewIndex {
+  const paymentsByClient = new Map<string, Payment[]>();
   const paymentsByClientAndDate = new Map<string, Payment[]>();
   for (const payment of payments) {
+    const clientPayments = paymentsByClient.get(payment.clientId);
+    if (clientPayments) clientPayments.push(payment);
+    else paymentsByClient.set(payment.clientId, [payment]);
     const key = paymentIndexKey(payment.clientId, payment.dateApplied);
     const current = paymentsByClientAndDate.get(key);
     if (current) current.push(payment);
@@ -54,7 +59,7 @@ export function buildRouteReviewIndex(payments: Payment[], reports: RoutePayment
     if (current) current.push(report);
     else reportsByRouteItem.set(key, [report]);
   }
-  return { paymentsByClientAndDate, reportsByRouteItem };
+  return { paymentsByClient, paymentsByClientAndDate, reportsByRouteItem };
 }
 
 export function routeRentAmountForDay(
@@ -116,9 +121,39 @@ function routeRentAmountAtDecision(payments: Payment[], item: ActiveRouteItem, d
   return Math.round((confirmedRentAmount + adjustment) * 100) / 100;
 }
 
+// A new confirmed payment also needs a decision when none of it pays rent.
+// A later receipt for an already-reviewed bank transfer is the same event.
+function hasUnreviewedRoutePayment(payments: Payment[], item: ActiveRouteItem, index?: RouteReviewIndex): boolean {
+  const decidedAt = Date.parse(item.partialDecisionAt ?? "");
+  if (!Number.isFinite(decidedAt) && typeof item.partialDecisionRentAmount === "number") return false;
+  const startedAt = Date.parse(item.routeStartedAt || item.publishedAt);
+  const isNew = (value: string | null | undefined) => {
+    const at = Date.parse(value ?? "");
+    return Number.isFinite(at) && (!Number.isFinite(startedAt) || at >= startedAt)
+      && (!Number.isFinite(decidedAt) || at > decidedAt);
+  };
+  const reports = index?.reportsByRouteItem.get(routeItemIndexKey(item.clientId, item.publishedAt)) ?? [];
+  const candidates = index?.paymentsByClient?.get(item.clientId) ?? payments;
+  if (candidates.some(payment => {
+    if (payment.clientId !== item.clientId || payment.amountReceived <= 0 || payment.paymentMethod === "Descuento"
+      || payment.clientUnit && payment.clientUnit !== item.unitId || !isNew(payment.createdAt)) return false;
+    return !reports.some(report => {
+      if (report.bank_settled_payment_id !== payment.id || !report.bank_confirmed_visually_at
+        || !(Date.parse(report.bank_confirmed_visually_at) <= decidedAt)) return false;
+      const received = report.confirmed_bank_received_amount > 0 ? report.confirmed_bank_received_amount : report.confirmed_bank_amount;
+      return Math.abs(received - payment.amountReceived) < 0.005;
+    });
+  })) return true;
+  return reports.some(report => report.confirmed_bank_amount > 0
+    && isNew(report.bank_confirmed_visually_at || report.confirmed_at)
+    || report.confirmed_cash_amount > 0 && isNew(report.confirmed_at || report.reported_at));
+}
+
 export function hasPendingPartialRouteDecision(payments: Payment[], item: ActiveRouteItem, dateKey: string, index?: RouteReviewIndex): boolean {
   const confirmedRentAmount = routeRentAmountForDay(payments, item, dateKey, index);
-  if (confirmedRentAmount <= 0 || confirmedRentAmount >= item.releaseAmount) return false;
+  if (item.releaseAmount > 0 && confirmedRentAmount >= item.releaseAmount) return false;
+  if (hasUnreviewedRoutePayment(payments, item, index)) return true;
+  if (confirmedRentAmount <= 0) return false;
   return typeof item.partialDecisionRentAmount !== "number"
     || Math.abs(item.partialDecisionRentAmount - routeRentAmountAtDecision(payments, item, dateKey, confirmedRentAmount, index)) >= 0.005;
 }
@@ -126,6 +161,7 @@ export function hasPendingPartialRouteDecision(payments: Payment[], item: Active
 export function hasAcknowledgedPartialRouteDecision(payments: Payment[], item: ActiveRouteItem, dateKey: string, index?: RouteReviewIndex): boolean {
   const confirmedRentAmount = routeRentAmountForDay(payments, item, dateKey, index);
   return confirmedRentAmount >= 0 && confirmedRentAmount < item.releaseAmount
+    && !hasUnreviewedRoutePayment(payments, item, index)
     && typeof item.partialDecisionRentAmount === "number"
     && Math.abs(item.partialDecisionRentAmount - routeRentAmountAtDecision(payments, item, dateKey, confirmedRentAmount, index)) < 0.005;
 }

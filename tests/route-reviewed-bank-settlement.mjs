@@ -34,6 +34,17 @@ for(const amount of [1,2,10]){
  assert.equal(changed.pending,true,'A real new payment must reopen the decision, even if rent becomes the old saved $36');
  assert.equal(changed.work,0);assert.equal(changed.alerts,1);
 }
+const otherChargesOnly={...receipt,id:'new-other-charges',amountReceived:2,appliedToRent:0,centavosAhorro:0,createdAt:day+'T17:00:00Z'};
+assert.equal(run([receipt,otherChargesOnly]).pending,true,'A new payment applied only to other charges must reopen review');
+assert.equal(run([receipt,{...otherChargesOnly,dateApplied:'2026-12-13'}]).pending,true,'The receipt creation event, not its rent application date, opens the review');
+assert.equal(run([receipt,{...otherChargesOnly,paymentMethod:'Descuento'}]).pending,false,'Discounts are not money received');
+assert.equal(run([receipt,{...otherChargesOnly,clientId:'another-client'}]).pending,false);
+assert.equal(run([receipt,{...otherChargesOnly,clientUnit:'B47'}]).pending,false);
+assert.equal(run([receipt,otherChargesOnly],[report],{...item,partialDecisionAt:day+'T17:01:00Z',partialDecisionRentAmount:34}).acknowledged,true,
+ 'Reviewing the zero-rent payment clears it without changing rent');
+const savingsOnly={...report,id:'new-savings',amount:.34,bank_amount:.34,confirmed_bank_amount:.34,confirmed_bank_received_amount:.34,
+ bank_confirmed_visually_at:day+'T17:00:00Z',confirmed_at:day+'T17:00:00Z',bank_settled_payment_id:null,bank_settled_at:null};
+assert.equal(run([receipt],[report,savingsOnly]).pending,true,'A new confirmed transfer entirely applied to savings is still a new payment');
 assert.equal(run([receipt],[{...report,bank_confirmed_visually_at:day+'T15:00:00Z'}]).pending,true,'A report confirmed after the decision is a new event');
 assert.equal(run([receipt],[{...report,bank_settled_at:day+'T14:35:00Z'}]).pending,true,'Do not replace a receipt allocation that was already settled before the decision');
 assert.equal(run([receipt],[{...report,bank_settled_payment_id:'another-receipt'}]).pending,true,'Require the actual receipt identity');

@@ -39,3 +39,18 @@ Validación: `node tests/route-cxc-decision-sync-ui.mjs` comprueba las dos vista
 confirmación del servidor, errores, pestañas distintas, eventos remotos, lectura
 concurrente, recuperación de avisos perdidos, pausa sin visibilidad/conexión y
 limpieza al salir. Usa exclusivamente registros y transporte de prueba.
+
+`node tests/c34-payment-decision-cycle.mjs` reproduce C34 con las funciones SQL
+reales en PGlite y el formulario real de Ámbar en otra sesión de navegador.
+Después del recibo original de $36.34 ($34 de renta), un abono de $2 debe reabrir
+la revisión aunque la renta acumulada vuelva a $36. Al mantener, editar o retirar,
+las dos vistas y sus contadores pasan de 1 a 0 sin recargar. Incluye fallo de
+guardado y pérdida del aviso en tiempo real, recuperada por la comprobación de
+15 segundos. No registra pagos en producción. El informe queda en
+`artifacts/c34-payment-decision-cycle.json`.
+
+La detección también considera pagos nuevos que no aumentan la renta porque se
+aplican a otros cargos o ahorro. Compara sus fechas de creación/confirmación con
+la última decisión de esa publicación. La emisión posterior del recibo vinculado
+a una transferencia ya revisada conserva su identidad y no abre otra revisión.
+Los descuentos y los pagos de otra unidad no cuentan como dinero nuevo de C34.
