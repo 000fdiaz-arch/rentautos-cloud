@@ -15,6 +15,15 @@ lectura en curso si llegó una decisión mientras esa lectura estaba pendiente.
 Salir de la vista cancela los temporizadores y las escuchas.
 
 No cambia la decisión del cobrador, los recibos, la deuda ni los permisos.
+Cuando un pago bancario ya revisado se liquida después en un recibo, la
+clasificación conserva el importe visual que se conocía al decidir sobre ese
+mismo pago. El faltante sigue usando la aplicación real del recibo. Por ejemplo,
+C34 conserva su decisión al pasar de $36 estimados de renta a $34 reales de
+renta, $2 de colisión y $0.34 de ahorro; queda en Trabajo con $19 pendientes.
+La comprobación exige la identidad del recibo vinculado, el mismo importe
+recibido y que la confirmación visual preceda a la decisión y la liquidación sea
+posterior. Un pago adicional sigue abriendo una nueva revisión.
+
 Una pestaña que conserva una versión anterior de la aplicación debe cargar la
 nueva versión una vez; después las decisiones se actualizan automáticamente.
 

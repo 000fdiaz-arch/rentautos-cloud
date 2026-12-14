@@ -22,6 +22,7 @@ type Props = {
   capture?: RouteCaptureEvent;
   view: RouteCardView;
   paidRent: number;
+  decisionAcknowledged?: boolean;
   balance: number;
   travelFundBalance: number;
   canReport: boolean;
@@ -118,7 +119,7 @@ export default function RouteCollectionCard(props: Props) {
   const report = item.report;
   const remaining = Math.max(0, item.releaseAmount - paidRent);
   const partial = paidRent > 0 && remaining > 0;
-  const acknowledged = typeof item.partialDecisionRentAmount === "number" && Math.abs(item.partialDecisionRentAmount - paidRent) < 0.005;
+  const acknowledged = props.decisionAcknowledged ?? (typeof item.partialDecisionRentAmount === "number" && Math.abs(item.partialDecisionRentAmount - paidRent) < 0.005);
   const pendingCash = view === "review" && isPendingCashRouteReport(report);
   const acceptedBankSavings = report && view === "confirmed"
     && report.confirmed_bank_savings_amount > 0

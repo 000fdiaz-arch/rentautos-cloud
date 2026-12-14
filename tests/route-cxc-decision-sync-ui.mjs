@@ -11,7 +11,7 @@ const originals = ['C34','B47'].map((unit,i) => ({ client_id: unit, in_custody: 
   data: { clientId: unit, unitId: unit, clientName: 'Cliente ' + unit, publishedAt: pub, routeStartedAt: pub,
     releaseAmount: i ? 70 : 53, pendingAmount: 100, overdueBalance: 100, rentAmount: 35, daysLate: 2,
     routeAssignment: 'PTY', assignedDelta: 'delta1' } }));
-const reports = originals.map((row,i) => ({ id: 'bank-' + row.client_id, user_id: owner, client_id: row.client_id, published_at: pub,
+const originalReports = originals.map((row,i) => ({ id: 'bank-' + row.client_id, user_id: owner, client_id: row.client_id, published_at: pub,
   snapshot: row.data, status: 'confirmed', method: 'bank', amount: i ? 35.47 : 36.34,
   cash_amount: 0, confirmed_cash_amount: 0, bank_amount: i ? 35.47 : 36.34, confirmed_bank_amount: i ? 35.47 : 36.34,
   bank_confirmed_visually_at: at, confirmed_at: at, reported_at: at, reported_by: 'delta', reporter_name: 'Delta 1' }));
@@ -27,9 +27,9 @@ window.saveDecision=async(unit,action='keep',remainingAmount=20)=>{
  try{await saveRoutePaymentDecision('${owner}',review,{action,note:'',remainingAmount});return 'saved'}
  catch(e){return e.message}
 };
-function App(){const[mounted,setMounted]=useState(true);window.unmountRoute=()=>setMounted(false);
+function App(){const[mounted,setMounted]=useState(true),[payments,setPayments]=useState([]);window.unmountRoute=()=>setMounted(false);window.setPayments=setPayments;
 const Page=location.search.includes('legacy')?Legacy:Route;
-return mounted?<Page isAdmin currentUserId='admin' dataOwnerUserId='${owner}' clients={[]} payments={[]}
+return mounted?<Page isAdmin currentUserId='admin' dataOwnerUserId='${owner}' clients={[]} payments={payments}
  readOnly={false} canRemoveFromRoute/>:<p>Unmounted</p>}
 createRoot(document.getElementById('root')).render(<App/>);`;
 const built = await build({ stdin: { contents: fixture, resolveDir: process.cwd(), loader: 'tsx' },
@@ -56,7 +56,7 @@ const browser = await chromium.launch();
 const findings = [];
 try {
   for (const mode of ['', '?legacy']) {
-    let rows = structuredClone(originals), reads = 0, fail = false, invalidAck = false, holdSave, readGate;
+    let rows = structuredClone(originals), reports = structuredClone(originalReports), reads = 0, fail = false, invalidAck = false, holdSave, readGate;
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const errors = [], writes = [], external = [];
     await context.route('**/*',async route=>{
@@ -103,14 +103,26 @@ try {
     await pending(1).waitFor();await card('C34').waitFor({state:'detached'});
     await work(1).click();await card('C34').getByText('$17.00',{exact:true}).waitFor();
     assert.match(await card('C34').innerText(),/Debe pagar más/);
+    // C34's reviewed transfer later receives its real allocation: $34 rent,
+    // $2 collision and $0.34 savings. The amount changes, not the decision.
+    const settledReceipt={id:'settled-c34',clientId:'C34',clientUnit:'C34',dateApplied:day,createdAt:day+'T14:00:00Z',
+      paymentMethod:'ACH Xpress',amountReceived:36.34,appliedToRent:34,centavosAhorro:.34,
+      otherChargesApplied:[{amount:2,label:'COLISION'}]};
+    reports[0].bank_settled_payment_id=settledReceipt.id;reports[0].bank_settled_at=day+'T14:00:01Z';
+    await page.evaluate(({payment,report})=>{window.setPayments([payment]);window.emit('route_payment_reports',{eventType:'UPDATE',new:report})},
+      {payment:settledReceipt,report:reports[0]});
+    await card('C34').getByText('$19.00',{exact:true}).waitFor();
+    assert.equal(await pending(1).count(),1);assert.match(await card('C34').innerText(),/Debe pagar más/);
     // Another same-origin tab saves through the real CxC client; storage catches
     // it even though no realtime frame is emitted to the viewer.
     const second=await context.newPage();await second.goto('http://route-sync.test/'+mode);
+    await second.evaluate(payment=>window.setPayments([payment]),settledReceipt);
     await second.getByRole('button',{name:'Trabajo (1)',exact:true}).waitFor();
     assert.equal(await second.evaluate(()=>window.saveDecision('B47','remove')),'saved');
     await pending(0).waitFor();assert.equal(await card('B47').count(),0);await second.close();
     // Remote decisions use the new realtime subscription.
-    rows=structuredClone(originals);
+    rows=structuredClone(originals);reports=structuredClone(originalReports);
+    await page.evaluate(()=>window.setPayments([]));
     await page.evaluate(()=>window.emit('cxc_v21_route_payment_decisions'));
     await pending(2).waitFor();
     rows[1].data.partialDecisionRentAmount=35;rows[1].data.releaseAmount=55;
@@ -150,7 +162,7 @@ try {
     await page.evaluate(()=>window.emit('cxc_v21_route_payment_decisions'));
     assert.equal(reads,afterUnmount);assert.equal(await page.evaluate(()=>window.channels.length),0);
     assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-    findings.push({page:mode?'embedded':'standalone',keep:true,edit:true,remove:true,acknowledgedOnly:true,crossTab:true,realtime:true,concurrentReadCatchup:true,missedEventFallback:true,hiddenOfflinePaused:true,cleanup:true,reads});
+    findings.push({page:mode?'embedded':'standalone',keep:true,edit:true,remove:true,acknowledgedOnly:true,settledReceiptAllocation:true,crossTab:true,realtime:true,concurrentReadCatchup:true,missedEventFallback:true,hiddenOfflinePaused:true,cleanup:true,reads});
     await context.close();
   }
   await fs.mkdir('artifacts',{recursive:true});

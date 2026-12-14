@@ -6,7 +6,7 @@ const tests = [
   "portfolios", "portfolios-cloud", "portfolios-db", "clear-management-db", "clear-management-ui", "clear-portfolio-db", "clear-portfolio-ui", "production-contacts", "next-action", "operational-review",
   "unit-status", "payment-history", "weekly-rent", "no-inner-scroll", "aging-access",
   "route-payment-review-db", "route-payment-review-ui", "route-payment-review-local", "route-payment-amounts", "route-card-compatibility", "route-publication-fast", "route-publication-confirmation-db"
-].map(name => `tests/receivables-v21-${name}.mjs`).concat("tests/receivables-aging-report.mjs", "tests/route-cxc-decision-sync-ui.mjs");
+].map(name => `tests/receivables-v21-${name}.mjs`).concat("tests/receivables-aging-report.mjs", "tests/route-cxc-decision-sync-ui.mjs", "tests/route-reviewed-bank-settlement.mjs");
 const queue = [...tests], results = [];
 await fs.mkdir("artifacts", { recursive: true });
 await Promise.all(Array.from({ length: 2 }, async () => {

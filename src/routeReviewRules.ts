@@ -84,18 +84,50 @@ export function routeRentAmountForDay(
   return Math.round(total * 100) / 100;
 }
 
+// Compare a prior decision with the rent that was known when it was made.
+// A reviewed visual transfer retains its identity when its linked receipt is
+// issued later. Only this comparison uses the estimate; balances and release
+// amounts always continue using the receipt's actual appliedToRent.
+function routeRentAmountAtDecision(payments: Payment[], item: ActiveRouteItem, dateKey: string, confirmedRentAmount: number, index?: RouteReviewIndex): number {
+  const decidedAt = Date.parse(item.partialDecisionAt ?? "");
+  if (!Number.isFinite(decidedAt) || routeReportBusinessDateKey(item.partialDecisionAt!) !== dateKey) return confirmedRentAmount;
+  const reports = index?.reportsByRouteItem.get(routeItemIndexKey(item.clientId, item.publishedAt)) ?? [];
+  const candidates = index?.paymentsByClientAndDate.get(paymentIndexKey(item.clientId, dateKey)) ?? payments;
+  const routeStartedAt = Date.parse(item.routeStartedAt);
+  const matched = new Set<string>();
+  let adjustment = 0;
+  for (const report of reports) {
+    if (!report.bank_settled_payment_id || !report.bank_confirmed_visually_at || report.status !== "confirmed") continue;
+    const confirmedAt = Date.parse(report.bank_confirmed_visually_at);
+    const settledAt = Date.parse(report.bank_settled_at ?? "");
+    if (!(confirmedAt <= decidedAt && settledAt > decidedAt)
+      || routeReportBusinessDateKey(report.bank_confirmed_visually_at) !== dateKey) continue;
+    const receipt = candidates.find(payment => payment.id === report.bank_settled_payment_id
+      && payment.clientId === item.clientId && payment.dateApplied === dateKey
+      && (!payment.clientUnit || payment.clientUnit === item.unitId)
+      && (!Number.isFinite(routeStartedAt) || !Number.isFinite(Date.parse(payment.createdAt)) || Date.parse(payment.createdAt) >= routeStartedAt)
+      && payment.paymentMethod !== "Descuento");
+    if (!receipt || matched.has(receipt.id)) continue;
+    const received = report.confirmed_bank_received_amount > 0 ? report.confirmed_bank_received_amount : report.confirmed_bank_amount;
+    if (Math.abs(receipt.amountReceived - received) >= 0.005) continue;
+    matched.add(receipt.id);
+    adjustment += routeVisualBankRentAmount(report) - Math.max(0, receipt.appliedToRent);
+  }
+  return Math.round((confirmedRentAmount + adjustment) * 100) / 100;
+}
+
 export function hasPendingPartialRouteDecision(payments: Payment[], item: ActiveRouteItem, dateKey: string, index?: RouteReviewIndex): boolean {
   const confirmedRentAmount = routeRentAmountForDay(payments, item, dateKey, index);
   if (confirmedRentAmount <= 0 || confirmedRentAmount >= item.releaseAmount) return false;
   return typeof item.partialDecisionRentAmount !== "number"
-    || Math.abs(item.partialDecisionRentAmount - confirmedRentAmount) >= 0.005;
+    || Math.abs(item.partialDecisionRentAmount - routeRentAmountAtDecision(payments, item, dateKey, confirmedRentAmount, index)) >= 0.005;
 }
 
 export function hasAcknowledgedPartialRouteDecision(payments: Payment[], item: ActiveRouteItem, dateKey: string, index?: RouteReviewIndex): boolean {
   const confirmedRentAmount = routeRentAmountForDay(payments, item, dateKey, index);
-  return confirmedRentAmount > 0 && confirmedRentAmount < item.releaseAmount
+  return confirmedRentAmount >= 0 && confirmedRentAmount < item.releaseAmount
     && typeof item.partialDecisionRentAmount === "number"
-    && Math.abs(item.partialDecisionRentAmount - confirmedRentAmount) < 0.005;
+    && Math.abs(item.partialDecisionRentAmount - routeRentAmountAtDecision(payments, item, dateKey, confirmedRentAmount, index)) < 0.005;
 }
 
 export function countActiveRouteReviewItems(items: ActiveRouteItem[], payments: Payment[], dateKey: string, reports: RoutePaymentReport[] = []): number {
