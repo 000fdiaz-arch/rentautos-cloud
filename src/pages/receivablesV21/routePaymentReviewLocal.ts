@@ -1,6 +1,6 @@
 import { getCloudClient } from "../../cloud/cloudClient";
 import { getBusinessDateKey } from "../../billing";
-import { routeRentAmountForDay } from "../../routeReviewRules";
+import { routeRentAmountForDay, routeVisualBankRentAmount } from "../../routeReviewRules";
 import type { ActiveRouteItem } from "../../cloudData";
 import type { RoutePaymentReport } from "../../cloud/routeReportCloudData";
 import type { Payment } from "../../types";
@@ -41,7 +41,7 @@ export function localRoutePaymentSnapshots(items: (ActiveRouteItem & { cloudVers
         || method === "bank" && p.id === report.bank_settled_payment_id
         || method === "cash" && !report.bank_amount && p.id === report.confirmed_payment_id));
       rentByEvent[key] = receipts.length ? receipts.reduce((sum, p) => sum + Math.max(0, p.appliedToRent ?? 0), 0)
-        : method === "bank" && !report.bank_settled_payment_id && report.bank_confirmed_visually_at ? amount : null;
+        : method === "bank" && !report.bank_settled_payment_id && report.bank_confirmed_visually_at ? routeVisualBankRentAmount(report) : null;
     }
     for (const p of new Map(payments.map(p => [p.id, p])).values()) {
       if (p.clientId !== item.clientId || p.clientUnit && p.clientUnit !== item.unitId || p.paymentMethod === "Descuento" || !(p.amountReceived > 0)
