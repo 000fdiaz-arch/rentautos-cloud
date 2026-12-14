@@ -133,8 +133,13 @@ async function createCase(options = {}) {
       return route.fulfill({ json: (state.routeItems ?? []).map(item => ({ client_id: item.clientId, data: item })) });
     }
     if (url.pathname.endsWith("/route_payment_reports")) {
+      state.routeReportReads = (state.routeReportReads ?? 0) + 1;
       if (state.routeReportsGate) await state.routeReportsGate.promise;
       return route.fulfill({ json: state.routeReports ?? [] });
+    }
+    if (url.pathname.endsWith("/route_capture_events") || url.pathname.endsWith("/route_runs")) {
+      if (state.routeAncillaryGate) await state.routeAncillaryGate.promise;
+      return route.fulfill({ json: [] });
     }
     if (url.pathname.endsWith("/pending_bank_items_cloud")) {
       state.mirrorReads++;
@@ -679,6 +684,7 @@ try {
   }
   {
     const paymentsValidationGate = deferred();
+    const routeAncillaryGate = deferred();
     const item = {
       clientId: "startup-client", unitId: "A01", clientName: "Cliente de prueba", assignedDelta: "delta1",
       releaseAmount: 30, pendingAmount: 30, overdueBalance: 30, rentAmount: 10, daysLate: 3,
@@ -686,7 +692,7 @@ try {
     };
     const { context, page, state } = await createCase({
       batchedMirror: true, clientSnapshotRows: startupClients, initialPayments: { recent: [], pending: [] },
-      paymentsValidationGate, routeItems: Array.from({ length: 14 }, (_, index) => ({
+      paymentsValidationGate, routeAncillaryGate, routeItems: Array.from({ length: 14 }, (_, index) => ({
         ...item, clientId: index ? `route-client-${index}` : item.clientId,
         unitId: `A${String(index + 1).padStart(2, "0")}`
       }))
@@ -697,10 +703,12 @@ try {
       await card.waitFor();
       await page.getByText("Actualizando ruta, saldos y pagos…", { exact: true }).waitFor();
       assert.ok(state.routeReads >= 1, "Route read runs before the payment startup finishes");
+      await waitFor(() => state.routeReportReads >= 2, "Both rent report reads must start while payments and ancillary reads are pending");
       assert.equal(await card.getByRole("button", { name: "Cambiar ruta de A01" }).count(), 0, "No changes while payments are unvalidated");
       assert.equal(await page.getByRole("button", { name: "Organizar asignación", exact: true }).count(), 0);
       paymentsValidationGate.resolve();
       await page.getByRole("button", { name: "Organizar asignación", exact: true }).waitFor();
+      routeAncillaryGate.resolve();
       await page.waitForFunction(() => sessionStorage.getItem("cobrapp.route-search-preview.v1") !== null);
       assert.ok(!state.modules.has("/src/components/PaymentReceipt.tsx"), "Receipt code must not delay the initial route list");
       assert.ok(!state.modules.has("/src/pages/payments/PaymentDialogs.tsx"), "Receipt dialogs load only when requested");
@@ -816,9 +824,10 @@ try {
       await page.getByRole("button", { name: "Organizar asignación", exact: true }).waitFor();
       assert.deepEqual(state.writes, [], "Preview/cache operations must never write to the cloud");
       assert.deepEqual(state.errors, []);
-      console.log("PASS Ruta: parallel route/core reads, instant session preview with pending network, fresh amounts replace cache, actions wait for validated payments, refresh/error retains list, empty cloud clears cache, scope/expiry/corruption rejection and no writes.");
+      console.log("PASS Ruta: rent reports overtake slow ancillary reads; parallel route/core reads, instant session preview, fresh amounts replace cache, actions wait for validated payments, error retains list, empty cloud clears cache, scope/expiry/corruption rejection and no writes.");
     } finally {
       paymentsValidationGate.resolve();
+      routeAncillaryGate.resolve();
       state.routeGate?.resolve();
       state.paymentsValidationGate.resolve();
       state.routeReportsGate?.resolve();

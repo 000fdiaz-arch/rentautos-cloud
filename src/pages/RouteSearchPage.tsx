@@ -804,11 +804,12 @@ function RouteSearchContent({
 
   useEffect(() => {
     void reload();
-    void reloadBankNotices();
-    void reloadCaptures();
     setReports(preview?.reports ?? []);
     setReportsReady(false);
+    // Validate the rent inputs before ancillary route summaries compete for I/O.
     void reloadReports();
+    void reloadBankNotices();
+    void reloadCaptures();
     return () => {
       // Ignore reads still in flight after changing user/dataset or leaving Ruta.
       itemLoadIdRef.current++;
