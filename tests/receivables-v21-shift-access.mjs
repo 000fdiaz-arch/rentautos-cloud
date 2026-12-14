@@ -48,8 +48,8 @@ try{
  await page.waitForFunction(()=>window.readRequests.length>0);await finishRead();await check("Mañana","A01").waitFor();
  assert.match(await counter("Mañana").getAttribute("aria-label"),/2 pendientes/); // B belongs to José.
  await check("Mañana","A01").click();await request(1);assert.equal(await counter("Tarde").isDisabled(),true);
- await respond(0);await page.waitForFunction(()=>document.querySelector('.ar-daily-contact-header strong')?.textContent==="1/3");
- assert.equal(await counter("Tarde").isDisabled(),true);await page.getByRole("button",{name:"Siguiente",exact:true}).click();assert.equal(await unit(),"C01");
+ await respond(0);await page.waitForFunction(()=>document.querySelector('.ar-essential-unit')?.textContent==="C01");
+ assert.equal(await counter("Tarde").isDisabled(),true);assert.equal(await unit(),"C01");
  await check("Mañana","C01").click();await request(2);await respond(1,true);await page.locator('.ar-daily-contact-save-state.is-error').waitFor();assert.equal(await counter("Tarde").isDisabled(),true);
  await check("Mañana","C01").click();await request(3);await respond(2);await page.waitForFunction(()=>!document.querySelectorAll('.ar-contact-counter')[1].disabled);
  assert.equal(await check("Tarde","C01").count(),1);assert.equal(await check("Noche","C01").count(),0);

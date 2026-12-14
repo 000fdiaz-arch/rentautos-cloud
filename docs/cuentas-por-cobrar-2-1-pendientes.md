@@ -62,3 +62,22 @@ Prueba adicional: `tests/receivables-v21-search-review-advance.mjs`, incluida en
 `npm run test:cxc-v21`. Usa A08 en una página real con persistencia diferida en
 memoria; cubre búsqueda, carteras, filtros, ambos órdenes de checks, confirmación,
 error, reintento, desmarcado, recarga, ADMIN y móvil sin escrituras remotas.
+
+## Check de Mañana y avance automático (14 de diciembre de 2026)
+
+Reporte de José: las unidades B no pasan automáticamente al marcar Mañana.
+Reproducido con su cartera en una prueba aislada: en «Ver todas», el guardado
+confirmaba el check de B01 pero la selección seguía en B01. La solicitud de avance
+del checklist estaba limitada a Tarde; no había una excepción específica para B.
+
+Corregido en `ReceivablesLedgerTable.tsx`: Mañana comparte el avance
+de Tarde y espera el guardado confirmado y la atención completa de la unidad.
+El contador de pendientes conserva su navegación existente, sin un segundo salto.
+El usuario autorizó commit, push y despliegue el 14 de diciembre de 2026.
+La entrega modifica el frontend y sus pruebas; no requiere migraciones.
+
+Regresión: `tests/receivables-v21-morning-advance.mjs`, incluida en la suite.
+Comprueba B01→B02→B03→D01 como José, error y reintento, desmarcar, recarga,
+última unidad, aislamiento de carteras, navegación manual ADMIN y cambio de día.
+Las pruebas existentes de contacto diario y acceso por turno reflejan el avance
+automático de Mañana.

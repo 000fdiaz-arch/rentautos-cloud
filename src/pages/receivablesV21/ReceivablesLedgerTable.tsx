@@ -238,7 +238,7 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   const [customRouteEditorByClient, setCustomRouteEditorByClient] = useState<Record<string, boolean>>({});
   const [routeAmountDraftByClient, setRouteAmountDraftByClient] = useState<Record<string, string>>({});
   const [contactAdvance, setContactAdvance] = useState<{ clientId: string; group: string } | null>(null);
-  const [afternoonAdvance, setAfternoonAdvance] = useState<{ clientId: string; group: string; date: string } | null>(null);
+  const [dailyContactAdvance, setDailyContactAdvance] = useState<{ clientId: string; group: string; date: string; shift: DailyContactShift } | null>(null);
   const [reviewAdvance, setReviewAdvance] = useState<{ clientId: string; unitId: string; status: string; group: string } | null>(null);
   const rowIds = useMemo(() => rows.map(row => row.id), [rows]);
   const [selection, setSelection] = useState<UnitSelection>(() => ({ group: navigationGroupKey, rowId: rowIds[0] ?? null, rowIds }));
@@ -286,24 +286,24 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   const stableOnContactTimeChange = useStableEvent(onContactTimeChange);
   const stableOnPersistPendingChanges = useStableEvent(onPersistPendingChanges);
   const stableOnDailyContactAttemptChange = useStableEvent((clientId: string, shift: DailyContactShift, result: DailyContactResult | "pending") => {
-    setAfternoonAdvance(autoAdvanceOnContact && shift === "afternoon" && result === "contacted"
-      ? { clientId, group: navigationGroupKey, date: todayDateKey } : null);
+    setDailyContactAdvance(autoAdvanceOnContact && (shift === "morning" || shift === "afternoon") && result === "contacted"
+      ? { clientId, group: navigationGroupKey, date: todayDateKey, shift } : null);
     onDailyContactAttemptChange(clientId, shift, result);
   });
   useEffect(() => {
-    if (!afternoonAdvance) return;
-    const { clientId, group, date } = afternoonAdvance;
-    const saveState = dailyContactSaveStatesByClient[clientId]?.afternoon;
+    if (!dailyContactAdvance) return;
+    const { clientId, group, date, shift } = dailyContactAdvance;
+    const saveState = dailyContactSaveStatesByClient[clientId]?.[shift];
     if (!autoAdvanceOnContact || group !== navigationGroupKey || date !== todayDateKey
       || currentSelection.rowId !== clientId || saveState === "error") {
-      setAfternoonAdvance(null); return;
+      setDailyContactAdvance(null); return;
     }
-    if (saveState === "saving" || dailyContactCloudAttemptsByClient[clientId]?.afternoon?.result !== "contacted"
+    if (saveState === "saving" || dailyContactCloudAttemptsByClient[clientId]?.[shift]?.result !== "contacted"
       || attention?.blocked) return;
     const nextRow = rows[rows.findIndex(row => row.id === clientId) + 1];
     if (nextRow) setSelection({ group: navigationGroupKey, rowId: nextRow.id, rowIds });
-    setAfternoonAdvance(null);
-  }, [afternoonAdvance, autoAdvanceOnContact, navigationGroupKey, todayDateKey, currentSelection.rowId,
+    setDailyContactAdvance(null);
+  }, [dailyContactAdvance, autoAdvanceOnContact, navigationGroupKey, todayDateKey, currentSelection.rowId,
     dailyContactSaveStatesByClient, dailyContactCloudAttemptsByClient, attention?.blocked, rows, rowIds]);
   const stableOnOperationalReviewChange = useStableEvent((clientId: string, operationalStatus: string, check: OperationalReviewCheck, checked: boolean) => {
     const row = rows.find(item => item.id === clientId);
@@ -355,7 +355,7 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
     if (attention?.blocked) return;
     const nextRow = rows[Math.max(0, Math.min(rows.length - 1, nextIndex))];
     if (!nextRow) return;
-    setAfternoonAdvance(null);
+    setDailyContactAdvance(null);
     setReviewAdvance(null);
     onPersistPendingChanges();
     setSelection({ group: navigationGroupKey, rowId: nextRow.id, rowIds });

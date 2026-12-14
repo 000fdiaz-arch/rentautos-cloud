@@ -60,6 +60,9 @@ try{
  await page.locator(".ar-daily-contact-save-state.is-saving").waitFor();assert.equal(await count(0),"1");
  assert.deepEqual(await page.evaluate(()=>window.contactRequests[0].payload),{user_id:"fixture-owner",client_id:"client-E01",contact_date:"2026-12-07",shift:"morning",result:"contacted"});
  await respond(0);await page.waitForFunction(()=>document.querySelector('.ar-daily-contact-header strong')?.textContent==="1/3");
+ await page.waitForFunction(()=>document.querySelector('.ar-essential-unit')?.textContent==="E02");
+ await page.getByRole("button",{name:"Anterior",exact:true}).click();
+ await page.getByText("Registrar contacto opcional",{exact:true}).click();
  assert.equal(await check("Mañana").isChecked(),true);assert.equal(await count(0),"1");assert.equal(await unit(),"E01");
  await check("Mañana").click();await request(2);await respond(1,true);await page.locator(".ar-daily-contact-save-state.is-error").waitFor();
  assert.equal(await check("Mañana").isChecked(),true);assert.equal(await count(0),"1");
@@ -100,10 +103,10 @@ try{
  await respond(0,true);await page.locator(".ar-daily-contact-save-state.is-error").waitFor();
  assert.equal(await next.isDisabled(),true);assert.equal(await morningCheck.isChecked(),false);
  await morningCheck.click();await request(2);await respond(1);
- await page.waitForFunction(()=>!document.querySelector('.ar-ledger-unit-navigation button:last-child').disabled);
+ await page.waitForFunction(()=>document.querySelector('.ar-essential-unit')?.textContent==="A02");
+ await page.evaluate(()=>window.fixture.remount());await morningCheck.waitFor();
  assert.equal(await result().inputValue(),"pending","Checking Morning must not close the management result");
  assert.equal(await page.getByRole("textbox",{name:"Notas de A01",exact:true}).inputValue(),"");
- await next.click();assert.equal(await unit(),"A02");
  await page.evaluate(()=>window.fixture.remount());
  await morningCheck.waitFor();
  await page.waitForFunction(()=>!document.querySelector('.ar-ledger-unit-navigation button:last-child').disabled);
@@ -115,7 +118,8 @@ try{
  await page.waitForFunction(()=>!document.querySelector('.ar-daily-contact-check input')?.checked);
  assert.equal(await next.isDisabled(),true,"An unchecked morning must block again");
  await morningCheck.click();await request(4);await respond(3);
- await page.waitForFunction(()=>!document.querySelector('.ar-ledger-unit-navigation button:last-child').disabled);
+ await page.waitForFunction(()=>document.querySelector('.ar-essential-unit')?.textContent==="A02");
+ await page.evaluate(()=>window.fixture.remount());await morningCheck.waitFor();
  await page.clock.setSystemTime(new Date("2026-12-08T20:51:00Z"));await page.clock.runFor(60_000);
  await page.waitForFunction(()=>document.querySelector('.ar-ledger-unit-navigation button:last-child')?.disabled
   && !document.querySelector('.ar-daily-contact-check input')?.checked);
@@ -134,9 +138,8 @@ try{
  let write=0;
  for (const id of ['A01','A02','A03']) {
   await check('Mañana',id).click();await request(++write);await respond(write-1);
+  await waitUnit(id==='A01'?'A02':'A03');
   await page.waitForFunction(()=>!document.querySelector('.ar-daily-contact-save-state.is-saving'));
-  assert.equal(await unit(),id,'Morning keeps its existing manual navigation');
-  if(id!=='A03') {await next.click();await waitUnit(id==='A01'?'A02':'A03');}
  }
  await previous.click();await waitUnit('A02');await previous.click();await waitUnit('A01');
  await check('Tarde','A01').click();await request(++write);
@@ -177,5 +180,5 @@ try{
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  console.log('PASS Tarde en Ver todas: avance único tras confirmación para cobrador y ADMIN; error, desmarcar, recarga y navegación manual no saltan; última unidad no vuelve al inicio y grupo de Tarde no duplica el avance.');
  console.log("PASS E01 al día: contacto opcional con guardado/recarga sin exigir gestión ni aumentar pendientes; el grupo solo contiene E02 con deuda, errores/futuro/solo lectura conservan sus reglas; sin escrituras reales.");
- console.log("PASS cobradora con deuda: Mañana confirmada habilita Siguiente con resultado Pendiente y sin nota; falla/guardado bloquean, recarga conserva, desmarcar y cambiar de día vuelven a bloquear; sin escrituras reales.");
+ console.log("PASS cobradora con deuda: Mañana confirmada avanza con resultado Pendiente y sin nota; falla/guardado bloquean, recarga conserva, desmarcar y cambiar de día vuelven a bloquear; sin escrituras reales.");
 }finally{await browser.close()}
