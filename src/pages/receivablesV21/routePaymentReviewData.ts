@@ -1,4 +1,5 @@
 import { getCloudClient } from "../../cloud/cloudClient";
+import { notifyRouteDecisionSaved } from "../../routeDecisionUpdates";
 import { isLocalContactCopy } from "./contactCopyMode";
 import { parseRoutePaymentReviews, validateRoutePaymentDecision, type RoutePaymentReview, type RoutePaymentDecision } from "./routePaymentReview";
 
@@ -26,4 +27,5 @@ export async function saveRoutePaymentDecision(owner: string, review: RoutePayme
   if (!data || data.action !== decision.action || data.clientId !== review.clientId || data.publishedAt !== review.publishedAt || !data.savedAt) {
     throw new Error("No se pudo confirmar el guardado. Actualiza la revisión antes de continuar.");
   }
+  notifyRouteDecisionSaved(owner);
 }

@@ -1,3 +1,4 @@
+import { useRouteDecisionSync } from "./useRouteDecisionSync";
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./routeSearchLayout.css";
 import RoutePendingCashPanel from "./RoutePendingCashPanel";
@@ -784,13 +785,15 @@ export default function RouteSearchPage({
     setBankNotices(parseNotifiedPayments((data ?? []).map((row) => row.data)));
   }
 
+  const refreshRouteDecisions = useRouteDecisionSync(dataOwnerUserId, () => Promise.all([reload(), reloadReports()]));
+
   useEffect(() => {
-    void reload();
+    if (dataOwnerUserId) refreshRouteDecisions();
+    else { void reload(); void reloadReports(); }
     void reloadBankNotices();
     void reloadCaptures();
     setReports([]);
     setReportsReady(false);
-    void reloadReports();
   }, [dataOwnerUserId]);
 
   useEffect(() => {
@@ -812,7 +815,7 @@ export default function RouteSearchPage({
       .on("postgres_changes", { event: "*", schema: "public", table: "route_payment_reports", filter: `user_id=eq.${dataOwnerUserId}` }, (payload) => {
         const delta = routeReportDeltaFromPayload(payload);
         if (!delta) {
-          void reloadReports();
+          refreshRouteDecisions();
           return;
         }
         if (reportLoadingRef.current) pendingReportDeltasRef.current.push(delta);
@@ -821,12 +824,13 @@ export default function RouteSearchPage({
       .on("postgres_changes", { event: "*", schema: "public", table: "active_route_items_cloud", filter: `user_id=eq.${dataOwnerUserId}` }, (payload) => {
         const delta = activeRouteDeltaFromPayload(payload);
         if (!delta) {
-          void reload();
+          refreshRouteDecisions();
           return;
         }
         if (itemLoadingRef.current) pendingItemDeltasRef.current.push(delta);
         setItems((current) => applyActiveRouteDelta(current, delta));
       })
+      .on("postgres_changes", { event: "*", schema: "public", table: "cxc_v21_route_payment_decisions", filter: `user_id=eq.${dataOwnerUserId}` }, refreshRouteDecisions)
       .on("postgres_changes", { event: "*", schema: "public", table: "route_capture_events", filter: `user_id=eq.${dataOwnerUserId}` }, () => {
         void reloadCaptures();
       })
@@ -840,8 +844,7 @@ export default function RouteSearchPage({
         if (status !== "SUBSCRIBED") return;
         // Reload on the first subscription too. Otherwise an update committed
         // between the initial query and the realtime handshake can be missed.
-        void reload();
-        void reloadReports();
+        refreshRouteDecisions();
         void reloadBankNotices();
         void reloadCaptures();
       });
@@ -850,22 +853,6 @@ export default function RouteSearchPage({
     };
   }, [dataOwnerUserId]);
 
-  useEffect(() => {
-    if (!dataOwnerUserId) return;
-    const refreshVisibleRoute = () => {
-      void reload();
-      void reloadReports();
-    };
-    const refreshVisibleRouteWhenShown = () => {
-      if (document.visibilityState === "visible") refreshVisibleRoute();
-    };
-    window.addEventListener("focus", refreshVisibleRoute);
-    document.addEventListener("visibilitychange", refreshVisibleRouteWhenShown);
-    return () => {
-      window.removeEventListener("focus", refreshVisibleRoute);
-      document.removeEventListener("visibilitychange", refreshVisibleRouteWhenShown);
-    };
-  }, [dataOwnerUserId]);
 
   const routeReviewIndex = useMemo(() => buildRouteReviewIndex(payments, reports), [payments, reports]);
   const workItems = useMemo(() => getRouteWorkItems(items, payments, businessDateKey, reports, routeReviewIndex), [items, payments, businessDateKey, reports, routeReviewIndex]);
@@ -1592,7 +1579,7 @@ export default function RouteSearchPage({
           >
             <span className="route-share-label">{sharing ? "Creando fotos..." : "Compartir por ruta"}</span><span className="route-share-short" aria-hidden="true">{sharing ? "Creando..." : "Compartir"}</span>
           </button> : null}
-          <button type="button" className="button ghost small route-refresh-button" aria-label={loading ? "Actualizando..." : "Actualizar"} title="Actualizar" onClick={() => { void reload(); void reloadReports(); void reloadBankNotices(); }} disabled={loading || sharing}>
+          <button type="button" className="button ghost small route-refresh-button" aria-label={loading ? "Actualizando..." : "Actualizar"} title="Actualizar" onClick={() => { refreshRouteDecisions(); void reloadBankNotices(); }} disabled={loading || sharing}>
             <span className="route-refresh-label">{loading ? "Actualizando..." : "Actualizar"}</span><span className="route-refresh-icon" aria-hidden="true">↻</span>
           </button>
         </div>
