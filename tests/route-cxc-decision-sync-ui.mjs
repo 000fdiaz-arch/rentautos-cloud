@@ -19,6 +19,7 @@ const fixture = `
 import React,{useState} from 'react';import {createRoot} from 'react-dom/client';
 import Route from './src/pages/RouteSearchPage';import Legacy from './src/pages/RouteSearchLegacyPage';
 import {saveRoutePaymentDecision} from './src/pages/receivablesV21/routePaymentReviewData';
+import AppNavigation from './src/app/AppNavigation';import{useRouteMenuAlerts}from'./src/app/useRouteMenuAlerts';
 import './src/styles.css';
 window.saveDecision=async(unit,action='keep',remainingAmount=20)=>{
  const review={clientId:unit,unitId:unit,name:'Cliente',publishedAt:'${pub}',sourceKey:'source',routeVersion:'v1',
@@ -28,9 +29,14 @@ window.saveDecision=async(unit,action='keep',remainingAmount=20)=>{
  catch(e){return e.message}
 };
 function App(){const[mounted,setMounted]=useState(true),[payments,setPayments]=useState([]);window.unmountRoute=()=>setMounted(false);window.setPayments=setPayments;
+return mounted?<Screen payments={payments}/>:<p>Unmounted</p>}
+function Screen({payments}){const count=useRouteMenuAlerts('${owner}',true,payments);
 const Page=location.search.includes('legacy')?Legacy:Route;
-return mounted?<Page isAdmin currentUserId='admin' dataOwnerUserId='${owner}' clients={[]} payments={payments}
- readOnly={false} canRemoveFromRoute/>:<p>Unmounted</p>}
+return <><AppNavigation page='route_search' canViewRouteSearch canViewLeads={false} canViewClients={false} canViewPayments={false}
+ canViewReceivables={false} canViewIncidents={false} canViewControlUnits={false} canViewSettings={false} routeAlertCount={count}
+ syncStatus='ok' syncErrorMessage='' lastSyncAt='' canSignOut={false} onPageChange={()=>{}} onSignOut={()=>{}}/>
+ <main className='page'><Page isAdmin currentUserId='admin' dataOwnerUserId='${owner}' clients={[]} payments={payments}
+ readOnly={false} canRemoveFromRoute/></main></>}
 createRoot(document.getElementById('root')).render(<App/>);`;
 const built = await build({ stdin: { contents: fixture, resolveDir: process.cwd(), loader: 'tsx' },
   bundle: true, write: false, outdir: 'virtual', format: 'iife', jsx: 'automatic',
@@ -69,7 +75,17 @@ try {
           if(readGate){const gate=readGate;readGate=undefined;await gate.promise;}
           return route.fulfill({json:snapshot});
         }
-        if(url.pathname.endsWith('/route_payment_reports'))return route.fulfill({json:url.searchParams.get('status')==='eq.review'?[]:reports});
+        if(url.pathname.endsWith('/route_payment_reports')){
+          let selected=url.searchParams.get('status')==='eq.review'?[]:reports;
+          const filter=url.searchParams.get('or');
+          if(filter){
+            const cutoff=filter.match(/bank_confirmed_visually_at\.gte\.([^,)]+)/)?.[1];
+            assert.equal(cutoff,day+'T00:00:00-05:00','Navigation retains today\'s settled transfers using Panama business midnight');
+            selected=selected.filter(r=>r.status==='review'||r.bank_confirmed_visually_at&&(!r.bank_settled_payment_id
+              ||cutoff&&Date.parse(r.bank_confirmed_visually_at)>=Date.parse(cutoff)));
+          }
+          return route.fulfill({json:selected});
+        }
         if(['/route_capture_events','/route_runs','/notified_payments_cloud','/user_profiles'].some(x=>url.pathname.endsWith(x)))return route.fulfill({json:[]});
       }
       assert.equal(url.pathname,'/rest/v1/rpc/resolve_cxc_v21_route_payment_review','Only the CxC decision RPC may write');
@@ -88,8 +104,11 @@ try {
     await page.goto('http://route-sync.test/'+mode);
     const pending=n=>page.getByRole('button',{name:'Pagos por revisar ('+n+')',exact:true});
     const work=n=>page.getByRole('button',{name:'Trabajo ('+n+')',exact:true});
+    const navBadge=page.locator('.app-nav-tabs .nav-tab[href="/ruta-en-calle"] .nav-tab-badge');
+    const navCount=async n=>{if(n)await page.waitForFunction(n=>document.querySelector('.app-nav-tabs .nav-tab[href="/ruta-en-calle"] .nav-tab-badge')?.textContent.trim()===String(n),n);
+      else await navBadge.waitFor({state:'detached'});};
     const card=unit=>page.locator('.route-collection-card').filter({has:page.getByRole('heading',{name:new RegExp('^'+unit)})});
-    await pending(2).click();assert.equal(await card('C34').count(),1);
+    await pending(2).click();await navCount(2);assert.equal(await card('C34').count(),1);
     await page.waitForFunction(()=>document.querySelector('.route-refresh-label')?.textContent==='Actualizar');
     // A rejected or incomplete acknowledgement must not broadcast success.
     fail=true;let result=await page.evaluate(()=>window.saveDecision('C34'));
@@ -100,7 +119,7 @@ try {
     while(writes.length<3)await new Promise(resolve=>setTimeout(resolve,10));
     assert.equal(await pending(2).count(),1,'Do not change the route before acknowledgement');
     releaseSave();assert.equal(await saving,'saved');holdSave=undefined;
-    await pending(1).waitFor();await card('C34').waitFor({state:'detached'});
+    await pending(1).waitFor();await navCount(1);await card('C34').waitFor({state:'detached'});
     await work(1).click();await card('C34').getByText('$17.00',{exact:true}).waitFor();
     assert.match(await card('C34').innerText(),/Debe pagar más/);
     // C34's reviewed transfer later receives its real allocation: $34 rent,
@@ -112,6 +131,7 @@ try {
     await page.evaluate(({payment,report})=>{window.setPayments([payment]);window.emit('route_payment_reports',{eventType:'UPDATE',new:report})},
       {payment:settledReceipt,report:reports[0]});
     await card('C34').getByText('$19.00',{exact:true}).waitFor();
+    await page.waitForTimeout(250);await navCount(1);
     assert.equal(await pending(1).count(),1);assert.match(await card('C34').innerText(),/Debe pagar más/);
     // Another same-origin tab saves through the real CxC client; storage catches
     // it even though no realtime frame is emitted to the viewer.
@@ -119,7 +139,7 @@ try {
     await second.evaluate(payment=>window.setPayments([payment]),settledReceipt);
     await second.getByRole('button',{name:'Trabajo (1)',exact:true}).waitFor();
     assert.equal(await second.evaluate(()=>window.saveDecision('B47','remove')),'saved');
-    await pending(0).waitFor();assert.equal(await card('B47').count(),0);await second.close();
+    await pending(0).waitFor();await navCount(0);assert.equal(await card('B47').count(),0);await second.close();
     // Remote decisions use the new realtime subscription.
     rows=structuredClone(originals);reports=structuredClone(originalReports);
     await page.evaluate(()=>window.setPayments([]));
@@ -143,7 +163,7 @@ try {
     await page.evaluate(()=>window.emit('cxc_v21_route_payment_decisions'));
     await pending(1).waitFor();
     rows[0].data.partialDecisionRentAmount=36;
-    await page.clock.runFor(15_100);await pending(0).waitFor();await work(2).waitFor();
+    await page.clock.runFor(15_100);await pending(0).waitFor();await navCount(0);await work(2).waitFor();
     // Offline/hidden views do no periodic I/O; visibility/online catches up.
     await page.waitForFunction(()=>document.querySelector('.route-refresh-label')?.textContent==='Actualizar');
     const beforeHidden=reads;
@@ -162,7 +182,7 @@ try {
     await page.evaluate(()=>window.emit('cxc_v21_route_payment_decisions'));
     assert.equal(reads,afterUnmount);assert.equal(await page.evaluate(()=>window.channels.length),0);
     assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-    findings.push({page:mode?'embedded':'standalone',keep:true,edit:true,remove:true,acknowledgedOnly:true,settledReceiptAllocation:true,crossTab:true,realtime:true,concurrentReadCatchup:true,missedEventFallback:true,hiddenOfflinePaused:true,cleanup:true,reads});
+    findings.push({page:mode?'embedded':'standalone',keep:true,edit:true,remove:true,acknowledgedOnly:true,settledReceiptAllocation:true,navigationBadgeMatches:true,crossTab:true,realtime:true,concurrentReadCatchup:true,missedEventFallback:true,hiddenOfflinePaused:true,cleanup:true,reads});
     await context.close();
   }
   await fs.mkdir('artifacts',{recursive:true});

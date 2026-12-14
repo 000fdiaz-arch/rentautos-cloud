@@ -32,7 +32,6 @@ import {
   loadCloudManualAssignmentAudit,
   loadCloudOtherChargesRetention,
   loadCloudPayments,
-  loadCloudActiveRouteItems,
   loadCloudActiveRouteItem,
   loadCollisionCases,
   loadControlUnits,
@@ -48,8 +47,7 @@ import {
   saveControlUnit,
   saveCloudLateFeeSettings,
   saveCloudOtherChargesRetention,
-  syncCloudClientsDelta,
-  type ActiveRouteItem
+  syncCloudClientsDelta
 } from "./cloudData";
 import { flushCloudMirror } from "./cloudMirror";
 import { isSupabaseOnlyMode } from "./persistenceMode";
@@ -70,8 +68,8 @@ import { useIncidentAgendaRecords } from "./pages/incidents/useIncidentAgenda";
 import { useOtherChargesRetentionCheckpoints } from "./app/useOtherChargesRetentionCheckpoints";
 import { getBusinessDateKey, withResolvedInstallmentIssuance } from "./billing";
 import { supabase } from "./lib/supabase";
-import { getRouteMenuAlertCounts } from "./routeReviewRules";
-import { confirmRouteBankReport, loadRoutePaymentReports, type RouteBankConfirmationResult, type RoutePaymentReport } from "./cloud/routeReportCloudData";
+import { useRouteMenuAlerts } from "./app/useRouteMenuAlerts";
+import { confirmRouteBankReport, type RouteBankConfirmationResult } from "./cloud/routeReportCloudData";
 import { stableEqual } from "./stableSerialize";
 import { routeFilterForOperatorEmail } from "./routeOperatorScope";
 import { buildManualPaymentTransaction } from "./pages/payments/manualPaymentWorkflow";
@@ -281,12 +279,6 @@ export default function AppShell({
   } | null>(null);
   const [signOutSyncError, setSignOutSyncError] = useState("");
   const [incidentAlertCount, setIncidentAlertCount] = useState(0);
-  const [routeManagementItems, setRouteManagementItems] = useState<ActiveRouteItem[]>([]);
-  const [routeReviewReports, setRouteReviewReports] = useState<RoutePaymentReport[]>([]);
-  const routeMenuAlertCount = useMemo(
-    () => getRouteMenuAlertCounts(routeManagementItems, payments, getBusinessDateKey(), routeReviewReports).total,
-    [payments, routeManagementItems, routeReviewReports]
-  );
 
   const {
     cloudReady,
@@ -324,6 +316,7 @@ export default function AppShell({
     ready: otherChargesRetentionCheckpointsReady,
     error: otherChargesRetentionCheckpointsError
   } = useOtherChargesRetentionCheckpoints(cloudReady || (page === "payments" && pageReady) ? cloudDataUserId : undefined);
+  const routeMenuAlertCount = useRouteMenuAlerts(cloudDataUserId, cloudReady && canViewRouteSearch, payments);
   const pendingLeadReviewCount = usePendingLeadReviewCount(cloudDataUserId, canViewLeads && cloudReady);
   const incidentAgendaNotices = useIncidentAgendaRecords(cloudDataUserId, canViewIncidents && cloudReady);
 
@@ -439,49 +432,6 @@ export default function AppShell({
     return () => window.removeEventListener("popstate", handleHistoryNavigation);
   }, [canViewClients, canViewControlUnits, canViewIncidents, canViewLeads, canViewPayments, canViewReceivables, canViewRouteSearch, canViewSettingsPage]);
 
-  useEffect(() => {
-    let cancelled = false;
-    if (!cloudReady || !canViewRouteSearch || !cloudDataUserId) {
-      setRouteManagementItems([]);
-      setRouteReviewReports([]);
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    const reloadRouteReviewItems = async (): Promise<void> => {
-      try {
-        const [items, reviewReports] = await Promise.all([
-          loadCloudActiveRouteItems(cloudDataUserId),
-          loadRoutePaymentReports(cloudDataUserId, { reviewRelevantOnly: true })
-        ]);
-        if (!cancelled) { setRouteManagementItems(items); setRouteReviewReports(reviewReports); }
-      } catch (error) {
-        console.warn("No se pudo actualizar la notificacion de Ruta en calle.", error);
-      }
-    };
-
-    void reloadRouteReviewItems();
-    if (!supabase) return () => {
-      cancelled = true;
-    };
-
-    const client = supabase;
-    const channel = client
-      .channel(`route-review-nav-${cloudDataUserId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "route_payment_reports", filter: `user_id=eq.${cloudDataUserId}` }, () => {
-        void reloadRouteReviewItems();
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "active_route_items_cloud", filter: `user_id=eq.${cloudDataUserId}` }, () => {
-        void reloadRouteReviewItems();
-      })
-      .subscribe();
-
-    return () => {
-      cancelled = true;
-      void client.removeChannel(channel);
-    };
-  }, [canViewRouteSearch, cloudDataUserId, cloudReady]);
 
   // Each startup group reloads its settings from the cache after hydration.
   // No second cloud read or echo write is needed when navigating to a page.

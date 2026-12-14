@@ -1,6 +1,7 @@
 import { dedupeLoad, getCloudClient, PAGE_SIZE } from "./cloudClient";
 import type { ActiveRouteItem } from "./operationsCloudData";
 import type { Payment } from "../types";
+import { getBusinessDateKey } from "../billing";
 
 export type RouteManagementOutcome = "collected" | "remote";
 
@@ -144,7 +145,12 @@ async function loadRoutePaymentReportsUncached(ownerId: string, options: RoutePa
     let query = getCloudClient().from("route_payment_reports").select("*")
       .eq("user_id", ownerId).neq("status", "cancelled").order("reported_at", { ascending: false })
       .order("id").range(offset, offset + PAGE_SIZE - 1);
-    if (options.reviewRelevantOnly) query = query.or("status.eq.review,and(bank_confirmed_visually_at.not.is.null,bank_settled_payment_id.is.null)");
+    if (options.reviewRelevantOnly) {
+      // Today's settled visual reports still identify payments already reviewed
+      // by CxC. The navigation needs that identity just like the Route screen.
+      const businessDayStart = `${getBusinessDateKey()}T00:00:00-05:00`;
+      query = query.or(`status.eq.review,and(bank_confirmed_visually_at.not.is.null,bank_settled_payment_id.is.null),bank_confirmed_visually_at.gte.${businessDayStart}`);
+    }
     else if (options.reviewOnly || options.pendingCashOnly) query = query.eq("status", "review");
     if (options.pendingCashOnly) query = query.gt("cash_amount", 0).eq("confirmed_cash_amount", 0);
     const { data, error } = await query;

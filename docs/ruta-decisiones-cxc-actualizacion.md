@@ -24,6 +24,14 @@ La comprobación exige la identidad del recibo vinculado, el mismo importe
 recibido y que la confirmación visual preceda a la decisión y la liquidación sea
 posterior. Un pago adicional sigue abriendo una nueva revisión.
 
+El contador lateral incluye los reportes confirmados visualmente hoy, aunque ya
+tengan recibo, para reconocer la misma decisión. Conserva los reportes pendientes
+y las confirmaciones sin liquidar, y no descarga todo el historial de reportes
+liquidados. Usa las mismas reglas de pagos y custodias que Ruta; escucha cambios
+y decisiones, comprueba al conectar y se reconcilia cada 15 segundos mientras
+está visible. La prueba de interfaz compara el contador real de navegación con
+las dos vistas de Ruta, antes y después de emitir el recibo de C34.
+
 Una pestaña que conserva una versión anterior de la aplicación debe cargar la
 nueva versión una vez; después las decisiones se actualizan automáticamente.
 
