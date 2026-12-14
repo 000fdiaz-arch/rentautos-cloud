@@ -22,7 +22,8 @@ try {
     const notice = (id, extra = {}) => ({ id, clientId: id, amount: 35, createdAt: '2026-12-08T15:30:15-05:00', paymentMethod: 'bank', ...extra });
     localStorage.setItem('cobrapp.module2.notified.v1', JSON.stringify([
       notice('manual'), notice('portal', { source: 'client-portal' }), notice('failure'),
-      notice('linked', { routeReportId: 'route-2' })
+      notice('linked', { routeReportId: 'route-2' }),
+      notice('confirmed', { routeReportId: 'route-confirmed', amount: 99 })
     ]));
   });
   const rows = () => page.locator('#payment-panel-notified tbody tr');
@@ -34,11 +35,20 @@ try {
   };
   await page.goto(`${base}/notified-test`);
   await row('manual').waitFor();
-  assert.equal(await rows().count(), 5, 'confirmed payments excluded and linked notice deduplicated');
+  assert.equal(await rows().count(), 6, 'confirmed payments remain visible and linked notices are deduplicated');
   assert.match(await row('manual').locator('td').nth(3).innerText(), /2026.*03:30:15/);
-  assert.equal(await row('confirmed').count(), 0);
+  assert.equal(await row('confirmed').count(), 1, 'the current confirmed report replaces its stale pending copy');
+  assert.equal(await row('confirmed').locator('td').nth(2).innerText(), '$35.00');
+  assert.equal(await row('confirmed').locator('td').nth(4).innerText(), 'Confirmado en banco');
+  assert.ok(await row('confirmed').getByRole('checkbox').isDisabled());
+  assert.equal(await row('confirmed').getByRole('button', { name: 'Eliminar', exact: true }).count(), 0);
+  assert.equal(await row('confirmed').getByRole('button', { name: 'Editar', exact: true }).count(), 0);
+  await page.getByRole('checkbox', { name: /Seleccionar todos/ }).check();
+  assert.ok(await page.getByRole('button', { name: 'Eliminar seleccionados (5)', exact: true }).isEnabled());
+  assert.ok(!(await row('confirmed').getByRole('checkbox').isChecked()), 'select all excludes confirmed reports');
+  await page.getByRole('checkbox', { name: /Seleccionar todos/ }).uncheck();
   await clickConfirm(row('manual').getByRole('button', { name: 'Eliminar', exact: true }), false);
-  assert.equal(await rows().count(), 5, 'dismissing individual confirmation preserves every notice');
+  assert.equal(await rows().count(), 6, 'dismissing individual confirmation preserves every notice');
   assert.deepEqual(await operations(), []);
   await clickConfirm(row('route').getByRole('button', { name: 'Eliminar', exact: true }), true);
   await row('route').waitFor({ state: 'detached' });
@@ -46,16 +56,16 @@ try {
   await row('manual').getByRole('checkbox').check();
   await row('portal').getByRole('checkbox').check();
   await clickConfirm(page.getByRole('button', { name: 'Eliminar seleccionados (2)', exact: true }), false);
-  assert.equal(await rows().count(), 4);
+  assert.equal(await rows().count(), 5);
   await clickConfirm(page.getByRole('button', { name: 'Eliminar seleccionados (2)', exact: true }), true);
   await row('manual').waitFor({ state: 'detached' });
   await row('portal').waitFor({ state: 'detached' });
-  assert.equal(await rows().count(), 2, 'only selected notices deleted');
+  assert.equal(await rows().count(), 3, 'only selected notices deleted');
   await page.evaluate(() => { window.failNotice = 'failure'; });
-  await clickConfirm(page.getByRole('button', { name: 'Eliminar todos los visibles (2)', exact: true }), true);
+  await clickConfirm(page.getByRole('button', { name: 'Eliminar todos los pendientes (2)', exact: true }), true);
   await page.getByText('failure: Fallo simulado al eliminar', { exact: true }).waitFor();
   await row('linked').waitFor({ state: 'detached' });
-  assert.equal(await rows().count(), 1, 'failed deletion stays available for retry while successful deletions persist');
+  assert.equal(await rows().count(), 2, 'failed deletion stays available for retry and confirmed reports remain');
   assert.deepEqual(await operations(), ['route:route-1', 'notice:manual', 'notice:portal', 'route:route-2']);
   await page.evaluate(() => { window.failNotice = undefined; });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -64,10 +74,12 @@ try {
   await row('failure').getByRole('checkbox').check();
   await page.getByRole('checkbox', { name: /Seleccionar todos/ }).uncheck();
   assert.ok(await page.getByRole('button', { name: 'Eliminar seleccionados (0)', exact: true }).isDisabled());
-  await clickConfirm(page.getByRole('button', { name: 'Eliminar todos los visibles (1)', exact: true }), true);
-  await page.getByText('No hay pagos notificados pendientes de confirmar.', { exact: true }).waitFor();
-  assert.equal(await rows().count(), 0);
-  console.log('OK: individual, selected and all deletions; confirmation cancellation; linked route notices; partial failure/retry; notification date and mobile layout.');
+  await clickConfirm(page.getByRole('button', { name: 'Eliminar todos los pendientes (1)', exact: true }), true);
+  await row('failure').waitFor({ state: 'detached' });
+  assert.equal(await rows().count(), 1, 'bulk deletion preserves the confirmed bank report until settlement');
+  assert.equal(await row('confirmed').locator('td').nth(4).innerText(), 'Confirmado en banco');
+  assert.equal(await page.getByRole('button', { name: /Eliminar todos/ }).count(), 0);
+  console.log('OK: confirmed bank reports stay visible and protected; stale linked copies deduplicated; individual, selected and all pending deletions; partial failure/retry; notification date and mobile layout.');
 } finally {
   await browser?.close();
   server.kill();
