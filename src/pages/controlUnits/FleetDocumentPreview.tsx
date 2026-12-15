@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { fleetDocumentUrl, type FleetDocument } from "../../cloud/fleetDocuments";
 import "./FleetDocumentPreview.css";
 import { FleetDocumentDownload } from "./FleetDocumentDownload";
+
+const FleetPdfPreview = lazy(() => import("./FleetPdfPreview"));
 
 export function FleetDocumentPreview({ document, onClose }: { document: File | FleetDocument; onClose: () => void }) {
   const [url, setUrl] = useState("");
@@ -34,9 +36,9 @@ export function FleetDocumentPreview({ document, onClose }: { document: File | F
   return <div className="modal-overlay fleet-document-preview-overlay" role="dialog" aria-modal="true" aria-label={`Adjunto: ${name}`}>
     <div className="modal fleet-document-preview">
       <div className="modal-header"><div><span className="fleet-catalog-eyebrow">Documento del auto</span><h2>{name}</h2></div><button type="button" autoFocus className="modal-close" onClick={onClose} aria-label="Cerrar adjunto">×</button></div>
-      <div className="fleet-document-preview-content">
+      <div className={`fleet-document-preview-content${mime === "application/pdf" ? " fleet-document-preview-content--pdf" : ""}`}>
         {error ? <p role="alert">{error}</p> : !url ? <p role="status">Abriendo documento...</p> : mime === "application/pdf"
-          ? <iframe src={url} title={name} />
+          ? <Suspense fallback={<p role="status">Abriendo PDF...</p>}><FleetPdfPreview url={url} name={name} /></Suspense>
           : <img src={url} alt={name} onError={() => setError("No se pudo mostrar la imagen.")} />}
       </div>
       <div className="modal-actions"><FleetDocumentDownload document={document} />{url && <a className="button ghost" href={url} target="_blank" rel="noreferrer">Abrir en otra pestaña</a>}<button type="button" className="button primary" onClick={onClose}>Cerrar</button></div>

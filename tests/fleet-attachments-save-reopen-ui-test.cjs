@@ -99,13 +99,13 @@ const files = [
     const storagePath = documents.get(kind).storage_path;
     const download = page.waitForResponse(response => response.request().method() === 'GET' && response.url().includes('/object/sign/fleet-documents/') && response.url().includes(storagePath.split('/').at(-1)));
     await page.getByRole('button', { name, exact: true }).click();
-    const iframe = page.locator('.fleet-document-preview iframe');
-    await iframe.waitFor();
-    assert.ok((await iframe.getAttribute('src')).includes(storagePath.split('/').at(-1)));
+    await page.locator('.fleet-document-preview canvas[data-rendered="true"]').waitFor();
+    const signedUrl = await page.getByRole('link', { name: 'Abrir en otra pestaña', exact: true }).getAttribute('href');
+    assert.ok(signedUrl.includes(storagePath.split('/').at(-1)));
     const response = await download;
     assert.equal(response.status(), 200);
     assert.match(response.headers()['content-type'], /application\/pdf/);
-    const downloaded = await page.evaluate(async signedUrl => Array.from(new Uint8Array(await (await fetch(signedUrl)).arrayBuffer())), await iframe.getAttribute('src'));
+    const downloaded = await page.evaluate(async signedUrl => Array.from(new Uint8Array(await (await fetch(signedUrl)).arrayBuffer())), signedUrl);
     assert.deepEqual(Buffer.from(downloaded), objects.get(storagePath));
     await page.getByRole('button', { name: 'Cerrar adjunto', exact: true }).click();
     assert.equal(await page.getByRole('tab', { name: 'Documentos', exact: true }).getAttribute('aria-selected'), 'true');
@@ -162,7 +162,7 @@ const files = [
     const originalAnnex = [...documents.values()].find(doc => doc.file_name === files[4].name);
     for (const file of files.slice(3)) {
       await insurance.getByRole('button',{name:`Ver ${file.name}`,exact:true}).click();
-      await page.locator('.fleet-document-preview iframe').waitFor();
+      await page.locator('.fleet-document-preview canvas[data-rendered="true"]').waitFor();
       const download = page.waitForEvent('download', { predicate: item => item.suggestedFilename() === file.name });
       await page.getByRole('dialog',{name:`Adjunto: ${file.name}`,exact:true}).getByRole('button',{name:`Descargar ${file.name}`,exact:true}).click();
       const saved = await download;

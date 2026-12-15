@@ -1,9 +1,13 @@
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
+const { jsPDF } = require('jspdf');
 const base = process.env.FLEET_TEST_URL || 'http://127.0.0.1:5196';
 const owner = '11111111-1111-4111-8111-111111111111';
 const fleet = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
+const sample = new jsPDF();
+sample.text('REGISTRO DEL AUTO - PAGINA UNO', 20, 30); sample.addPage(); sample.text('PAGINA DOS - DOCUMENTO COMPLETO', 20, 30);
+const pdfBytes = Buffer.from(sample.output('arraybuffer'));
 (async () => {
   const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
@@ -20,14 +24,34 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
   await page.route('**/storage/v1/**', route => {
     if (route.request().url().includes('/object/sign/') && route.request().method() === 'POST') return route.fulfill({ json: { signedURL: '/object/sign/fleet-documents/test?token=test' } });
     assert.equal(route.request().method(), 'GET');
-    return route.fulfill({ contentType: imageMode ? 'image/png' : 'application/pdf', body: imageMode ? png : Buffer.from('%PDF-1.4\n%%EOF') });
+    return route.fulfill({ contentType: imageMode ? 'image/png' : 'application/pdf', headers: { 'access-control-allow-origin': '*' }, body: imageMode ? png : pdfBytes });
   });
   async function openAttachment(list) {
     await list.getByRole('button', { name: 'Documentos', exact: true }).first().click();
     await page.getByRole('heading', { name: 'Adjuntos · A01', exact: true }).waitFor();
     await page.getByRole('button', { name: 'Ver Registro único', exact: true }).click();
-    await page.locator(`.fleet-document-preview ${imageMode ? 'img' : 'iframe'}`).waitFor();
+    await page.locator(`.fleet-document-preview ${imageMode ? 'img' : 'canvas[data-rendered="true"]'}`).waitFor();
     if (imageMode) await page.waitForFunction(() => document.querySelector('.fleet-document-preview img')?.naturalWidth > 0);
+    else {
+      const rendered = page.locator('.fleet-document-preview canvas[data-rendered="true"]');
+      assert.ok(await rendered.evaluate(canvas => {
+        const bytes = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+        let ink = 0;
+        for (let i = 0; i < bytes.length; i += 4) if (bytes[i] < 180 && bytes[i + 1] < 180 && bytes[i + 2] < 180 && bytes[i + 3] > 0) ink++;
+        return ink > 50;
+      }), 'PDF text must actually be rendered, rather than an empty viewer');
+      await page.getByRole('button', { name: 'Página siguiente', exact: true }).click();
+      await page.getByText('Página 2 de 2', { exact: true }).waitFor();
+      await rendered.waitFor();
+      assert.ok(await page.getByRole('button', { name: 'Página siguiente', exact: true }).isDisabled());
+      await page.getByRole('button', { name: 'Página anterior', exact: true }).click();
+      await page.getByText('Página 1 de 2', { exact: true }).waitFor();
+      await page.getByLabel('Zoom del PDF', { exact: true }).selectOption('1.5');
+      await rendered.waitFor();
+      await page.getByLabel('Zoom del PDF', { exact: true }).selectOption('1');
+      await rendered.waitFor();
+      assert.ok(await page.locator('.fleet-document-preview').evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'The modal must fit the mobile viewport');
+    }
     await page.getByRole('button', { name: 'Cerrar adjunto' }).click();
     assert.equal(await page.locator('.fleet-documents-modal').count(), 1);
     await page.getByRole('button', { name: 'Cerrar documentos' }).click();
@@ -53,12 +77,22 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await openAttachment(page.locator('.fleet-mobile-list'));
+    imageMode = false;
+    await openAttachment(page.locator('.fleet-mobile-list'));
     assert.equal(await page.locator('.fleet-mobile-card').count(), 3);
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.getByRole('button', { name: 'Ver tabla completa', exact: true }).click();
     assert.equal(await summary.count(), 0);
     assert.equal(await table.locator('thead th').count(), 5);
     await openAttachment(table);
+    imageMode = true;
+    await openAttachment(table);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openAttachment(page.locator('.fleet-mobile-list'));
+    imageMode = false;
+    await openAttachment(page.locator('.fleet-mobile-list'));
+    imageMode = true;
+    await page.setViewportSize({ width: 1440, height: 1000 });
     await page.getByRole('button', { name: 'Ver detalle de A01', exact: true }).click();
     await page.getByText('KNAB2512AMT234567', { exact: true }).first().waitFor();
     for (const width of [1440, 1024, 820]) {
