@@ -1,6 +1,6 @@
 import { memo } from "react";
 import type { ControlUnitRow } from "../../cloudData";
-import { optionalString } from "./controlUnitsRules";
+import { optionalString, toGroup } from "./controlUnitsRules";
 import { FleetStatusControl } from "./FleetStatusControl";
 
 type Props = {
@@ -12,6 +12,7 @@ type Props = {
   onRetireUnit: (row: ControlUnitRow) => void;
   onShowHistory: (row: ControlUnitRow) => void;
   onOpenStatusDialog: (row: ControlUnitRow) => void;
+  onDocuments?: (row: ControlUnitRow) => void;
 };
 
 export const FleetMobileList = memo(function FleetMobileList({
@@ -22,7 +23,8 @@ export const FleetMobileList = memo(function FleetMobileList({
   onRenameUnit,
   onRetireUnit,
   onShowHistory,
-  onOpenStatusDialog
+  onOpenStatusDialog,
+  onDocuments
 }: Props) {
   return (
     <div className="fleet-mobile-list">
@@ -53,21 +55,24 @@ export const FleetMobileList = memo(function FleetMobileList({
               </div>
               <dl className="fleet-mobile-details">
                 <div><dt>Empresa</dt><dd>{row.company ?? "-"}</dd></div>
-                <div><dt>Ano</dt><dd>{year || "-"}</dd></div>
+                <div><dt>Año</dt><dd>{year || "-"}</dd></div>
                 <div><dt>Color</dt><dd>{color || "-"}</dd></div>
               </dl>
               <details className="fleet-mobile-tech">
-                <summary>Ficha tecnica</summary>
+                <summary>Ficha técnica</summary>
                 <dl className="fleet-mobile-details">
+                  <div><dt>Grupo</dt><dd>{toGroup(row.unit_id)}</dd></div>
                   <div><dt>Motor</dt><dd>{row.engine_serial ?? "-"}</dd></div>
                   <div><dt>Chasis</dt><dd>{row.chassis_serial ?? "-"}</dd></div>
                   <div><dt>Panapass</dt><dd>{row.panapass_number ?? "-"}</dd></div>
-                  <div><dt>Transmision</dt><dd>{transmission || "-"}</dd></div>
+                  <div><dt>Transmisión</dt><dd>{transmission || "-"}</dd></div>
                   <div><dt>Llave</dt><dd>{row.key_coded === true ? "Codificada" : row.key_coded === false ? "No codificada" : "Sin confirmar"}</dd></div>
                 </dl>
               </details>
+              {onDocuments && <button type="button" className="button ghost small fleet-documents-button" onClick={() => onDocuments(row)}>Documentos</button>}
+              {readOnly && <button type="button" className="button ghost small" onClick={() => onShowHistory(row)}>Historial</button>}
               {!readOnly && (
-                <div className="panel-actions" style={{ marginTop: 10, flexWrap: "wrap" }}>
+                <div className="fleet-mobile-actions">
                   <button type="button" className="button ghost small fleet-mobile-edit" onClick={() => onEditUnit(row)}>Editar</button>
                   <button type="button" className="button ghost small" onClick={() => onRenameUnit(row)}>Cambiar nomenclatura</button>
                   <button type="button" className="button ghost small" onClick={() => onRetireUnit(row)}>Dar de baja</button>
