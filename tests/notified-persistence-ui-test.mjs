@@ -15,6 +15,7 @@ try {
   browser=await chromium.launch({headless:true});
   const context=await browser.newContext();
   const page=await context.newPage();page.setDefaultTimeout(10000);
+  page.setDefaultNavigationTimeout(60000);
   page.on('pageerror',error=>console.error('Browser error:',error.message));
   await context.route('**/*',async route=>{
     const url=new URL(route.request().url());
@@ -22,7 +23,7 @@ try {
     if(url.origin===base)return route.continue();
     if(url.pathname.endsWith('/notified_payments_cloud')){
       if(route.request().method()==='GET'){
-        const snapshot=[...notices.values()].map(data=>({id:data.id,data}));
+        const snapshot=[...notices.values()].filter(data=>!url.searchParams.has("data->>clientId")||data.clientId===url.searchParams.get("data->>clientId").slice(3)).map(data=>({id:data.id,data}));
         if(holdRead){const gate=holdRead;holdRead=null;readStarted.resolve();await gate.promise;}
         return route.fulfill({json:snapshot});
       }
@@ -42,6 +43,7 @@ try {
       return route.fulfill({json:null});
     }
     if(url.pathname.endsWith('/route_payment_reports')){
+      if(url.searchParams.get('select')?.startsWith('id,status,'))return route.fulfill({json:reports.filter(row=>row.client_id===url.searchParams.get('client_id')?.slice(3))});
       if(url.searchParams.has('client_id'))return route.fulfill({json:reports.at(-1)??null});
       const snapshot=structuredClone(reports);
       if(holdRouteRead){const gate=holdRouteRead;holdRouteRead=null;routeReadStarted.resolve();await gate.promise;}
@@ -55,6 +57,10 @@ try {
   await page.getByLabel('Unidad',{exact:true}).fill('manual');
   await page.getByLabel('Monto',{exact:true}).fill('35');
   await page.getByRole('button',{name:'Guardar aviso',exact:true}).click();
+  // The fresh duplicate check must finish before writing. Production reserves
+  // read capacity for route reports, so release the older background snapshot.
+  assert.ok(await page.getByRole('button',{name:'Guardar aviso',exact:true}).isDisabled());
+  readGate.resolve();
   await Promise.race([writeStarted.promise,new Promise((_,reject)=>setTimeout(()=>reject(Error('Notice write did not start')),15000))]);
   assert.equal(await page.getByLabel('Unidad',{exact:true}).inputValue(),'manual','form not cleared before server acknowledgement');
   assert.ok(await page.getByRole('button',{name:'Guardar aviso',exact:true}).isDisabled());

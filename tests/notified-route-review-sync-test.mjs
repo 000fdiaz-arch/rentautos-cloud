@@ -25,7 +25,8 @@ assert.match(page, /routePaymentMethod: "bank"/, "the unified notified row is la
 assert.match(hook, /if \(row\.routeReportId && options\.cancelRouteReview\)/, "deleting a linked notice uses the route cancellation that also removes its cloud notice");
 assert.match(hook, /"message" in cause/, "plain Supabase errors preserve their specific message");
 assert.match(hook, /window\.confirm\(buildAdditionalPaymentConfirmation/, "an additional payment requires explicit confirmation");
-assert.match(hook, /¿Agregar otro pago de/, "the confirmation explains the existing and new amounts");
+const warning = readFileSync("src/paymentAnnouncementWarning.ts", "utf8");
+assert.match(warning, /¿Este es otro pago de/, "the confirmation explains the existing and new amounts");
 assert.match(routeHook, /route_payment_reports/, "Payments listens to the shared route review source");
 assert.match(routeHook, /reviewRelevantOnly: true/, "Payments loads review and visually confirmed route reports");
 assert.match(routeHook, /!report\.bank_settled_payment_id/, "a matched invoiced payment removes the visual confirmation from Pago notificado");

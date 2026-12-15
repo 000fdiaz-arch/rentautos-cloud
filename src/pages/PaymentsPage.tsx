@@ -495,10 +495,13 @@ export default function PaymentsPage({
   }, [dataOwnerUserId]);
 
   const pendingRoutePayments = useMemo(() => routeReviewReports
-    .filter((report) => report.bank_amount > report.confirmed_bank_amount)
+    .filter((report) => report.bank_amount > report.confirmed_bank_amount
+      || (Boolean(report.bank_confirmed_visually_at) && !report.bank_settled_payment_id))
     .map((report) => ({
       clientId: report.client_id,
-      amount: roundMoney(report.bank_amount - report.confirmed_bank_amount),
+      amount: roundMoney(report.bank_confirmed_visually_at && !report.bank_settled_payment_id
+        ? report.bank_amount : report.bank_amount - report.confirmed_bank_amount),
+      confirmedInBank: Boolean(report.bank_confirmed_visually_at) && !report.bank_settled_payment_id,
       routeAssignment: report.snapshot.routeAssignment
     })), [routeReviewReports]);
 

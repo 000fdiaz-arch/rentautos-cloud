@@ -1,3 +1,5 @@
+import { loadPaymentAnnouncements } from "../cloud/paymentAnnouncementCloudData";
+import { buildAdditionalPaymentConfirmation } from "../paymentAnnouncementWarning";
 import { useRouteDecisionSync } from "./useRouteDecisionSync";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import "./routeSearchLayout.css";
@@ -415,6 +417,8 @@ function RouteSearchContent({
       if (lockedScopeDelta && latestRouteItem.assignedDelta !== lockedScopeDelta) {
         throw new Error("La unidad cambió de Delta. Actualiza la ruta antes de declarar el pago.");
       }
+      const announcements = await loadPaymentAnnouncements(dataOwnerUserId, latestRouteItem.clientId, "legacy");
+      if (announcements.length > 0 && !window.confirm(buildAdditionalPaymentConfirmation(latestRouteItem.unitId, amount, announcements))) return;
       await reportRoutePayment(dataOwnerUserId, latestRouteItem, cashAmount, bankAmount, "collected");
       setRouteActionMessage(`${reportTarget.unitId} pasó a Pago notificado.`);
       try {

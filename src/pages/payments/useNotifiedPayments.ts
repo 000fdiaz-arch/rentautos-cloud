@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadCloudNotifiedPayments, saveCloudNotifiedPayment } from "../../cloud/operationsCloudData";
 import { writeLocalStorageFromCloud } from "../../cloudMirror";
-import { formatCurrency } from "../../format";
+import { buildAdditionalPaymentConfirmation, collectPaymentAnnouncements } from "../../paymentAnnouncementWarning";
+import { loadPaymentAnnouncements } from "../../cloud/paymentAnnouncementCloudData";
 import { supabase } from "../../lib/supabase";
 import type { Client } from "../../types";
 import { NOTIFIED_PAYMENTS_KEY } from "./paymentConstants";
@@ -33,6 +34,7 @@ type PendingRoutePayment = {
   clientId: string;
   amount: number;
   routeAssignment?: string;
+  confirmedInBank?: boolean;
 };
 
 type Options = {
@@ -42,15 +44,6 @@ type Options = {
   deleteCloudNotice?: (noticeId: string) => Promise<void>;
   pendingRoutePayments?: PendingRoutePayment[];
 };
-
-function buildAdditionalPaymentConfirmation(unitId: string, amount: number, pending: PendingRoutePayment[]): string {
-  const pendingTotal = roundMoney(pending.reduce((sum, payment) => sum + payment.amount, 0));
-  const route = pending.find((payment) => payment.routeAssignment?.trim())?.routeAssignment?.trim();
-  const existing = pending.length === 1
-    ? `un pago notificado pendiente de ${formatCurrency(pendingTotal)}`
-    : `${pending.length} pagos notificados pendientes por ${formatCurrency(pendingTotal)}`;
-  return `${unitId} ya tiene ${existing}${route ? ` en la ruta ${route}` : ""}. ¿Agregar otro pago de ${formatCurrency(amount)}?`;
-}
 
 export default function useNotifiedPayments(clients: Client[], activeClients: Client[], options: Options = {}) {
   const [notifiedForm, setNotifiedForm] = useState<NotifiedPaymentForm>(EMPTY_FORM);
@@ -238,15 +231,18 @@ export default function useNotifiedPayments(clients: Client[], activeClients: Cl
     setNotifiedErrors([]);
     if (!notifiedClientMatch) return;
     const amount = roundMoney(Number.parseFloat(notifiedForm.amount));
-    const pendingRoutePayments = options.pendingRoutePayments?.filter((payment) => payment.clientId === notifiedClientMatch.id) ?? [];
-    if (pendingRoutePayments.length > 0) {
-      const unitId = notifiedClientMatch.activeProvisionalRental?.unitId ?? notifiedClientMatch.unitId;
-      if (!window.confirm(buildAdditionalPaymentConfirmation(unitId, amount, pendingRoutePayments))) return;
-    }
     setNotifiedSavingId("new");
     mutationInFlight.current = true;
     mutationVersion.current += 1;
     try {
+      const announcements = options.dataOwnerUserId
+        ? await loadPaymentAnnouncements(options.dataOwnerUserId, notifiedClientMatch.id)
+        : [
+          ...collectPaymentAnnouncements([], currentRows.current.filter(row => row.clientId === notifiedClientMatch.id)),
+          ...(options.pendingRoutePayments?.filter(payment => payment.clientId === notifiedClientMatch.id) ?? [])
+        ];
+      const unitId = notifiedClientMatch.activeProvisionalRental?.unitId ?? notifiedClientMatch.unitId;
+      if (announcements.length > 0 && !window.confirm(buildAdditionalPaymentConfirmation(unitId, amount, announcements))) return;
       const routeLink = await options.createRouteReview?.(notifiedClientMatch.id, amount) ?? null;
       // A linked route report is already durable and appears through the shared
       // route list. Do not create a second, temporary local notice for it.
