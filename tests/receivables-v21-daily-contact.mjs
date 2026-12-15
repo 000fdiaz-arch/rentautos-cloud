@@ -59,7 +59,7 @@ try{
  assert.equal(await check("Mañana").isDisabled(),true);assert.equal(await check("Mañana").isChecked(),false);
  await page.locator(".ar-daily-contact-save-state.is-saving").waitFor();assert.equal(await count(0),"1");
  assert.deepEqual(await page.evaluate(()=>window.contactRequests[0].payload),{user_id:"fixture-owner",client_id:"client-E01",contact_date:"2026-12-07",shift:"morning",result:"contacted"});
- await respond(0);await page.waitForFunction(()=>document.querySelector('.ar-daily-contact-header strong')?.textContent==="1/3");
+ await respond(0);
  await page.waitForFunction(()=>document.querySelector('.ar-essential-unit')?.textContent==="E02");
  await page.getByRole("button",{name:"Anterior",exact:true}).click();
  await page.getByText("Registrar contacto opcional",{exact:true}).click();
@@ -80,8 +80,9 @@ try{
  await page.getByRole("button",{name:"Contacto por la mañana: 1 pendientes",exact:true}).click();
  assert.equal(await unit(),"E02");
  await page.getByRole("checkbox",{name:"Mañana: contactado con E02",exact:true}).click();await request(5);await respond(4);
- await page.getByText("No hay unidades en este grupo",{exact:true}).waitFor();assert.equal(await count(0),"0");
- await page.locator('.ar-empty-results').getByRole("button",{name:"Ver todas",exact:true}).click();
+ await page.waitForFunction(()=>document.querySelectorAll('.ar-contact-counter > strong')[0]?.textContent==="0");
+ assert.equal(await unit(),"E02","Completing a turn preserves the final unit in the complete traversal");
+ await page.getByRole("button",{name:"Ver todas",exact:true}).click();
  await page.evaluate(()=>window.fixture.setReadOnly(true));
  await page.getByText("Registrar contacto opcional",{exact:true}).click();
  assert.equal(await check("Mañana").isDisabled(),true);

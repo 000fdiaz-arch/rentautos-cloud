@@ -12,7 +12,7 @@ export function ReceivablesContactCounters({ summary, paymentsReady, paymentErro
   return <section className="ar-contact-counters" aria-label="Resumen de contactos de hoy">
     <div className="ar-contact-counter-group" role="group" aria-label="Contactos pendientes por turno" title="Unidades activas de la cartera pendientes de gestión, sin marcar el check de hoy. Las que ya figuran como Contactado no vuelven a asignarse.">
       <div className="ar-contact-counter-heading"><span className="ar-contact-counter-caption">Contactos que faltan por turno</span></div>
-      <p className="ar-contact-counter-help">Sin check; una unidad puede estar en varios turnos.</p>
+      <p className="ar-contact-counter-help">Ir al primer caso; Siguiente recorre toda la cartera.</p>
       <div className="ar-contact-counter-items">
         {(["morning", "afternoon", "night"] as const).map((shift, index) => {
           const access = shiftAccess?.[shift];
@@ -27,7 +27,7 @@ export function ReceivablesContactCounters({ summary, paymentsReady, paymentErro
     </div>
     <div className="ar-contact-counter-group" role="group" aria-label="Resultados del contacto" title="Toda la cartera activa según Resultado del contacto. Los abonos se agrupan por la fecha aplicada de hoy.">
       <div className="ar-contact-counter-heading"><span className="ar-contact-counter-caption">Resultado de la gestión</span><button type="button" className="ar-contact-show-all" aria-pressed={activeFilter === "all"} onClick={() => onFilterChange?.("all")}>Ver todas</button></div>
-      <p className="ar-contact-counter-help">Marcar el check de un turno no cambia el resultado a «Contactado».</p>
+      <p className="ar-contact-counter-help">Incluye Contactado. El check no cambia el resultado de gestión.</p>
       <div className="ar-contact-counter-items ar-contact-counter-items--results">
         <button type="button" className="ar-contact-counter" aria-pressed={activeFilter === "pending"} disabled={!collectionsReady} onClick={() => onFilterChange?.("pending")} aria-label={collectionsReady ? `Sin marcar Contactado: ${summary.pending}` : "Sin marcar Contactado: comprobando compromisos"}><strong>{collectionsReady ? summary.pending : "…"}</strong><span>Sin marcar Contactado</span></button>
         <button type="button" className="ar-contact-counter ar-contact-counter--paid" aria-pressed={activeFilter === "contactedPaid"} onClick={() => onFilterChange?.("contactedPaid")} disabled={!paymentsReady} aria-label={paymentsReady ? `Contactado, pagó hoy: ${summary.contactedPaid}` : "Contactado, pagó hoy: verificando abonos"}><strong>{paymentsReady ? summary.contactedPaid : "…"}</strong><span>Contactado · pagó hoy</span></button>

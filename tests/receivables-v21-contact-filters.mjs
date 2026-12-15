@@ -67,6 +67,7 @@ try {
     ["A-101", "T-311"], ["A-101", "B-205", "T-311"], ["A-101", "B-205", "T-311"],
     ["A-101", "B-205", "T-311"], ["B-119", "C-044"], ["C-071", "D-010", "D-404"], ["T-090"]
   ];
+  const completeUnits = ["A-101", "A-118", "B-119", "B-205", "C-044", "C-071", "D-010", "D-404", "T-090", "T-311"];
   for (const [width, height] of [[1366, 768], [1280, 720], [820, 1180], [390, 844]]) {
     await page.setViewportSize({ width, height });
     await page.goto("http://127.0.0.1:5174/contact-filter-review");
@@ -76,8 +77,10 @@ try {
     for (let group = 0; group < 7; group++) {
       await counter(group).click();
       assert.equal(await counter(group).getAttribute("aria-pressed"), "true");
+      const startIndex = completeUnits.indexOf(expected[group][0]);
+      const traversal = completeUnits.slice(startIndex);
       const seen = [];
-      for (let i = 0; i < expected[group].length; i++) {
+      for (let i = 0; i < traversal.length; i++) {
         if (i) await nav.getByRole("button", { name: "Siguiente", exact: true }).click();
         assert.equal(await page.locator(".ar-card-row").count(), 1);
         seen.push(await unit());
@@ -104,13 +107,13 @@ try {
           }
           await page.screenshot({ path: "artifacts/receivables-v21-weekly-" + width + ".png" });
         }
-        assert.equal(await nav.locator("strong").innerText(), "Unidad " + (i + 1) + " de " + expected[group].length);
+        assert.equal(await nav.locator("strong").innerText(), "Unidad " + (startIndex + i + 1) + " de " + completeUnits.length);
       }
-      assert.deepEqual(seen, expected[group]);
+      assert.deepEqual(seen, traversal, "Every counter shortcut continues through the complete ordered list");
       assert(await nav.getByRole("button", { name: "Siguiente", exact: true }).isDisabled());
-      if (expected[group].length > 1) {
+      if (traversal.length > 1) {
         await nav.getByRole("button", { name: "Anterior", exact: true }).click();
-        assert.equal(await unit(), expected[group].at(-2));
+        assert.equal(await unit(), traversal.at(-2));
       } else assert.equal(await nav.getByRole("button", { name: "Anterior", exact: true }).isDisabled(), true);
       assert.deepEqual(await counts(), ["2", "3", "3", "3", "2", "3", "1"]);
     }
@@ -119,26 +122,29 @@ try {
     await counter(1).click();
     assert.equal(await unit(), "A-101");
     await page.screenshot({ path: "artifacts/receivables-v21-filter-" + width + ".png" });
-    console.log("PASS " + width + "px: siete grupos exactos, sin pago con/sin saldo separados, una unidad a la vez, navegación limitada, selección visible y volver a todas.");
+    console.log("PASS " + width + "px: siete contadores conservan sus cifras y localizan casos; recorrido completo sin omitir Contactado, una unidad a la vez y sin vuelta al inicio.");
   }
   for (const [width, height] of [[1366, 768], [820, 1180], [390, 844]]) {
     await page.setViewportSize({ width, height });
     await page.goto("http://127.0.0.1:5174/contact-filter-review");
     await page.waitForFunction(() => document.querySelector(".ar-contact-counter--paid > strong")?.textContent === "2");
     await counter(3).click();
-    await nav.getByRole("button", { name: "Siguiente", exact: true }).click();
+    for (let i = 0; i < 3; i++) await nav.getByRole("button", { name: "Siguiente", exact: true }).click();
     assert.equal(await unit(), "B-205");
     await page.locator(".ar-essential-management select").selectOption("contacted");
-    await page.waitForFunction(() => document.querySelector('.ar-essential-unit')?.textContent === "T-311");
+    await page.waitForFunction(() => document.querySelector('.ar-essential-unit')?.textContent === "C-044");
+    assert.equal(await unit(), "C-044", "Already Contactado units stay immediately after B-205");
+    assert.equal(await nav.locator("strong").innerText(), "Unidad 5 de 10");
+    for (let i = 0; i < 5; i++) await nav.getByRole("button", { name: "Siguiente", exact: true }).click();
     assert.equal(await unit(), "T-311");
-    assert.equal(await nav.locator("strong").innerText(), "Unidad 2 de 2");
-    // Removing the last unit keeps the closest pending one, rather than going to the first.
     await page.locator(".ar-essential-management select").selectOption("contacted");
-    await page.waitForFunction(() => document.querySelector('.ar-essential-unit')?.textContent === "A-101");
+    await page.waitForFunction(() => document.querySelectorAll('.ar-contact-counter > strong')[3]?.textContent === "1");
+    assert.equal(await unit(), "T-311", "Completing the final unit cannot wrap to a remaining pending case");
+    await counter(3).click();
     assert.equal(await unit(), "A-101");
-    assert.equal(await nav.locator("strong").innerText(), "Unidad 1 de 1");
+    assert.equal(await nav.locator("strong").innerText(), "Unidad 1 de 10");
     await page.locator(".ar-essential-management select").selectOption("contacted");
-    await page.getByText("No hay unidades en este grupo", { exact: true }).waitFor();
+    await page.waitForFunction(() => document.querySelector('.ar-essential-unit')?.textContent === "A-118");
     assert.equal((await counts())[3], "0");
 
     await page.goto("http://127.0.0.1:5174/contact-filter-review");
@@ -154,10 +160,11 @@ try {
       "mock-1": { ...window.fixture.records["mock-1"], updatedAt: new Date(Date.now()+1000).toISOString(),
         dailyContactAttemptsByDate: { "2026-12-02": { afternoon: { result: "contacted" } } } }
     }));
-    await page.waitForFunction(() => document.querySelector(".ar-essential-unit")?.textContent === "B-205");
+    await page.waitForFunction(() => document.querySelectorAll('.ar-contact-counter > strong')[1]?.textContent === "2");
+    assert.equal(await unit(), "A-101", "An external checkbox update cannot navigate the complete traversal");
     assert.equal((await counts())[1], "2");
     assert.equal((await counts())[3], "3");
-    console.log("PASS " + width + "px: contacto en medio avanza al siguiente, al final conserva la posición, grupo agotado queda vacío y un error de guardado no avanza.");
+    console.log("PASS " + width + "px: contactos avanzan a la unidad inmediata, la última se conserva, contadores en cero no vacían la lista y fallos/actualizaciones externas no navegan.");
   }
   for (const [width, height] of [[1366, 768], [820, 1180], [390, 844]]) {
     await page.setViewportSize({ width, height });
@@ -221,11 +228,13 @@ try {
     assert.deepEqual(await counts(), ["1", "🔒", "🔒", "2", "1", "0", "0"]);
     await readUnits(["A01", "A02", "C01"]);
     await counters.getByRole("button", { name: "Ver todas", exact: true }).click();
-    assert.equal(await nav.locator("strong").innerText(), "Unidad 3 de 3"); // All in her portfolio, not all company units.
+    assert.equal(await nav.locator("strong").innerText(), "Unidad 1 de 3"); // All in her portfolio, not all company units.
     await counter(3).click();
     assert.equal(await unit(), "A01");
     await page.locator(".ar-essential-management select").selectOption("contacted");
-    await page.waitForFunction(() => document.querySelector('.ar-essential-unit')?.textContent === "C01");
+    await page.waitForFunction(() => document.querySelector('.ar-essential-unit')?.textContent === "A02");
+    assert.equal(await unit(), "A02", "Ambar must see the already Contactado unit before C01");
+    await nav.getByRole("button", { name: "Siguiente", exact: true }).click();
     assert.equal(await unit(), "C01");
     await page.waitForFunction(() => window.persisted?.["mock-1"]?.status === "contacted");
     assert.equal(await page.evaluate(() => window.persisted["mock-5"].status), "no_answer");
@@ -283,13 +292,13 @@ try {
     await waitCounts(["1","🔒","🔒","2","0","1","0"]);
     await counter(0).click();
     assert.equal(await unit(),expectedUnit);
-    assert.equal(await nav.locator("strong").innerText(),"Unidad 1 de 1");
+    assert.equal(await nav.locator("strong").innerText(),"Unidad 2 de 3");
     assert.equal(await counter(1).isDisabled(),true);
   }
-  console.log("PASS regresión común: Ambar, José y Yomira conservan solo su pendiente real (incluido B55); Contactados y checks guardados no vuelven a asignarse.");
+  console.log("PASS regresión común: Ambar, José y Yomira conservan sus cifras reales; los accesos a pendientes mantienen Contactados y checks guardados dentro del recorrido completo.");
   assert.deepEqual(errors, []);
   assert.deepEqual(externalRequests, []);
-  console.log("PASS página real: conserva notas, retira unidades tras contacto, vacía grupos de cero y reclasifica al anular/restaurar abonos; sin solicitudes externas.");
+  console.log("PASS página real: conserva notas, mantiene todas las unidades tras contacto y reclasifica contadores sin alterar el recorrido; sin solicitudes externas.");
 } finally {
   await browser.close();
 }

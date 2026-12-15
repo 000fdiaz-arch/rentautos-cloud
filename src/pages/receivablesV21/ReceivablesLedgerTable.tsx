@@ -60,6 +60,7 @@ type Props = {
   rows: ReceivableRow[];
   navigationGroupKey?: string;
   navigationGroupLabel?: string;
+  navigationTarget?: { id: string; request: number } | null;
   emptyState?: { title: string; description: string; actionLabel: string };
   collectionStatusByClient: Record<string, CollectionStatusRecord>;
   confirmedManagementByClient?: Record<string, CollectionStatusRecord>;
@@ -184,6 +185,7 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   rows,
   navigationGroupKey = "all",
   navigationGroupLabel,
+  navigationTarget,
   emptyState,
   collectionStatusByClient,
   confirmedManagementByClient,
@@ -242,8 +244,19 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   const [reviewAdvance, setReviewAdvance] = useState<{ clientId: string; unitId: string; status: string; group: string } | null>(null);
   const rowIds = useMemo(() => rows.map(row => row.id), [rows]);
   const [selection, setSelection] = useState<UnitSelection>(() => ({ group: navigationGroupKey, rowId: rowIds[0] ?? null, rowIds }));
+  const [appliedNavigationTarget, setAppliedNavigationTarget] = useState(navigationTarget);
+  const requestedRowId = navigationTarget !== appliedNavigationTarget && navigationTarget && rowIds.includes(navigationTarget.id)
+    ? navigationTarget.id : null;
+  if (navigationTarget !== appliedNavigationTarget) {
+    setAppliedNavigationTarget(navigationTarget);
+    setContactAdvance(null);
+    setDailyContactAdvance(null);
+    setReviewAdvance(null);
+  }
   const keepCurrent = selection.rowId && unitAttentionByClient?.get(selection.rowId)?.blocked && rowIds.includes(selection.rowId);
-  const currentSelection = pinnedUnitId && selection.rowId !== pinnedUnitId && rowIds.includes(pinnedUnitId)
+  const currentSelection = requestedRowId
+    ? { group: navigationGroupKey, rowId: requestedRowId, rowIds }
+    : pinnedUnitId && selection.rowId !== pinnedUnitId && rowIds.includes(pinnedUnitId)
     ? { group: navigationGroupKey, rowId: pinnedUnitId, rowIds }
     : keepCurrent && selection.group !== navigationGroupKey
       ? { ...selection, group: navigationGroupKey, rowIds } : reconcileUnitSelection(selection, navigationGroupKey, rowIds);

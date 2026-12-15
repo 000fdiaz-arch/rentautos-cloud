@@ -109,9 +109,9 @@ try {
   await page.clock.runFor(100); assert.equal(await unit(), "A09", "Late save cannot skip after manual navigation");
 
   await page.getByRole("button", { name: "Sin marcar Contactado: 1", exact: true }).click(); await waitUnit("B01");
-  await find("A08"); await page.getByText("No hay unidades en este grupo", { exact: true }).waitFor();
-  assert.equal(await page.locator(".ar-essential-unit").count(), 0, "Search must respect the selected contact group");
-  await page.getByRole("button", { name: "Limpiar búsqueda", exact: true }).click(); await waitUnit("B01");
+  await find("A08"); await waitUnit("A08");
+  assert.equal(await page.locator(".ar-essential-unit").count(), 1, "Counter shortcuts cannot hide units from a later search");
+  await page.getByRole("button", { name: "Limpiar búsqueda", exact: true }).click(); await waitUnit("A00");
   await page.getByRole("button", { name: "Ver todas", exact: true }).click(); await waitUnit("A00");
 
   for (const [width, height] of [[1366, 768], [820, 1180], [390, 844]]) {

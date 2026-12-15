@@ -80,7 +80,8 @@ try {
   // A blocked collector must finish this unit before changing the list.
   index = await save("B03"); await respond(index); await waitUnit("D01");
   index = await save("D01"); await respond(index);
-  await page.getByText("No hay unidades en este grupo", { exact: true }).waitFor();
+  await page.waitForFunction(() => document.querySelectorAll('.ar-contact-counter > strong')[0]?.textContent === '0');
+  assert.equal(await unit(), "D01", "The complete traversal retains its final unit when the pending count reaches zero");
   await page.locator('.ar-contact-show-all').click(); await waitUnit("B01");
   await next.click(); await waitUnit("B02"); await next.click(); await waitUnit("B03");
   index = await save("B03"); await respond(index);

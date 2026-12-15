@@ -72,6 +72,8 @@ try{
  assert(reads.some(r=>r.p_filters.clientId==="d01"&&r.p_filters.dateFrom==="2026-11-20"));
  assert.equal(reads.some(r=>!r.p_filters.clientId&&r.p_filters.dateFrom<"2026-12-07"),false);
  await page.getByRole("button",{name:"Sin marcar Contactado: 3",exact:true}).click();assert.equal(await page.locator('.ar-essential-unit').innerText(),"B55");
+ await page.getByRole("button",{name:"Siguiente",exact:true}).click();assert.equal(await page.locator('.ar-essential-unit').innerText(),"C04","The complete traversal includes units with a fulfilled commitment");
+ await page.getByRole("button",{name:"Siguiente",exact:true}).click();assert.equal(await page.locator('.ar-essential-unit').innerText(),"D01");
  await page.getByRole("button",{name:"Siguiente",exact:true}).click();assert.equal(await page.locator('.ar-essential-unit').innerText(),"E01");
  assert.match(await page.locator('.ar-commitment-period').innerText(),/\$10.00/);
  await portfolio("Ambar · A, C").click();await waitCount(0);assert.equal(await page.getByText("Renta y compromiso al día",{exact:true}).count(),1);

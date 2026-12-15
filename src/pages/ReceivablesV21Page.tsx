@@ -2004,16 +2004,9 @@ function PortfolioReceivablesV21Page({
       .filter((row) => matchesEssentialFilters(row))
       .sort((a, b) => a.unitId.localeCompare(b.unitId, undefined, { numeric: true }))
   ), [baseRows, matchesEssentialFilters]);
-  const contactFilterNeedsPayments = contactCounterFilter === "contactedPaid" || contactCounterFilter === "contactedUnpaidWithBalance" || contactCounterFilter === "contactedUnpaidWithoutBalance";
-  const filteredContactCounterRows = useMemo(() => {
-    if (contactCounterFilter === "all") return essentialRows;
-    if (contactFilterNeedsPayments && !paymentsToday.ready) return [];
-    const byId = new Map(baseRows.map(row => [row.id, row]));
-    return contactGroups[contactCounterFilter].flatMap(id => {
-      const row = byId.get(id);
-      return row && matchesEssentialFilters(row) ? [row] : [];
-    }).sort((a, b) => a.unitId.localeCompare(b.unitId, undefined, { numeric: true }));
-  }, [baseRows, contactCounterFilter, contactFilterNeedsPayments, contactGroups, essentialRows, matchesEssentialFilters, paymentsToday.ready]);
+  // Counters locate cases; they never remove units from the ordered traversal.
+  // Capture the target on click so payment/status updates cannot move the selection.
+  const [contactNavigationTarget, setContactNavigationTarget] = useState<{ id: string; request: number } | null>(null);
   const unitAttentionByClient = useMemo(() => new Map(baseRows.map(row => [row.id, unitAttention({
     row, admin: routePermissions?.isAdmin === true, loaded: managementReadReady, record: collectionStatusByClient[row.id],
     confirmed: confirmedManagement[row.id], requirement: collectionRequirementByClient.get(row.id), saving: statusSavingByClient[row.id],
@@ -2029,16 +2022,25 @@ function PortfolioReceivablesV21Page({
     ?? baseRows.find(row => row.id === visibleUnitId);
   const currentUnitAttention = currentPhysicalRow ? unitAttentionByClient.get(currentPhysicalRow.id) : undefined;
   const contactCounterRows = useMemo(() => {
-    if (!currentPhysicalRow || !currentUnitAttention?.blocked || filteredContactCounterRows.some(row => row.id === currentPhysicalRow.id)) return filteredContactCounterRows;
-    return [...filteredContactCounterRows, currentPhysicalRow].sort((a,b) => a.unitId.localeCompare(b.unitId, undefined, { numeric: true }));
-  }, [filteredContactCounterRows, currentPhysicalRow, currentUnitAttention?.blocked]);
+    if (!currentPhysicalRow || !currentUnitAttention?.blocked || essentialRows.some(row => row.id === currentPhysicalRow.id)) return essentialRows;
+    return [...essentialRows, currentPhysicalRow].sort((a,b) => a.unitId.localeCompare(b.unitId, undefined, { numeric: true }));
+  }, [essentialRows, currentPhysicalRow, currentUnitAttention?.blocked]);
 
   function changeContactCounterFilter(filter: CollectionContactFilter): void {
-    if (filter !== contactCounterFilter && currentUnitAttention?.blocked) { setCollectionCutMessage(currentUnitAttention.reason); return; }
+    if (currentUnitAttention?.blocked) { setCollectionCutMessage(currentUnitAttention.reason); return; }
     if (!collectionsReady && ["morning", "afternoon", "night", "pending"].includes(filter)) return;
     if (filterIsBlocked(filter)) return;
+    if (["contactedPaid", "contactedUnpaidWithBalance", "contactedUnpaidWithoutBalance"].includes(filter) && !paymentsToday.ready) return;
+    const ids = filter === "all" ? null : new Set(contactGroups[filter]);
+    const target = essentialRows.find(row => !ids || ids.has(row.id));
+    if (!target) {
+      setCollectionCutMessage(filter === "all" ? "No hay unidades con los filtros actuales." : `No hay unidades en «${COLLECTION_CONTACT_FILTER_LABELS[filter]}» con los filtros actuales. El recorrido conserva todas las unidades.`);
+      return;
+    }
     flushStreetManagementPersist();
+    setCollectionCutMessage("");
     setContactCounterFilter(filter);
+    setContactNavigationTarget(current => ({ id: target.id, request: (current?.request ?? 0) + 1 }));
   }
   const selectedHistoryCuts = useMemo(
     () => selectedHistoryDate ? getCollectionClosureCuts(collectionClosuresByDate[selectedHistoryDate]) : {},
@@ -2139,6 +2141,7 @@ function PortfolioReceivablesV21Page({
     if (currentUnitAttention?.blocked) { setCollectionCutMessage(currentUnitAttention.reason); return; }
     flushStreetManagementPersist();
     setContactCounterFilter("all");
+    setContactNavigationTarget(null);
     setFilters(DEFAULT_RECEIVABLE_FILTERS);
     setCollectionStatusFilter("all");
     setRouteTagFilter(false);
@@ -4042,22 +4045,13 @@ function PortfolioReceivablesV21Page({
             selectedHistoryDate={selectedHistoryDate}
             selectedHistoryRows={selectedHistoryRows}
             rows={contactCounterRows}
-            navigationGroupKey={`${dataOwnerUserId ?? "local"}:${todayDateKey}:${contactCounterFilter}:${normalizeEssentialFilterValue(essentialSearch)}`}
-            navigationGroupLabel={contactCounterFilter === "all" ? undefined : COLLECTION_CONTACT_FILTER_LABELS[contactCounterFilter]}
-            emptyState={contactCounterFilter === "all" ? undefined : contactFilterNeedsPayments && !paymentsToday.ready ? {
-              title: paymentsToday.error ? "No se pudieron comprobar los abonos" : "Comprobando los abonos de hoy…",
-              description: paymentsToday.error ? "Reintenta la consulta para ver las unidades de este grupo." : "Las unidades aparecerán al terminar la consulta.",
-              actionLabel: "Ver todas"
-            } : {
-              title: "No hay unidades en este grupo",
-              description: `No quedan unidades en «${COLLECTION_CONTACT_FILTER_LABELS[contactCounterFilter]}». Puedes elegir otro contador o volver a ver todas.`,
-              actionLabel: "Ver todas"
-            }}
+            navigationGroupKey={`${dataOwnerUserId ?? "local"}:${todayDateKey}:${portfolioScope}:${normalizeEssentialFilterValue(essentialSearch)}`}
+            navigationTarget={contactNavigationTarget}
             collectionStatusByClient={collectionStatusByClient}
             confirmedManagementByClient={confirmedManagement}
             managementSavingByClient={statusSavingByClient}
             managementSaveErrorsByClient={managementSaveErrors}
-            autoAdvanceOnContact={contactCounterFilter === "all"}
+            autoAdvanceOnContact
             dailyContactCloudAttemptsByClient={dailyContactCloudAttemptsByClient}
             dailyContactSaveStatesByClient={dailyContactSaveStatesByClient}
             collectionRequirementByClient={collectionRequirementByClient}

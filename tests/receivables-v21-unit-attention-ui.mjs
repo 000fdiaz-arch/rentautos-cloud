@@ -38,12 +38,11 @@ try{
  assert.equal(await next.isDisabled(),true);assert.equal(await unit(),'B01');
  await page.getByRole('textbox',{name:'Notas de B01',exact:true}).fill('No contesta. Volver a llamar mañana.');await settle(2);
  assert.equal(await unit(),'B01');await respond(1);await waitUnit('B02');
- assert.equal(await page.locator('.ar-ledger-pagination-status strong').innerText(),'Unidad 1 de 1');
+ assert.equal(await page.locator('.ar-ledger-pagination-status strong').innerText(),'Unidad 3 de 5');
  await page.getByRole('textbox',{name:'Notas de B02',exact:true}).fill('Compromiso de pago confirmado por teléfono.');
  await page.getByRole('combobox',{name:'Gestión de B02',exact:true}).selectOption('contacted');await settle(3);
- assert.equal(await unit(),'B02');await respond(2);await page.getByText('No hay unidades en este grupo',{exact:true}).waitFor();
- await page.locator('.ar-empty-results').getByRole('button',{name:'Ver todas',exact:true}).click();await waitUnit('B00');
- for(const id of ['B01','B02','B03']){await next.click();await waitUnit(id)}
+ assert.equal(await unit(),'B02');await respond(2);await waitUnit('B03');
+ assert.equal(await page.locator('.ar-ledger-pagination-status strong').innerText(),'Unidad 4 de 5');
  assert.equal(await next.isDisabled(),true);
  const gps=page.getByRole('checkbox',{name:/GPS revisado/}),billing=page.getByRole('checkbox',{name:/Sin grupo de facturación/});
  await gps.click();await settle(4);await respond(3);assert.equal(await next.isDisabled(),true);
