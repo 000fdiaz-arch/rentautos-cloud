@@ -38,7 +38,7 @@ export function FleetDocumentPreview({ document, onClose }: { document: File | F
       <div className="modal-header"><div><span className="fleet-catalog-eyebrow">Documento del auto</span><h2>{name}</h2></div><button type="button" autoFocus className="modal-close" onClick={onClose} aria-label="Cerrar adjunto">×</button></div>
       <div className={`fleet-document-preview-content${mime === "application/pdf" ? " fleet-document-preview-content--pdf" : ""}`}>
         {error ? <p role="alert">{error}</p> : !url ? <p role="status">Abriendo documento...</p> : mime === "application/pdf"
-          ? <Suspense fallback={<p role="status">Abriendo PDF...</p>}><FleetPdfPreview url={url} name={name} /></Suspense>
+          ? <Suspense fallback={<p role="status">Abriendo PDF...</p>}><FleetPdfPreview document={document} name={name} /></Suspense>
           : <img src={url} alt={name} onError={() => setError("No se pudo mostrar la imagen.")} />}
       </div>
       <div className="modal-actions"><FleetDocumentDownload document={document} />{url && <a className="button ghost" href={url} target="_blank" rel="noreferrer">Abrir en otra pestaña</a>}<button type="button" className="button primary" onClick={onClose}>Cerrar</button></div>

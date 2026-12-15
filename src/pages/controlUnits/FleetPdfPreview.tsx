@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
+import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type PDFDocumentLoadingTask, type RenderTask } from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { downloadFleetDocument, type FleetDocument } from "../../cloud/fleetDocuments";
 import "./FleetPdfPreview.css";
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
-export default function FleetPdfPreview({ url, name }: { url: string; name: string }) {
+export default function FleetPdfPreview({ document, name }: { document: File | FleetDocument; name: string }) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(1);
   const [zoom, setZoom] = useState(1);
@@ -18,12 +19,20 @@ export default function FleetPdfPreview({ url, name }: { url: string; name: stri
   useEffect(() => {
     let active = true;
     setPdf(null); setPage(1); setZoom(1); setRendered(false); setError("");
-    const loading = getDocument({ url });
-    void loading.promise.then(document => { if (active) setPdf(document); }).catch(() => {
+    let loading: PDFDocumentLoadingTask | undefined;
+    void (async () => {
+      const file = document instanceof File ? document : await downloadFleetDocument(document);
+      if (!active) return;
+      const data = new Uint8Array(await file.arrayBuffer());
+      if (!active) return;
+      loading = getDocument({ data });
+      const parsed = await loading.promise;
+      if (active) setPdf(parsed);
+    })().catch(() => {
       if (active) setError("No se pudo mostrar este PDF. Puedes descargarlo o abrirlo en otra pestaña.");
     });
-    return () => { active = false; void loading.destroy().catch(() => undefined); };
-  }, [url]);
+    return () => { active = false; void loading?.destroy().catch(() => undefined); };
+  }, [document]);
 
   useEffect(() => {
     const element = stage.current;

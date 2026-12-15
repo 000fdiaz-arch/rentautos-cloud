@@ -97,7 +97,7 @@ const files = [
   const preview = async name => {
     const kind = name.includes('Registro') ? 'registro' : name.includes('Revisado') ? 'revisado' : 'panapass';
     const storagePath = documents.get(kind).storage_path;
-    const download = page.waitForResponse(response => response.request().method() === 'GET' && response.url().includes('/object/sign/fleet-documents/') && response.url().includes(storagePath.split('/').at(-1)));
+    const download = page.waitForResponse(response => response.request().method() === 'GET' && response.url().includes('/object/fleet-documents/') && response.url().includes(storagePath.split('/').at(-1)));
     await page.getByRole('button', { name, exact: true }).click();
     await page.locator('.fleet-document-preview canvas[data-rendered="true"]').waitFor();
     const signedUrl = await page.getByRole('link', { name: 'Abrir en otra pestaña', exact: true }).getAttribute('href');

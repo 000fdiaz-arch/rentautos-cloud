@@ -18,7 +18,7 @@ const pdfBytes = Buffer.from(sample.output('arraybuffer'));
     const req = route.request(), url = new URL(req.url());
     assert.equal(req.method(), 'GET', 'Viewing summaries and attachments must not write business data');
     return route.fulfill({ json: url.pathname.endsWith('/fleet_documents_cloud') && url.searchParams.get('fleet_id') === `eq.${fleet}`
-      ? [{ user_id: owner, fleet_id: fleet, document_type: 'registro', storage_path: `${owner}/${fleet}/registro/example`, file_name: imageMode ? 'registro.png' : 'registro.pdf', mime_type: imageMode ? 'image/png' : 'application/pdf', size_bytes: png.length }]
+      ? [{ user_id: owner, fleet_id: fleet, document_type: 'registro', storage_path: `${owner}/${fleet}/registro/example`, file_name: imageMode ? 'registro.png' : 'registro.pdf', mime_type: imageMode ? 'image/png' : 'application/pdf', size_bytes: imageMode ? png.length : pdfBytes.length }]
       : [] });
   });
   await page.route('**/storage/v1/**', route => {
