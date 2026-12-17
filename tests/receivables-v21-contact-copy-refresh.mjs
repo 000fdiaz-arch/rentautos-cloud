@@ -51,7 +51,7 @@ try {
   await page.evaluate(() => window.dispatchEvent(new Event("focus"))); await expectMorning(1);
   assert.deepEqual((await counts()).slice(0, 3), ["1", "3", "3"]);
   await page.getByRole("button", { name: "Contacto por la mañana: 1 pendientes", exact: true }).click();
-  assert.equal(await page.locator(".ar-essential-unit").innerText(), "T14");
+  assert.equal(await page.locator(".ar-essential-unit").innerText(), "T06", "Morning starts at the first unit, including saved checks");
   await all(); assert.equal(await check("T06").isChecked(), true);
   // A deliberate local uncheck is retained while untouched original marks refresh.
   await check("T06").click(); await expectMorning(2);

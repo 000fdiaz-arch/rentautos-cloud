@@ -77,8 +77,9 @@ try {
     for (let group = 0; group < 7; group++) {
       await counter(group).click();
       assert.equal(await counter(group).getAttribute("aria-pressed"), "true");
-      const startIndex = completeUnits.indexOf(expected[group][0]);
-      const traversal = completeUnits.slice(startIndex);
+      const orderedUnits = group === 1 || group === 2 ? expected[group] : completeUnits;
+      const startIndex = group === 0 ? 0 : orderedUnits.indexOf(expected[group][0]);
+      const traversal = orderedUnits.slice(startIndex);
       const seen = [];
       for (let i = 0; i < traversal.length; i++) {
         if (i) await nav.getByRole("button", { name: "Siguiente", exact: true }).click();
@@ -107,9 +108,9 @@ try {
           }
           await page.screenshot({ path: "artifacts/receivables-v21-weekly-" + width + ".png" });
         }
-        assert.equal(await nav.locator("strong").innerText(), "Unidad " + (startIndex + i + 1) + " de " + completeUnits.length);
+        assert.equal(await nav.locator("strong").innerText(), "Unidad " + (startIndex + i + 1) + " de " + orderedUnits.length);
       }
-      assert.deepEqual(seen, traversal, "Every counter shortcut continues through the complete ordered list");
+      assert.deepEqual(seen, traversal, "Morning/results preserve the complete list; afternoon/night traverse their pending cases only");
       assert(await nav.getByRole("button", { name: "Siguiente", exact: true }).isDisabled());
       if (traversal.length > 1) {
         await nav.getByRole("button", { name: "Anterior", exact: true }).click();
@@ -122,7 +123,7 @@ try {
     await counter(1).click();
     assert.equal(await unit(), "A-101");
     await page.screenshot({ path: "artifacts/receivables-v21-filter-" + width + ".png" });
-    console.log("PASS " + width + "px: siete contadores conservan sus cifras y localizan casos; recorrido completo sin omitir Contactado, una unidad a la vez y sin vuelta al inicio.");
+    console.log("PASS " + width + "px: cifras conservadas; Mañana completa, Tarde/Noche filtradas; una unidad a la vez y sin vuelta al inicio.");
   }
   for (const [width, height] of [[1366, 768], [820, 1180], [390, 844]]) {
     await page.setViewportSize({ width, height });
@@ -161,10 +162,10 @@ try {
         dailyContactAttemptsByDate: { "2026-12-02": { afternoon: { result: "contacted" } } } }
     }));
     await page.waitForFunction(() => document.querySelectorAll('.ar-contact-counter > strong')[1]?.textContent === "2");
-    assert.equal(await unit(), "A-101", "An external checkbox update cannot navigate the complete traversal");
+    assert.equal(await unit(), "B-205", "A confirmed external check reclassifies the afternoon list to its next pending unit");
     assert.equal((await counts())[1], "2");
     assert.equal((await counts())[3], "3");
-    console.log("PASS " + width + "px: contactos avanzan a la unidad inmediata, la última se conserva, contadores en cero no vacían la lista y fallos/actualizaciones externas no navegan.");
+    console.log("PASS " + width + "px: contactos avanzan a la unidad inmediata, la última se conserva, Mañana conserva la cartera completa y Tarde se reclasifica con los checks confirmados.");
   }
   for (const [width, height] of [[1366, 768], [820, 1180], [390, 844]]) {
     await page.setViewportSize({ width, height });
@@ -291,8 +292,8 @@ try {
     await page.waitForFunction(name=>document.querySelector(".ar-collector-portfolio > strong")?.textContent.startsWith(name),name);
     await waitCounts(["1","🔒","🔒","2","0","1","0"]);
     await counter(0).click();
-    assert.equal(await unit(),expectedUnit);
-    assert.equal(await nav.locator("strong").innerText(),"Unidad 2 de 3");
+    assert.equal(await unit(),expectedUnit.replace("55","02"),"Morning starts with the first unit even when already Contactado");
+    assert.equal(await nav.locator("strong").innerText(),"Unidad 1 de 3");
     assert.equal(await counter(1).isDisabled(),true);
   }
   console.log("PASS regresión común: Ambar, José y Yomira conservan sus cifras reales; los accesos a pendientes mantienen Contactados y checks guardados dentro del recorrido completo.");

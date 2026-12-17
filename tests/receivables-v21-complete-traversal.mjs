@@ -57,7 +57,8 @@ try {
     await next.click(); await waitUnit("C05"); await next.click(); await waitUnit("C06");
     assert.equal(await next.isDisabled(), true); assert.equal(await position.innerText(), "Unidad 5 de 5");
     await previous.click(); await waitUnit("C05"); await previous.click(); await waitUnit("C04");
-    await counters.getByRole("button", { name: "Contacto por la mañana: 1 pendientes", exact: true }).click(); await waitUnit("C03");
+    await counters.getByRole("button", { name: "Contacto por la mañana: 1 pendientes", exact: true }).click(); await waitUnit("C02");
+    await next.click(); await waitUnit("C03");
     await next.click(); await waitUnit("C04");
     await page.evaluate(() => window.fixture.setPayments([{ id: "payment-C04", clientId: "C04", clientUnit: "C04", dateApplied: "2026-12-15", amountReceived: 41.04, appliedToRent: 41, paymentMethod: "ACH Express" }]));
     await counters.getByRole("button", { name: "Contactado, pagó hoy: 1", exact: true }).waitFor();

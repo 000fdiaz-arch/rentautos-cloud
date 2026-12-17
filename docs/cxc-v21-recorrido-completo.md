@@ -1,5 +1,10 @@
 # Recorrido completo por unidad
 
+Actualización del 17 de diciembre de 2026: Mañana conserva el recorrido completo
+y comienza en la primera unidad; Tarde y Noche muestran solo sus pendientes.
+La regla vigente y sus comprobaciones se detallan en `cxc-recorrido-por-turno.md`.
+El comportamiento descrito a continuación corresponde a la entrega anterior.
+
 El recorrido de gestión conserva todas las unidades de la cartera, ordenadas por
 unidad, incluso si ya están Contactado, pagaron hoy o tienen checks guardados.
 Los filtros explícitos del panel de filtros y el buscador siguen delimitando

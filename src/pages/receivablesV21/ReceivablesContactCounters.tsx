@@ -12,7 +12,7 @@ export function ReceivablesContactCounters({ summary, paymentsReady, paymentErro
   return <section className="ar-contact-counters" aria-label="Resumen de contactos de hoy">
     <div className="ar-contact-counter-group" role="group" aria-label="Contactos pendientes por turno" title="Unidades activas de la cartera pendientes de gestión, sin marcar el check de hoy. Las que ya figuran como Contactado no vuelven a asignarse.">
       <div className="ar-contact-counter-heading"><span className="ar-contact-counter-caption">Contactos que faltan por turno</span></div>
-      <p className="ar-contact-counter-help">Ir al primer caso; Siguiente recorre toda la cartera.</p>
+      <p className="ar-contact-counter-help">Mañana: toda la cartera. Tarde/Noche: solo pendientes.</p>
       <div className="ar-contact-counter-items">
         {(["morning", "afternoon", "night"] as const).map((shift, index) => {
           const access = shiftAccess?.[shift];

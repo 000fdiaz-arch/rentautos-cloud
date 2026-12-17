@@ -78,6 +78,8 @@ try{
  assert.equal(await check("Tarde").isChecked(),true);assert.equal(await check("Mañana").isChecked(),false);
  // Confirmed completion leaves the current group through its normal cursor logic.
  await page.getByRole("button",{name:"Contacto por la mañana: 1 pendientes",exact:true}).click();
+ assert.equal(await unit(),"E01");
+ await page.getByRole("button",{name:"Siguiente",exact:true}).click();
  assert.equal(await unit(),"E02");
  await page.getByRole("checkbox",{name:"Mañana: contactado con E02",exact:true}).click();await request(5);await respond(4);
  await page.waitForFunction(()=>document.querySelectorAll('.ar-contact-counter > strong')[0]?.textContent==="0");

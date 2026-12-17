@@ -77,7 +77,7 @@ try{
  await page.getByRole("button",{name:"Siguiente",exact:true}).click();assert.equal(await page.locator('.ar-essential-unit').innerText(),"E01");
  assert.match(await page.locator('.ar-commitment-period').innerText(),/\$10.00/);
  await portfolio("Ambar · A, C").click();await waitCount(0);assert.equal(await page.getByText("Renta y compromiso al día",{exact:true}).count(),1);
- await portfolio("José · B, D").click();await waitCount(1);await page.getByRole("button",{name:"Contacto por la mañana: 1 pendientes",exact:true}).click();assert.equal(await page.locator('.ar-essential-unit').innerText(),"B55");
+ await portfolio("José · B, D").click();await waitCount(1);await page.getByRole("button",{name:"Contacto por la mañana: 1 pendientes",exact:true}).click();assert.equal(await page.locator('.ar-essential-unit').innerText(),"B10");
  await portfolio("Nuevo cobrador · E, T").click();await waitCount(2);
  await portfolio("Todos").click();await waitCount(3);
  for(const[width,height]of[[1366,768],[1280,720],[820,1180],[390,844]]){await page.setViewportSize({width,height});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}

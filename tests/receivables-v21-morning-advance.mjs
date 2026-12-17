@@ -74,7 +74,8 @@ try {
     window.fixture.remount();
   });
   await waitUnit("B01"); await page.waitForFunction(() => !document.querySelector('.ar-ledger-unit-navigation button:last-child').disabled);
-  await page.getByRole("button", { name: "Contacto por la mañana: 3 pendientes", exact: true }).click(); await waitUnit("B02");
+  await page.getByRole("button", { name: "Contacto por la mañana: 3 pendientes", exact: true }).click(); await waitUnit("B01");
+  await next.click(); await waitUnit("B02");
   index = await save("B02"); await respond(index); await waitUnit("B03");
   await page.clock.runFor(1000); assert.equal(await unit(), "B03", "The pending filter must not skip a second unit");
   // A blocked collector must finish this unit before changing the list.
