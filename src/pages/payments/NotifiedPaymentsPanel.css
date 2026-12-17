@@ -1,3 +1,11 @@
+.notified-delta-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 160px;
+  max-width: 100%;
+}
+
 .notified-declaration-badge {
   margin-top: 6px;
   color: #1e40af;

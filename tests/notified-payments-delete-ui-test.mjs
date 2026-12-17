@@ -48,6 +48,28 @@ try {
   assert.ok(await row('confirmed').getByRole('checkbox').isDisabled());
   assert.ok(await row('confirmed').getByRole('button', { name: 'Eliminar', exact: true }).isEnabled());
   assert.equal(await row('confirmed').getByRole('button', { name: 'Editar', exact: true }).count(), 0);
+  const deltaFilter = page.getByRole('combobox', { name: 'Declarado por Delta', exact: true });
+  for (const [delta, id] of [['delta1', 'route'], ['delta2', 'linked'], ['delta3', 'confirmed']]) {
+    await deltaFilter.selectOption(delta);
+    assert.equal(await rows().count(), 1, 'each Delta shows only its declarations, including linked and confirmed notices');
+    assert.equal(await row(id).count(), 1);
+    assert.equal(await row('manual').count(), 0, 'notices without a declaring Delta are excluded');
+  }
+  await page.getByRole('checkbox', { name: 'Solo registros hasta 12:00 PM' }).check();
+  assert.equal(await row('confirmed').count(), 1, 'the Delta and noon filters compose');
+  await deltaFilter.selectOption('delta1');
+  assert.equal(await rows().count(), 0);
+  await page.getByText('No hay pagos notificados para este Delta con los filtros actuales.', { exact: true }).waitFor();
+  await page.getByRole('checkbox', { name: 'Solo registros hasta 12:00 PM' }).uncheck();
+  await row('route').getByRole('checkbox').check();
+  assert.ok(await page.getByRole('button', { name: 'Eliminar seleccionados (1)', exact: true }).isEnabled());
+  await deltaFilter.selectOption('delta2');
+  assert.ok(await page.getByRole('button', { name: 'Eliminar seleccionados (0)', exact: true }).isDisabled(), 'switching Delta clears selection');
+  await clickConfirm(page.getByRole('button', { name: 'Eliminar todos los pendientes (1)', exact: true }), false);
+  assert.equal(await row('linked').count(), 1);
+  assert.deepEqual(await operations(), []);
+  await deltaFilter.selectOption('all');
+  assert.equal(await rows().count(), 6, 'Todos restores notices from every origin');
   await page.getByRole('checkbox', { name: /Seleccionar todos/ }).check();
   assert.ok(await page.getByRole('button', { name: 'Eliminar seleccionados (5)', exact: true }).isEnabled());
   assert.ok(!(await row('confirmed').getByRole('checkbox').isChecked()), 'select all excludes confirmed reports');
@@ -55,8 +77,11 @@ try {
   await clickConfirm(row('manual').getByRole('button', { name: 'Eliminar', exact: true }), false);
   assert.equal(await rows().count(), 6, 'dismissing individual confirmation preserves every notice');
   assert.deepEqual(await operations(), []);
-  await clickConfirm(row('route').getByRole('button', { name: 'Eliminar', exact: true }), true);
+  await deltaFilter.selectOption('delta1');
+  await clickConfirm(page.getByRole('button', { name: 'Eliminar todos los pendientes (1)', exact: true }), true);
   await row('route').waitFor({ state: 'detached' });
+  await deltaFilter.selectOption('all');
+  assert.equal(await rows().count(), 5, 'bulk deletion only removes pending notices visible in the selected Delta');
   assert.deepEqual(await operations(), ['route:route-1'], 'synthetic route notice is cancelled without trying to delete a nonexistent cloud notice');
   await row('manual').getByRole('checkbox').check();
   await row('portal').getByRole('checkbox').check();
@@ -74,6 +99,11 @@ try {
   assert.deepEqual(await operations(), ['route:route-1', 'notice:manual', 'notice:portal', 'route:route-2']);
   await page.evaluate(() => { window.failNotice = undefined; });
   await page.setViewportSize({ width: 390, height: 844 });
+  const filterBounds = await deltaFilter.boundingBox();
+  assert.ok(filterBounds.x >= 0 && filterBounds.x + filterBounds.width <= 390, 'the Delta filter fits on mobile');
+  await deltaFilter.selectOption('delta3');
+  assert.equal(await rows().count(), 1, 'the filter works on mobile');
+  await deltaFilter.selectOption('all');
   const cardBounds = await row('confirmed').boundingBox();
   for (const control of [row('confirmed').getByRole('button', { name: 'Eliminar', exact: true }), row('confirmed').getByText('Declarado por Delta 3', { exact: true })]) {
     const bounds = await control.boundingBox();
@@ -106,7 +136,7 @@ try {
   assert.equal((await operations()).at(-1), 'route:route-confirmed', 'confirmed notices use durable route cancellation');
   const cached = await page.evaluate(async () => (await import('/src/pages/payments/paymentStorage.ts')).loadNotifiedPayments());
   assert.equal(cached.length, 0, 'stale linked copies are also removed from the local cache');
-  console.log('OK: confirmed bank notices support individual cancellation, dismissal and server rejection; bulk deletion remains limited to pending notices; deduplication, partial failure/retry and mobile layout.');
+  console.log('OK: Delta 1/2/3 and Todos filter actual declarers, compose with noon, reset selection and scope bulk deletion; confirmed-notice cancellation, partial failure/retry, deduplication and mobile layout.');
 } finally {
   await browser?.close();
   server.kill();

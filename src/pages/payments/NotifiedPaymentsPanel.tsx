@@ -1,7 +1,7 @@
 import { useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { formatCurrency } from "../../format";
 import { createClientPaymentEvidenceViewUrl } from "../../cloud/clientPortalCloudData";
-import { routeDeltaLabel } from "../../routeDeltaTracking";
+import { ROUTE_DELTAS, routeDeltaLabel, type RouteDeltaKey } from "../../routeDeltaTracking";
 import "./NotifiedPaymentsPanel.css";
 import type { Client } from "../../types";
 import type {
@@ -71,6 +71,7 @@ export default function NotifiedPaymentsPanel({
   const [openingEvidenceId, setOpeningEvidenceId] = useState<string | null>(null);
   const [evidenceError, setEvidenceError] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [deltaFilter, setDeltaFilter] = useState<"all" | RouteDeltaKey>("all");
 
   async function openEvidence(row: NotifiedPayment): Promise<void> {
     if (!row.evidencePath || openingEvidenceId) return;
@@ -105,7 +106,11 @@ export default function NotifiedPaymentsPanel({
     );
   });
   const direction = notifiedSortDirection === "asc" ? 1 : -1;
-  const rows = [...notifiedRows, ...visibleRouteRows].sort((left, right) => {
+  const getDeclaredBy = (row: NotifiedPayment) => routeReviewRows.find((report) => report.routeReportId
+    && report.routeReportId === row.routeReportId)?.routeDeclaredBy ?? row.routeDeclaredBy;
+  const rows = [...notifiedRows, ...visibleRouteRows]
+    .filter((row) => deltaFilter === "all" || getDeclaredBy(row) === deltaFilter)
+    .sort((left, right) => {
     const getClient = (clientId: string) => clients.find((client) => client.id === clientId);
     if (notifiedSortField === "amount") {
       const comparison = (left.amount - right.amount) * direction;
@@ -199,6 +204,17 @@ export default function NotifiedPaymentsPanel({
             </div>
 
             <div style={{ marginTop: 14, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+              <label className="notified-delta-filter">
+                <span>Declarado por Delta</span>
+                <select className="payment-input" value={deltaFilter} disabled={isSaving}
+                  onChange={(event) => {
+                    setDeltaFilter(event.target.value as "all" | RouteDeltaKey);
+                    setSelectedIds([]);
+                  }}>
+                  <option value="all">Todos</option>
+                  {ROUTE_DELTAS.map((delta) => <option key={delta.key} value={delta.key}>{delta.label}</option>)}
+                </select>
+              </label>
               <label style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                 <input
                   type="checkbox"
@@ -230,7 +246,7 @@ export default function NotifiedPaymentsPanel({
             )}
 
             {rows.length === 0 ? (
-              <p className="empty">No hay pagos notificados.</p>
+              <p className="empty">{deltaFilter === "all" ? "No hay pagos notificados." : "No hay pagos notificados para este Delta con los filtros actuales."}</p>
             ) : (
               <div className="table-scroll" style={{ marginTop: 14 }}>
                 <table>
@@ -267,8 +283,7 @@ export default function NotifiedPaymentsPanel({
                       const isEditing = editingNotifiedId === row.id;
                       const isRouteReview = Boolean(row.routeReportId);
                       const isRouteBankConfirmed = Boolean(row.routeBankConfirmedAt);
-                      const declaredBy = routeReviewRows.find((report) => report.routeReportId
-                        && report.routeReportId === row.routeReportId)?.routeDeclaredBy ?? row.routeDeclaredBy;
+                      const declaredBy = getDeclaredBy(row);
                       const isClientPortal = row.source === "client-portal";
                       const portalMethodLabel = row.portalPaymentChannel === "ach_xpress"
                         ? "ACH Xpress"

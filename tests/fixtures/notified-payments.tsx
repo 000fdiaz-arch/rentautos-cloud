@@ -18,7 +18,7 @@ function Harness() {
   const [routeReviewRows, setRouteRows] = useState([
     notice("route", { source: "route-review", routeReportId: "route-1", routeDeclaredBy: "delta1", routeAssignment: "PTY" }),
     notice("linked", { source: "route-review", routeReportId: "route-2", routeDeclaredBy: "delta2", routeAssignment: "WC" }),
-    notice("confirmed", { source: "route-review", routeReportId: "route-confirmed", routeBankConfirmedAt: "2026-12-09T10:00:00Z", routeDeclaredBy: "delta3", routeAssignment: "PTY" })
+    notice("confirmed", { source: "route-review", routeReportId: "route-confirmed", routeBankConfirmedAt: "2026-12-09T10:00:00Z", routeDeclaredBy: "delta3", routeAssignment: "PTY", createdAt: "2026-12-09T10:00:00-05:00" })
   ]);
   const hook = useNotifiedPayments(clients, clients, {
     cancelRouteReview: async id => {
