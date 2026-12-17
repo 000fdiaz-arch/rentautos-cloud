@@ -74,6 +74,12 @@ try {
   assert.deepEqual(await operations(), ['route:route-1', 'notice:manual', 'notice:portal', 'route:route-2']);
   await page.evaluate(() => { window.failNotice = undefined; });
   await page.setViewportSize({ width: 390, height: 844 });
+  const cardBounds = await row('confirmed').boundingBox();
+  for (const control of [row('confirmed').getByRole('button', { name: 'Eliminar', exact: true }), row('confirmed').getByText('Declarado por Delta 3', { exact: true })]) {
+    const bounds = await control.boundingBox();
+    assert.ok(bounds.x >= cardBounds.x && bounds.x + bounds.width <= cardBounds.x + cardBounds.width,
+      'the delete button and declaring Delta label fit inside the mobile card');
+  }
   assert.equal(await row('failure').locator('td').nth(3).evaluate(el => getComputedStyle(el, '::before').content), '"Fecha y hora"');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'mobile controls fit the viewport');
   await row('failure').getByRole('checkbox').check();

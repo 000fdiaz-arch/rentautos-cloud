@@ -2,6 +2,7 @@ import { useState, type Dispatch, type RefObject, type SetStateAction } from "re
 import { formatCurrency } from "../../format";
 import { createClientPaymentEvidenceViewUrl } from "../../cloud/clientPortalCloudData";
 import { routeDeltaLabel } from "../../routeDeltaTracking";
+import "./NotifiedPaymentsPanel.css";
 import type { Client } from "../../types";
 import type {
   NotifiedPayment,
@@ -318,12 +319,14 @@ export default function NotifiedPaymentsPanel({
                           </td>
                           <td>{new Date(row.createdAt).toLocaleString("es-PA", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true })}</td>
                           <td>
-                            <div>{isRouteBankConfirmed ? "Confirmado en banco" : isClientPortal ? `Portal · ${portalMethodLabel}` : isRouteReview ? `Pago notificado · ${routeMethodLabel}` : row.paymentMethod === "bank" ? "Por confirmar banca" : "Notificado"}</div>
-                            {declaredBy && (
-                              <span className="badge" style={{ marginTop: 6, color: "#1e40af", background: "#dbeafe", border: "1px solid #93c5fd" }}>
-                                Declarado por {routeDeltaLabel(declaredBy)}
-                              </span>
-                            )}
+                            <div>
+                              <div>{isRouteBankConfirmed ? "Confirmado en banco" : isClientPortal ? `Portal · ${portalMethodLabel}` : isRouteReview ? `Pago notificado · ${routeMethodLabel}` : row.paymentMethod === "bank" ? "Por confirmar banca" : "Notificado"}</div>
+                              {declaredBy && (
+                                <span className="badge notified-declaration-badge">
+                                  Declarado por {routeDeltaLabel(declaredBy)}
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td>{row.routeAssignment || row.collectionTeam || "—"}</td>
                           <td className="actions-cell">
