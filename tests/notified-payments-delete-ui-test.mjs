@@ -21,7 +21,7 @@ try {
   await page.addInitScript(() => {
     const notice = (id, extra = {}) => ({ id, clientId: id, amount: 35, createdAt: '2026-12-08T15:30:15-05:00', paymentMethod: 'bank', ...extra });
     localStorage.setItem('cobrapp.module2.notified.v1', JSON.stringify([
-      notice('manual'), notice('portal', { source: 'client-portal' }), notice('failure'),
+      notice('manual', { amount: 35.19 }), notice('portal', { source: 'client-portal', amount: 20.01 }), notice('failure'),
       notice('linked', { routeReportId: 'route-2' }),
       notice('confirmed', { routeReportId: 'route-confirmed', amount: 99 })
     ]));
@@ -29,6 +29,11 @@ try {
   const rows = () => page.locator('#payment-panel-notified tbody tr');
   const row = id => rows().filter({ hasText: `Cliente ${id}` });
   const operations = () => page.evaluate(() => window.operations);
+  const summary = page.getByRole('status', { name: 'Resumen del filtro', exact: true });
+  const assertSummary = async (count, total) => {
+    assert.equal(await summary.locator('.notified-summary-count').innerText(), String(count));
+    assert.equal(await summary.locator('.notified-summary-total').innerText(), total);
+  };
   const clickConfirm = async (button, accept) => {
     page.once('dialog', dialog => accept ? dialog.accept() : dialog.dismiss());
     await button.click();
@@ -36,6 +41,7 @@ try {
   await page.goto(`${base}/notified-test`);
   await row('manual').waitFor();
   assert.equal(await rows().count(), 6, 'confirmed payments remain visible and linked notices are deduplicated');
+  await assertSummary(6, '$195.20');
   assert.match(await row('manual').locator('td').nth(3).innerText(), /2026.*03:30:15/);
   assert.equal(await row('confirmed').count(), 1, 'the current confirmed report replaces its stale pending copy');
   assert.equal(await row('confirmed').locator('td').nth(2).innerText(), '$35.00');
@@ -54,9 +60,11 @@ try {
     assert.equal(await rows().count(), 1, 'each Delta shows only its declarations, including linked and confirmed notices');
     assert.equal(await row(id).count(), 1);
     assert.equal(await row('manual').count(), 0, 'notices without a declaring Delta are excluded');
+    await assertSummary(1, '$35.00');
   }
   await deltaFilter.selectOption({ label: 'Sin Delta' });
   assert.equal(await rows().count(), 3, 'Sin Delta includes manual, portal and other unattributed notices');
+  await assertSummary(3, '$90.20');
   for (const id of ['manual', 'portal', 'failure']) assert.equal(await row(id).count(), 1);
   for (const id of ['route', 'linked', 'confirmed']) assert.equal(await row(id).count(), 0, 'Delta declarations and their stale linked copies are excluded');
   await page.getByRole('checkbox', { name: /Seleccionar todos/ }).check();
@@ -66,12 +74,15 @@ try {
   await deltaFilter.selectOption('none');
   await page.getByRole('checkbox', { name: 'Solo registros hasta 12:00 PM' }).check();
   assert.equal(await rows().count(), 0);
+  await assertSummary(0, '$0.00');
   await page.getByText('No hay pagos notificados sin Delta con los filtros actuales.', { exact: true }).waitFor();
   await page.getByRole('checkbox', { name: 'Solo registros hasta 12:00 PM' }).uncheck();
   assert.equal(await rows().count(), 3);
+  await assertSummary(3, '$90.20');
   await deltaFilter.selectOption('delta3');
   await page.getByRole('checkbox', { name: 'Solo registros hasta 12:00 PM' }).check();
   assert.equal(await row('confirmed').count(), 1, 'the Delta and noon filters compose');
+  await assertSummary(1, '$35.00');
   await deltaFilter.selectOption('delta1');
   assert.equal(await rows().count(), 0);
   await page.getByText('No hay pagos notificados para este Delta con los filtros actuales.', { exact: true }).waitFor();
@@ -85,9 +96,11 @@ try {
   assert.deepEqual(await operations(), []);
   await deltaFilter.selectOption('all');
   assert.equal(await rows().count(), 6, 'Todos restores notices from every origin');
+  await assertSummary(6, '$195.20');
   await page.getByRole('checkbox', { name: /Seleccionar todos/ }).check();
   assert.ok(await page.getByRole('button', { name: 'Eliminar seleccionados (5)', exact: true }).isEnabled());
   assert.ok(!(await row('confirmed').getByRole('checkbox').isChecked()), 'select all excludes confirmed reports');
+  await assertSummary(6, '$195.20');
   await page.getByRole('checkbox', { name: /Seleccionar todos/ }).uncheck();
   await clickConfirm(row('manual').getByRole('button', { name: 'Eliminar', exact: true }), false);
   assert.equal(await rows().count(), 6, 'dismissing individual confirmation preserves every notice');
@@ -97,6 +110,7 @@ try {
   await row('route').waitFor({ state: 'detached' });
   await deltaFilter.selectOption('all');
   assert.equal(await rows().count(), 5, 'bulk deletion only removes pending notices visible in the selected Delta');
+  await assertSummary(5, '$160.20');
   assert.deepEqual(await operations(), ['route:route-1'], 'synthetic route notice is cancelled without trying to delete a nonexistent cloud notice');
   await deltaFilter.selectOption('none');
   await row('manual').getByRole('checkbox').check();
@@ -107,6 +121,7 @@ try {
   await row('manual').waitFor({ state: 'detached' });
   await row('portal').waitFor({ state: 'detached' });
   assert.equal(await rows().count(), 1, 'deletion in Sin Delta preserves the other unattributed notice');
+  await assertSummary(1, '$35.00');
   await deltaFilter.selectOption('all');
   assert.equal(await rows().count(), 3, 'only selected notices deleted');
   await page.evaluate(() => { window.failNotice = 'failure'; });
@@ -114,6 +129,7 @@ try {
   await page.getByText('failure: Fallo simulado al eliminar', { exact: true }).waitFor();
   await row('linked').waitFor({ state: 'detached' });
   assert.equal(await rows().count(), 2, 'failed deletion stays available for retry and confirmed reports remain');
+  await assertSummary(2, '$70.00');
   assert.deepEqual(await operations(), ['route:route-1', 'notice:manual', 'notice:portal', 'route:route-2']);
   await page.evaluate(() => { window.failNotice = undefined; });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -122,6 +138,11 @@ try {
   await deltaFilter.selectOption('none');
   assert.equal(await rows().count(), 1, 'Sin Delta also filters on mobile');
   assert.equal(await row('failure').count(), 1);
+  await assertSummary(1, '$35.00');
+  for (const value of [summary.locator('.notified-summary-count'), summary.locator('.notified-summary-total')]) {
+    const bounds = await value.boundingBox();
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 390, 'both summary values fit on mobile');
+  }
   await deltaFilter.selectOption('delta3');
   assert.equal(await rows().count(), 1, 'the filter works on mobile');
   await deltaFilter.selectOption('all');
@@ -154,10 +175,11 @@ try {
   await clickConfirm(row('confirmed').getByRole('button', { name: 'Eliminar', exact: true }), true);
   await row('confirmed').waitFor({ state: 'detached' });
   assert.equal(await rows().count(), 0);
+  await assertSummary(0, '$0.00');
   assert.equal((await operations()).at(-1), 'route:route-confirmed', 'confirmed notices use durable route cancellation');
   const cached = await page.evaluate(async () => (await import('/src/pages/payments/paymentStorage.ts')).loadNotifiedPayments());
   assert.equal(cached.length, 0, 'stale linked copies are also removed from the local cache');
-  console.log('OK: Sin Delta includes unattributed manual/portal notices and excludes declared/linked/confirmed Delta rows; combines with noon, clears selection and scopes deletion; all existing Delta and mobile flows preserved.');
+  console.log('OK: filtered counts/totals for Todos, each Delta and Sin Delta; cents, deduplication, confirmed notices, empty/noon filters, selection-independent totals, deletion updates, failures and mobile layout.');
 } finally {
   await browser?.close();
   server.kill();

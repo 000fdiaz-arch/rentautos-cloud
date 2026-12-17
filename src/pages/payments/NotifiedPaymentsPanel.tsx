@@ -135,6 +135,7 @@ export default function NotifiedPaymentsPanel({
     }
     return right.createdAt.localeCompare(left.createdAt);
   });
+  const filteredTotal = rows.reduce((total, row) => total + Math.round(row.amount * 100), 0) / 100;
   const deletableRows = rows.filter((row) => !row.routeBankConfirmedAt);
   const selectedRows = deletableRows.filter((row) => selectedIds.includes(row.id));
   const allSelected = deletableRows.length > 0 && selectedRows.length === deletableRows.length;
@@ -232,6 +233,17 @@ export default function NotifiedPaymentsPanel({
                 />
                 Solo registros hasta 12:00 PM
               </label>
+            </div>
+
+            <div className="notified-filter-summary" role="status" aria-label="Resumen del filtro">
+              <div>
+                <span>Cantidad de pagos</span>
+                <strong className="notified-summary-count">{rows.length}</strong>
+              </div>
+              <div>
+                <span>Monto total</span>
+                <strong className="notified-summary-total">{formatCurrency(filteredTotal)}</strong>
+              </div>
             </div>
 
             {deletableRows.length > 0 && (
