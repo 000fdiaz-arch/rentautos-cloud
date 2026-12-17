@@ -55,6 +55,21 @@ try {
     assert.equal(await row(id).count(), 1);
     assert.equal(await row('manual').count(), 0, 'notices without a declaring Delta are excluded');
   }
+  await deltaFilter.selectOption({ label: 'Sin Delta' });
+  assert.equal(await rows().count(), 3, 'Sin Delta includes manual, portal and other unattributed notices');
+  for (const id of ['manual', 'portal', 'failure']) assert.equal(await row(id).count(), 1);
+  for (const id of ['route', 'linked', 'confirmed']) assert.equal(await row(id).count(), 0, 'Delta declarations and their stale linked copies are excluded');
+  await page.getByRole('checkbox', { name: /Seleccionar todos/ }).check();
+  assert.ok(await page.getByRole('button', { name: 'Eliminar seleccionados (3)', exact: true }).isEnabled());
+  await deltaFilter.selectOption('delta1');
+  assert.ok(await page.getByRole('button', { name: 'Eliminar seleccionados (0)', exact: true }).isDisabled());
+  await deltaFilter.selectOption('none');
+  await page.getByRole('checkbox', { name: 'Solo registros hasta 12:00 PM' }).check();
+  assert.equal(await rows().count(), 0);
+  await page.getByText('No hay pagos notificados sin Delta con los filtros actuales.', { exact: true }).waitFor();
+  await page.getByRole('checkbox', { name: 'Solo registros hasta 12:00 PM' }).uncheck();
+  assert.equal(await rows().count(), 3);
+  await deltaFilter.selectOption('delta3');
   await page.getByRole('checkbox', { name: 'Solo registros hasta 12:00 PM' }).check();
   assert.equal(await row('confirmed').count(), 1, 'the Delta and noon filters compose');
   await deltaFilter.selectOption('delta1');
@@ -83,13 +98,16 @@ try {
   await deltaFilter.selectOption('all');
   assert.equal(await rows().count(), 5, 'bulk deletion only removes pending notices visible in the selected Delta');
   assert.deepEqual(await operations(), ['route:route-1'], 'synthetic route notice is cancelled without trying to delete a nonexistent cloud notice');
+  await deltaFilter.selectOption('none');
   await row('manual').getByRole('checkbox').check();
   await row('portal').getByRole('checkbox').check();
   await clickConfirm(page.getByRole('button', { name: 'Eliminar seleccionados (2)', exact: true }), false);
-  assert.equal(await rows().count(), 5);
+  assert.equal(await rows().count(), 3, 'dismissing deletion preserves every visible Sin Delta notice');
   await clickConfirm(page.getByRole('button', { name: 'Eliminar seleccionados (2)', exact: true }), true);
   await row('manual').waitFor({ state: 'detached' });
   await row('portal').waitFor({ state: 'detached' });
+  assert.equal(await rows().count(), 1, 'deletion in Sin Delta preserves the other unattributed notice');
+  await deltaFilter.selectOption('all');
   assert.equal(await rows().count(), 3, 'only selected notices deleted');
   await page.evaluate(() => { window.failNotice = 'failure'; });
   await clickConfirm(page.getByRole('button', { name: 'Eliminar todos los pendientes (2)', exact: true }), true);
@@ -101,6 +119,9 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   const filterBounds = await deltaFilter.boundingBox();
   assert.ok(filterBounds.x >= 0 && filterBounds.x + filterBounds.width <= 390, 'the Delta filter fits on mobile');
+  await deltaFilter.selectOption('none');
+  assert.equal(await rows().count(), 1, 'Sin Delta also filters on mobile');
+  assert.equal(await row('failure').count(), 1);
   await deltaFilter.selectOption('delta3');
   assert.equal(await rows().count(), 1, 'the filter works on mobile');
   await deltaFilter.selectOption('all');
@@ -136,7 +157,7 @@ try {
   assert.equal((await operations()).at(-1), 'route:route-confirmed', 'confirmed notices use durable route cancellation');
   const cached = await page.evaluate(async () => (await import('/src/pages/payments/paymentStorage.ts')).loadNotifiedPayments());
   assert.equal(cached.length, 0, 'stale linked copies are also removed from the local cache');
-  console.log('OK: Delta 1/2/3 and Todos filter actual declarers, compose with noon, reset selection and scope bulk deletion; confirmed-notice cancellation, partial failure/retry, deduplication and mobile layout.');
+  console.log('OK: Sin Delta includes unattributed manual/portal notices and excludes declared/linked/confirmed Delta rows; combines with noon, clears selection and scopes deletion; all existing Delta and mobile flows preserved.');
 } finally {
   await browser?.close();
   server.kill();

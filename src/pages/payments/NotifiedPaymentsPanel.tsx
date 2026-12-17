@@ -11,6 +11,8 @@ import type {
   SortDirection
 } from "./paymentTypes";
 
+type DeltaFilter = "all" | "none" | RouteDeltaKey;
+
 type Props = {
   notifiedSectionRef: RefObject<HTMLElement>;
   isNotifiedOpen: boolean;
@@ -71,7 +73,7 @@ export default function NotifiedPaymentsPanel({
   const [openingEvidenceId, setOpeningEvidenceId] = useState<string | null>(null);
   const [evidenceError, setEvidenceError] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [deltaFilter, setDeltaFilter] = useState<"all" | RouteDeltaKey>("all");
+  const [deltaFilter, setDeltaFilter] = useState<DeltaFilter>("all");
 
   async function openEvidence(row: NotifiedPayment): Promise<void> {
     if (!row.evidencePath || openingEvidenceId) return;
@@ -109,7 +111,13 @@ export default function NotifiedPaymentsPanel({
   const getDeclaredBy = (row: NotifiedPayment) => routeReviewRows.find((report) => report.routeReportId
     && report.routeReportId === row.routeReportId)?.routeDeclaredBy ?? row.routeDeclaredBy;
   const rows = [...notifiedRows, ...visibleRouteRows]
-    .filter((row) => deltaFilter === "all" || getDeclaredBy(row) === deltaFilter)
+    .filter((row) => {
+      if (deltaFilter === "all") return true;
+      const declaredBy = getDeclaredBy(row);
+      return deltaFilter === "none"
+        ? !ROUTE_DELTAS.some((delta) => delta.key === declaredBy)
+        : declaredBy === deltaFilter;
+    })
     .sort((left, right) => {
     const getClient = (clientId: string) => clients.find((client) => client.id === clientId);
     if (notifiedSortField === "amount") {
@@ -208,11 +216,12 @@ export default function NotifiedPaymentsPanel({
                 <span>Declarado por Delta</span>
                 <select className="payment-input" value={deltaFilter} disabled={isSaving}
                   onChange={(event) => {
-                    setDeltaFilter(event.target.value as "all" | RouteDeltaKey);
+                    setDeltaFilter(event.target.value as DeltaFilter);
                     setSelectedIds([]);
                   }}>
                   <option value="all">Todos</option>
                   {ROUTE_DELTAS.map((delta) => <option key={delta.key} value={delta.key}>{delta.label}</option>)}
+                  <option value="none">Sin Delta</option>
                 </select>
               </label>
               <label style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
@@ -246,7 +255,7 @@ export default function NotifiedPaymentsPanel({
             )}
 
             {rows.length === 0 ? (
-              <p className="empty">{deltaFilter === "all" ? "No hay pagos notificados." : "No hay pagos notificados para este Delta con los filtros actuales."}</p>
+              <p className="empty">{deltaFilter === "all" ? "No hay pagos notificados." : deltaFilter === "none" ? "No hay pagos notificados sin Delta con los filtros actuales." : "No hay pagos notificados para este Delta con los filtros actuales."}</p>
             ) : (
               <div className="table-scroll" style={{ marginTop: 14 }}>
                 <table>
