@@ -805,8 +805,8 @@ function ReceivableTableRowComponent({
     const extraLabels = extraBalances.map(item => item.label.toLowerCase());
     const extraLabel = extraLabels.length > 1 ? `${extraLabels.slice(0, -1).join(", ")} y ${extraLabels[extraLabels.length - 1]}` : extraLabels[0] ?? "cargos pendientes";
     const focus = !isOperationallyActive
-      ? { title: isOperationallyReviewed ? "Revisión completa" : `Revisión pendiente: ${clientOperationalStatusLabel(operationalStatus)}`, message: isOperationallyReviewed ? "GPS revisado y confirmado que no tiene grupo de facturación."
-        : !review.gpsReviewed && !review.billingGroupAbsent ? "Revisa el GPS y verifica que no tenga un grupo de facturación creado."
+      ? { title: isOperationallyReviewed ? "Revisión completa" : `Revisión pendiente: ${clientOperationalStatusLabel(operationalStatus)}`, message: isOperationallyReviewed ? review.requiresBillingGroupCheck ? "GPS revisado y confirmado que no tiene grupo de facturación." : "GPS revisado."
+        : review.requiresBillingGroupCheck && !review.gpsReviewed && !review.billingGroupAbsent ? "Revisa el GPS y verifica que no tenga un grupo de facturación creado."
           : !review.gpsReviewed ? "Falta revisar el GPS de la unidad." : "Falta confirmar que no tenga un grupo de facturación creado.", tone: "review" }
       : checkingCommitment
         ? { title: reviewingPayment ? "Pago pendiente de revisión" : "Comprobando el compromiso del período", message: reviewingPayment ? "Los pagos ya se cargaron. Revisa su desglose antes de solicitar el compromiso de esta unidad." : "Falta confirmar la aplicación de los pagos. El saldo acumulado no se toma como cuota exigible.", tone: "review" }
@@ -1121,7 +1121,7 @@ function ReceivableTableRowComponent({
                 ) : (
                   <div className="ar-unit-review" role="group" aria-label={`Revisión de ${row.unitId}`}>
                     <div className={`ar-unit-review-progress ${isOperationallyReviewed ? "is-complete" : ""}`} aria-live="polite">
-                      <strong>{review.completed}/2 verificaciones</strong><span>{isOperationallyReviewed ? "Completa" : "Pendiente"}</span>
+                      <strong>{review.completed}/{review.total} {review.total === 1 ? "verificación" : "verificaciones"}</strong><span>{isOperationallyReviewed ? "Completa" : "Pendiente"}</span>
                     </div>
                     <label className={`ar-unit-review-check ${review.gpsReviewed ? "is-checked" : ""}`}>
                       <input ref={gpsReviewRef} type="checkbox" checked={review.gpsReviewed} disabled={isTodayCollectionClosed}
@@ -1129,12 +1129,12 @@ function ReceivableTableRowComponent({
                         aria-label={`GPS revisado de ${row.unitId}`} />
                       <span><strong>GPS revisado</strong><small>Revisa la ubicación y el estado del GPS.</small></span>
                     </label>
-                    <label className={`ar-unit-review-check ${review.billingGroupAbsent ? "is-checked" : ""}`}>
+                    {review.requiresBillingGroupCheck ? <label className={`ar-unit-review-check ${review.billingGroupAbsent ? "is-checked" : ""}`}>
                       <input ref={billingReviewRef} type="checkbox" checked={review.billingGroupAbsent} disabled={isTodayCollectionClosed}
                         onChange={event => onOperationalReviewChange(row.id, operationalStatus, "billingGroupAbsent", event.target.checked)}
                         aria-label={`Sin grupo de facturación de ${row.unitId}`} />
                       <span><strong>Sin grupo de facturación</strong><small>Confirma que no tenga un grupo de facturación creado.</small></span>
-                    </label>
+                    </label> : null}
                   </div>
                 )}
               </div>

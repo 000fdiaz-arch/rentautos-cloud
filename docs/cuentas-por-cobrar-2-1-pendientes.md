@@ -10,8 +10,10 @@ usuario autorizó commit, push y deploy el mismo 9 de diciembre.
 - En Cuentas por cobrar 2.1, un usuario que no sea ADMIN no debe poder pasar a
   la siguiente unidad hasta terminar de rellenar o atender la unidad actual.
 - ADMIN queda exento de este bloqueo.
-- En unidades no activas, deben estar completados los dos checks independientes:
+- En unidades en estado Libre, deben estar completados los dos checks independientes:
   GPS revisado y confirmación de que no tenga un grupo de facturación creado.
+  Los demás estados distintos de Activo exigen únicamente GPS revisado.
+  Regla aclarada y publicación autorizada por el usuario el 17 de diciembre de 2026.
 - En unidades activas, renta y compromiso del período cumplidos permiten avanzar
   sin inventar una gestión. Si requieren gestión, debe existir una nota y un
   resultado distinto de Pendiente guardados. No se exige hora de seguimiento.
@@ -29,7 +31,8 @@ usuario autorizó commit, push y deploy el mismo 9 de diciembre.
 - No ADMIN: atención incompleta bloquea el avance; atención completa y guardada
   permite continuar con la siguiente pendiente sin regresar a la primera.
 - ADMIN: conserva la navegación libre.
-- Unidades no activas: un solo check no basta; ambos checks guardados sí.
+- Libre requiere ambos checks guardados. Los demás estados distintos de Activo
+  permiten avanzar con GPS revisado y guardado.
 - Un fallo de guardado mantiene la unidad actual y muestra cómo resolverlo.
 - Mantener la separación de carteras de Ambar y José y comprobar móvil, tablet
   y laptop.
@@ -50,8 +53,9 @@ autorizó commit, push y deploy ese mismo día. Comportamiento:
   cédulas con o sin separadores. Se aplica con Buscar o Enter.
 - El cobrador conserva el bloqueo de atención: debe completar y guardar la unidad
   actual antes de buscar otra. ADMIN conserva la navegación libre.
-- Marcar el segundo check solicita avanzar a la siguiente unidad de los resultados.
-  Espera ambos checks confirmados, sin errores ni diferencias con el borrador.
+- Completar el último check requerido por el estado solicita avanzar a la siguiente
+  unidad de los resultados. Espera el guardado confirmado, sin errores ni diferencias
+  con el borrador.
   Si falla, mantiene la unidad y permite reintentar.
 - Desmarcar, cambiar de estado o unidad, buscar o navegar manualmente cancela el
   avance pendiente. Cargar checks previos no avanza; la última unidad no vuelve

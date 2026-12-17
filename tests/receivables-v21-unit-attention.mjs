@@ -36,7 +36,20 @@ assert(evaluate({record:route,confirmed:route}).blocked,"Draft route is insuffic
 assert(!evaluate({record:route,confirmed:route,routeConfirmed:true}).blocked);
 const inactive={...row,operationalStatus:"taller"};
 const gps={...pending,operationalReviewChecks:{unitId:"A01",status:"taller",gpsReviewed:true,billingGroupAbsent:false,updatedAt:pending.updatedAt}};
-assert(evaluate({row:inactive,record:gps,confirmed:gps}).blocked);
+assert(!evaluate({row:inactive,record:gps,confirmed:gps}).blocked,"Taller requires only saved GPS, even with rent due and no note or contact");
+for (const status of ["chapisteria", "custodia", "archivado", "provisional_rental", "otro"]) {
+  const checked = {...gps,operationalReviewChecks:{...gps.operationalReviewChecks,status}};
+  const currentRow = {...inactive,operationalStatus:status};
+  assert.match(evaluate({row:currentRow}).reason,/GPS revisado/);
+  assert(!evaluate({row:currentRow,record:checked,confirmed:checked}).blocked, status + " only requires GPS");
+  assert(evaluate({row:currentRow,record:checked,confirmed:pending}).blocked);
+  assert(evaluate({row:currentRow,record:checked,confirmed:checked,saveError:true}).blocked);
+}
+const free={...inactive,operationalStatus:"libre"};
+const freeGps={...gps,operationalReviewChecks:{...gps.operationalReviewChecks,status:"libre"}};
+assert(evaluate({row:free,record:freeGps,confirmed:freeGps}).blocked,"Libre still requires billing verification");
+const freeReviewed={...freeGps,operationalReviewChecks:{...freeGps.operationalReviewChecks,billingGroupAbsent:true}};
+assert(!evaluate({row:free,record:freeReviewed,confirmed:freeReviewed}).blocked);
 const reviewed={...gps,operationalReviewChecks:{...gps.operationalReviewChecks,billingGroupAbsent:true}};
 assert(!evaluate({row:inactive,record:reviewed,confirmed:reviewed}).blocked);
 assert(evaluate({row:{...inactive,operationalStatus:"libre"},record:reviewed,confirmed:reviewed}).blocked,"Old state reviews cannot unlock a new state");

@@ -16,11 +16,11 @@ export function unitAttention({ row, admin, loaded, record, confirmed, requireme
   if (saving || Object.values(contactSaves ?? {}).includes("saving")) return { blocked: true, reason: "Guardando… espera la confirmación para avanzar." };
   if (!loaded) return { blocked: true, reason: "Comprobando la gestión guardada de esta unidad." };
   if (JSON.stringify(record ?? null) !== JSON.stringify(confirmed ?? null)) return { blocked: true, reason: "Guarda los cambios de esta unidad antes de avanzar." };
-  const active = row.hasActiveClient && ["activo", "provisional_rental"].includes(normalizeReviewValue(row.operationalStatus ?? "activo"));
+  const active = row.hasActiveClient && normalizeReviewValue(row.operationalStatus ?? "activo") === "activo";
   if (!active) {
     const review = operationalReviewProgress(confirmed, row.unitId, row.operationalStatus ?? "activo");
     if (review.complete) return READY;
-    return { blocked: true, reason: !review.gpsReviewed && !review.billingGroupAbsent ? "Completa GPS revisado y Sin grupo de facturación para avanzar."
+    return { blocked: true, reason: review.requiresBillingGroupCheck && !review.gpsReviewed && !review.billingGroupAbsent ? "Completa GPS revisado y Sin grupo de facturación para avanzar."
       : !review.gpsReviewed ? "Falta confirmar GPS revisado." : "Falta confirmar Sin grupo de facturación." };
   }
   if (!requirement || requirement.status === "checking") return { blocked: true, reason: "Comprobando la renta y el compromiso del período." };

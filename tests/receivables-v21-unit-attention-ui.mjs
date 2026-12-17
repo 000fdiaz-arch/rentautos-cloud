@@ -5,10 +5,10 @@ import { chromium } from "playwright";
 const contents = `
 import React,{useState} from 'react';import{createRoot}from'react-dom/client';
 import ReceivablesV21Page from './src/pages/ReceivablesV21Page';import './src/styles.css';
-const clients=['B00','B01','B02','B03','B04'].map((unitId,i)=>({id:unitId,unitId,name:'Cliente '+unitId,status:i===3?'taller':'activo',rentAmount:100,
+const clients=['B00','B01','B02','B03','B04'].map((unitId,i)=>({id:unitId,unitId,name:'Cliente '+unitId,status:i===3?'libre':'activo',rentAmount:100,
  frequency:'monthly',installmentsAgreed:12,installmentsIssued:6,installmentsPaid:5,installmentsRemaining:7,balance:i===1||i===2?100:0,advanceBalance:0,savings:0,otherCharges:[],createdAt:'2026-01-01T12:00:00Z'}));
 window.writes=[];
-function App(){const[actor,setActor]=useState({isAdmin:false,currentUserId:'200b40bb-c823-4267-b9f0-9f603b27539e'});const[rows,setRows]=useState(clients);window.fixture={setActor,rekey:()=>setRows(current=>current.map(r=>r.unitId==='B03'?{...r,id:'fleet-B03'}:r))};
+function App(){const[actor,setActor]=useState({isAdmin:false,currentUserId:'200b40bb-c823-4267-b9f0-9f603b27539e'});const[rows,setRows]=useState(clients);window.fixture={setActor,setRows,rekey:()=>setRows(current=>current.map(r=>r.unitId==='B03'?{...r,id:'fleet-B03'}:r))};
 return <div className='cxc-v21-production'><ReceivablesV21Page clients={rows} payments={[]} routePermissions={actor}
  lateFeeSettings={{active:false,dailyAmount:0,chargeLabel:'Mora',selectedUnits:[]}} streetManagementData={{}}
  onStreetManagementPersist={value=>new Promise(resolve=>window.writes.push({value,resolve}))}/></div>}
@@ -62,6 +62,20 @@ try{
  assert.equal(await unit(),'B01','Admin auto-advance also waits for confirmation');assert.equal(await next.isDisabled(),false,'Admin manual navigation remains free');
  await respond(6,false);await page.getByRole('button',{name:'Reintentar guardado',exact:true}).waitFor();assert.equal(await unit(),'B01');
  await page.getByRole('button',{name:'Reintentar guardado',exact:true}).click();await settle(8);await respond(7);await waitUnit('B02');
+ // A different inactive state needs only GPS, including confirmed persistence and retry.
+ await page.evaluate(()=>{
+   window.fixture.setRows(rows=>rows.filter(r=>['B03','B04'].includes(r.unitId)).map(r=>r.unitId==='B03'?{...r,status:'taller'}:r));
+   window.fixture.setActor({isAdmin:false,currentUserId:'200b40bb-c823-4267-b9f0-9f603b27539e'});
+ });
+ await waitUnit('B03');
+ assert.equal(await billing.count(),0);assert.equal(await gps.isChecked(),false);
+ assert.equal(await next.isDisabled(),true);
+ await gps.check();await settle(9);
+ assert.equal(await unit(),'B03','GPS alone still waits for persistence');
+ await respond(8,false);await page.getByRole('button',{name:'Reintentar guardado',exact:true}).waitFor();
+ assert.equal(await unit(),'B03');assert.equal(await next.isDisabled(),true);
+ await page.getByRole('button',{name:'Reintentar guardado',exact:true}).click();await settle(10);await respond(9);
+ await waitUnit('B04');
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- console.log('PASS página real: no ADMIN no salta por Siguiente ni filtros, borrador/error se queda, nota y resultado confirmados avanzan al siguiente del grupo, ambos checks inactivos deben guardarse, ADMIN libre; cero solicitudes reales.');
+ console.log('PASS página real: no ADMIN no salta por Siguiente ni filtros, borrador/error se queda, nota y resultado confirmados avanzan al siguiente del grupo, Libre requiere ambos checks; Taller avanza solo con GPS guardado, con error y reintento, ADMIN libre; cero solicitudes reales.');
 }finally{await browser.close()}

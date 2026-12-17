@@ -17,12 +17,18 @@ export function parseOperationalReviewChecks(value: unknown): OperationalReviewC
   };
 }
 
-export function operationalReviewProgress(record: CollectionStatusRecord | undefined, unitId: string, status: string) {
+export function operationalReviewProgress(record: Pick<CollectionStatusRecord, "operationalReviewChecks"> | undefined, unitId: string, status: string) {
+  const requiresBillingGroupCheck = normalizeReviewValue(status) === "libre";
   const checks = record?.operationalReviewChecks;
   const matches = checks && normalizeReviewValue(checks.unitId) === normalizeReviewValue(unitId)
     && checks.status === normalizeReviewValue(status);
-  // A legacy blanket confirmation does not prove either of the two checks.
+  // A legacy blanket confirmation does not prove the required checks.
   const gpsReviewed = Boolean(matches && checks.gpsReviewed === true);
   const billingGroupAbsent = Boolean(matches && checks.billingGroupAbsent === true);
-  return { gpsReviewed, billingGroupAbsent, completed: Number(gpsReviewed) + Number(billingGroupAbsent), complete: gpsReviewed && billingGroupAbsent };
+  return {
+    gpsReviewed, billingGroupAbsent, requiresBillingGroupCheck,
+    total: requiresBillingGroupCheck ? 2 : 1,
+    completed: Number(gpsReviewed) + (requiresBillingGroupCheck ? Number(billingGroupAbsent) : 0),
+    complete: gpsReviewed && (!requiresBillingGroupCheck || billingGroupAbsent)
+  };
 }

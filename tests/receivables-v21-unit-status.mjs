@@ -125,14 +125,14 @@ try {
   console.log("PASS guardado canónico, sincronización de cliente, recarga y conservación de otra cartera.");
 
   await page.getByRole("checkbox", { name: "GPS revisado de A01", exact: true }).check();
-  await page.getByRole("checkbox", { name: "Sin grupo de facturación de A01", exact: true }).check();
+  assert.equal(await page.getByRole("checkbox", { name: "Sin grupo de facturación de A01", exact: true }).count(), 0);
   await page.waitForFunction(() => {
     const checks = window.db.street_management_items_cloud.find(row => row.client_id === "client-a")?.data.operationalReviewChecks;
-    return checks?.gpsReviewed && checks?.billingGroupAbsent && checks.status === "taller";
+    return checks?.gpsReviewed && !checks.billingGroupAbsent && checks.status === "taller";
   });
   await page.evaluate(() => window.fixture.remount());
-  await page.getByText("2/2 verificaciones", { exact: true }).waitFor();
-  console.log("PASS ambos checks pasan por el adaptador de nube y se recuperan al recargar.");
+  await page.getByText("1/1 verificación", { exact: true }).waitFor();
+  console.log("PASS Taller se completa solo con GPS y se recupera desde el adaptador de nube al recargar.");
 
   await status("Taller").click();
   await modal.getByRole("combobox").selectOption("custodia");
@@ -142,7 +142,7 @@ try {
   assert.equal(await status("Taller").count(), 1);
   assert.equal(await page.evaluate(() => window.syncPayloads.length), 1);
   assert.equal(await page.evaluate(() => window.db.fleet_units_cloud[0].operational_status), "taller");
-  assert.equal(await page.getByText("2/2 verificaciones", { exact: true }).count(), 1);
+  assert.equal(await page.getByText("1/1 verificación", { exact: true }).count(), 1);
   await modal.getByRole("button", { name: "Cancelar", exact: true }).click();
   console.log("PASS fallo de guardado: no cambia la tabla, el cliente ni la etiqueta.");
 

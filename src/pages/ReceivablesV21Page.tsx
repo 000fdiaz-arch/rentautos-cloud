@@ -2483,6 +2483,7 @@ function PortfolioReceivablesV21Page({
   function handleOperationalReviewChange(clientId: string, operationalStatus: string, check: OperationalReviewCheck, checked: boolean): void {
     const row = baseRows.find(item => item.id === clientId);
     if (isCollectionLocked || !row || !portfolioClientIds.has(clientId) || normalizeReviewValue(row.operationalStatus ?? "activo") !== normalizeReviewValue(operationalStatus)) return;
+    if (check === "billingGroupAbsent" && normalizeReviewValue(operationalStatus) !== "libre") return;
     markClientStatusAsSaving(clientId);
     const nowIso = new Date().toISOString();
     setCollectionStatusByClient((current) => {
@@ -2490,7 +2491,7 @@ function PortfolioReceivablesV21Page({
       const progress = operationalReviewProgress(previous, row.unitId, operationalStatus);
       const checks = { unitId: row.unitId, status: normalizeReviewValue(operationalStatus), gpsReviewed: progress.gpsReviewed,
         billingGroupAbsent: progress.billingGroupAbsent, [check]: checked, updatedAt: nowIso };
-      const reviewed = checks.gpsReviewed && checks.billingGroupAbsent;
+      const reviewed = operationalReviewProgress({ operationalReviewChecks: checks }, row.unitId, operationalStatus).complete;
       const updatedRecord: CollectionStatusRecord = {
         ...previous,
         status: previous?.status ?? "unassigned",

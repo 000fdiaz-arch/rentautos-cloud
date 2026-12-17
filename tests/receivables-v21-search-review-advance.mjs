@@ -7,7 +7,7 @@ const contents = `
 import React,{useState} from 'react';import{createRoot}from'react-dom/client';
 import Page from './src/pages/ReceivablesV21Page';import './src/styles.css';
 const clients=['A00','A08','A09','B01'].map((unitId,i)=>({id:unitId,unitId,name:i===1?'José Pérez':'Cliente '+unitId,cedula:i===1?'8-123-456':'1-000-'+i,
- status:i===1||i===2?'taller':'activo',rentAmount:100,frequency:'monthly',installmentsAgreed:12,installmentsIssued:6,installmentsPaid:5,
+ status:i===1||i===2?'libre':'activo',rentAmount:100,frequency:'monthly',installmentsAgreed:12,installmentsIssued:6,installmentsPaid:5,
  installmentsRemaining:7,balance:i===3?100:0,advanceBalance:0,savings:0,otherCharges:[],createdAt:'2026-01-01T12:00:00Z'}));
 window.writes=[];
 function App(){const[actor,setActor]=useState({isAdmin:false,currentUserId:'c7aa8241-3de1-44e0-a2f7-533e672d3f19'}),[records,setRecords]=useState({});

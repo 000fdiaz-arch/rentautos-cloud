@@ -321,7 +321,7 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   const stableOnOperationalReviewChange = useStableEvent((clientId: string, operationalStatus: string, check: OperationalReviewCheck, checked: boolean) => {
     const row = rows.find(item => item.id === clientId);
     const review = row ? operationalReviewProgress(collectionStatusByClient[clientId], row.unitId, operationalStatus) : undefined;
-    const complete = checked && review && (check === "gpsReviewed" ? review.billingGroupAbsent : review.gpsReviewed);
+    const complete = checked && review && (check === "gpsReviewed" ? !review.requiresBillingGroupCheck || review.billingGroupAbsent : review.gpsReviewed);
     setReviewAdvance(complete && row
       ? { clientId, unitId: row.unitId, status: normalizeReviewValue(operationalStatus), group: navigationGroupKey } : null);
     onOperationalReviewChange(clientId, operationalStatus, check, checked);
