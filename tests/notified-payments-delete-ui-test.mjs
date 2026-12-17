@@ -39,9 +39,14 @@ try {
   assert.match(await row('manual').locator('td').nth(3).innerText(), /2026.*03:30:15/);
   assert.equal(await row('confirmed').count(), 1, 'the current confirmed report replaces its stale pending copy');
   assert.equal(await row('confirmed').locator('td').nth(2).innerText(), '$35.00');
-  assert.equal(await row('confirmed').locator('td').nth(4).innerText(), 'Confirmado en banco');
+  assert.match(await row('confirmed').locator('td').nth(4).innerText(), /Confirmado en banco/);
+  for (const [id, delta] of [['route', 1], ['linked', 2], ['confirmed', 3]]) {
+    assert.equal(await row(id).getByText(`Declarado por Delta ${delta}`, { exact: true }).count(), 1);
+  }
+  assert.equal(await row('manual').getByText(/Declarado por Delta/).count(), 0, 'manual notices are not attributed to an assigned Delta');
+  assert.equal(await row('route').locator('td').nth(5).innerText(), 'PTY', 'the team remains visible separately');
   assert.ok(await row('confirmed').getByRole('checkbox').isDisabled());
-  assert.equal(await row('confirmed').getByRole('button', { name: 'Eliminar', exact: true }).count(), 0);
+  assert.ok(await row('confirmed').getByRole('button', { name: 'Eliminar', exact: true }).isEnabled());
   assert.equal(await row('confirmed').getByRole('button', { name: 'Editar', exact: true }).count(), 0);
   await page.getByRole('checkbox', { name: /Seleccionar todos/ }).check();
   assert.ok(await page.getByRole('button', { name: 'Eliminar seleccionados (5)', exact: true }).isEnabled());
@@ -77,9 +82,25 @@ try {
   await clickConfirm(page.getByRole('button', { name: 'Eliminar todos los pendientes (1)', exact: true }), true);
   await row('failure').waitFor({ state: 'detached' });
   assert.equal(await rows().count(), 1, 'bulk deletion preserves the confirmed bank report until settlement');
-  assert.equal(await row('confirmed').locator('td').nth(4).innerText(), 'Confirmado en banco');
+  assert.match(await row('confirmed').locator('td').nth(4).innerText(), /Confirmado en banco/);
   assert.equal(await page.getByRole('button', { name: /Eliminar todos/ }).count(), 0);
-  console.log('OK: confirmed bank reports stay visible and protected; stale linked copies deduplicated; individual, selected and all pending deletions; partial failure/retry; notification date and mobile layout.');
+  await clickConfirm(row('confirmed').getByRole('button', { name: 'Eliminar', exact: true }), false);
+  assert.equal(await rows().count(), 1, 'dismissing the confirmation preserves the confirmed notice');
+  await page.evaluate(() => { window.failRoute = 'route-confirmed'; });
+  let confirmation;
+  page.once('dialog', async dialog => { confirmation = dialog.message(); await dialog.accept(); });
+  await row('confirmed').getByRole('button', { name: 'Eliminar', exact: true }).click();
+  await page.getByText('confirmed: El aviso ya tiene un pago aplicado o recibo vinculado.', { exact: true }).waitFor();
+  assert.match(confirmation, /aviso confirmado en Ruta.*pago aplicado ni recibo vinculado/);
+  assert.equal(await rows().count(), 1, 'a server rejection keeps the confirmed notice available');
+  await page.evaluate(() => { window.failRoute = undefined; });
+  await clickConfirm(row('confirmed').getByRole('button', { name: 'Eliminar', exact: true }), true);
+  await row('confirmed').waitFor({ state: 'detached' });
+  assert.equal(await rows().count(), 0);
+  assert.equal((await operations()).at(-1), 'route:route-confirmed', 'confirmed notices use durable route cancellation');
+  const cached = await page.evaluate(async () => (await import('/src/pages/payments/paymentStorage.ts')).loadNotifiedPayments());
+  assert.equal(cached.length, 0, 'stale linked copies are also removed from the local cache');
+  console.log('OK: confirmed bank notices support individual cancellation, dismissal and server rejection; bulk deletion remains limited to pending notices; deduplication, partial failure/retry and mobile layout.');
 } finally {
   await browser?.close();
   server.kill();

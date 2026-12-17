@@ -290,7 +290,6 @@ export default function useNotifiedPayments(clients: Client[], activeClients: Cl
     try {
       for (const row of rows) {
         try {
-          if (row.routeBankConfirmedAt) throw new Error("El pago ya está confirmado en banco.");
           if (row.routeReportId && options.cancelRouteReview) {
             if (!deletedReportIds.has(row.routeReportId)) {
               await options.cancelRouteReview(row.routeReportId);

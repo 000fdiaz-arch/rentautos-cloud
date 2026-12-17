@@ -60,3 +60,13 @@ El buscador activo o editor de Ruta puede cambiar WC/PTY en las tarjetas de Trab
 En Trabajo, el buscador puede marcar una unidad como `Inactivo · no está encendido`. La migración 76 guarda la hora del servidor y el autor en la unidad activa; la tarjeta muestra la fecha, hora y el tiempo transcurrido, actualizado cada 30 segundos. Marcarla como disponible elimina únicamente esos dos campos. La RPC vuelve a comprobar propietario, publicación vigente, acceso y rol, sin conceder escritura directa.
 
 Después de cambiar WC/PTY aparece `Deshacer` durante 15 segundos. La reversión usa la misma validación de concurrencia y solo funciona si la ruta aún coincide con el cambio recién realizado. El resumen del equipo aparece en Trabajo y separa WC y PTY por unidades para visitar, inactivas, en revisión y confirmadas hoy. Las vistas de revisión y pagos confirmados conservan su formato compacto y el filtro `Hoy / Ver anteriores`.
+
+## Eliminar avisos bancarios confirmados sin pago aplicado
+
+La migración `153-delete-confirmed-bank-notification.sql` permite eliminar individualmente desde Pagos notificados un aviso confirmado visualmente en banco, como el aviso de B13 por $36 del 16 de diciembre de 2026. La acción solicita confirmación y utiliza `cancel_route_payment_report`; el servidor exige edición de Pagos y vuelve a validar el reporte bajo bloqueo de fila. Solo admite reportes exclusivamente bancarios sin efectivo, sin `confirmed_payment_id`, sin `bank_settled_payment_id` y sin vínculos en `route_report_payment_links`.
+
+La eliminación marca el reporte como `cancelled`, con autor y fecha, conservando los datos de la confirmación visual. No modifica pagos aplicados, recibos ni saldos. El trigger existente retira los avisos persistidos vinculados y Realtime sincroniza la cancelación en Pagos y Ruta. La eliminación masiva sigue limitada a avisos pendientes. Los permisos de devolución de reportes pendientes permanecen iguales.
+
+Validación: `node tests/confirmed-bank-notification-delete-db-test.mjs`, `node tests/notified-payments-delete-ui-test.mjs` y `node tests/notified-route-review-sync-test.mjs`. Las pruebas usan datos ficticios y PostgreSQL local; no cancelan el aviso real de B13.
+
+Los avisos declarados por un Delta muestran una etiqueta azul «Declarado por Delta 1/2/3» junto al estado, manteniendo WC/PTY en Equipo. La atribución utiliza `reporter_name` del reporte: no se infiere de la asignación de la unidad. La etiqueta también se conserva al confirmar visualmente el banco y al mostrar una copia pendiente enlazada.

@@ -20,6 +20,7 @@ assert.match(page, /routeReportId: report\.id/, "the notification keeps its rout
 assert.match(page, /Boolean\(report\.bank_confirmed_visually_at\) && !report\.bank_settled_payment_id/, "Payments keeps only visually confirmed reports without a matching invoiced payment");
 assert.match(page, /: report\.bank_amount - report\.confirmed_bank_amount\)/, "a pending mixed report shows only its outstanding bank portion");
 assert.match(page, /routeBankConfirmedAt: report\.bank_confirmed_visually_at/, "the notified row keeps its visual confirmation state");
+assert.match(page, /routeDeclaredBy: routeDeltaFromName\(report\.reporter_name\)/, "the declaration label uses the actual reporter, not the assigned Delta");
 assert.match(page, /report\.status === "review" && !report\.bank_confirmed_visually_at/, "a stale pending copy cannot hide the confirmed route row");
 assert.match(page, /routePaymentMethod: "bank"/, "the unified notified row is labelled as bank reconciliation");
 assert.match(hook, /if \(row\.routeReportId && options\.cancelRouteReview\)/, "deleting a linked notice uses the route cancellation that also removes its cloud notice");

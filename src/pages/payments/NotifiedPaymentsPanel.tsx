@@ -1,6 +1,7 @@
 import { useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { formatCurrency } from "../../format";
 import { createClientPaymentEvidenceViewUrl } from "../../cloud/clientPortalCloudData";
+import { routeDeltaLabel } from "../../routeDeltaTracking";
 import type { Client } from "../../types";
 import type {
   NotifiedPayment,
@@ -126,12 +127,13 @@ export default function NotifiedPaymentsPanel({
   const isSaving = Boolean(notifiedSavingId);
 
   function confirmDelete(targets: NotifiedPayment[], all = false): void {
-    targets = targets.filter((row) => !row.routeBankConfirmedAt);
     if (isSaving || targets.length === 0) return;
     const description = targets.length === 1
       ? `el pago notificado de ${clients.find((client) => client.id === targets[0].clientId)?.unitId ?? "esta unidad"} por ${formatCurrency(targets[0].amount)}`
       : `${all ? "TODOS los " : "los "}${targets.length} pagos notificados ${all ? "visibles" : "seleccionados"}`;
-    const routeWarning = targets.some((row) => row.routeReportId)
+    const routeWarning = targets.some((row) => row.routeBankConfirmedAt)
+      ? " Se cancelará el aviso confirmado en Ruta. Solo se permite si no tiene un pago aplicado ni recibo vinculado. Los datos de la confirmación se conservarán en el historial."
+      : targets.some((row) => row.routeReportId)
       ? " Los avisos vinculados a Ruta también se cancelarán allí."
       : "";
     if (!window.confirm(`¿Eliminar ${description}?${routeWarning}`)) return;
@@ -147,7 +149,7 @@ export default function NotifiedPaymentsPanel({
 
             {isNotifiedOpen && (
             <>
-            <p className="hint">Ingresa la unidad y el monto. Si la unidad está activa en Ruta en calle, también aparecerá allí como Pago notificado. Los pagos confirmados en banco permanecen visibles hasta que se registre el pago real con su recibo.</p>
+            <p className="hint">Ingresa la unidad y el monto. Si la unidad está activa en Ruta en calle, también aparecerá allí como Pago notificado. Los pagos confirmados en banco permanecen visibles hasta que se registre el pago real con su recibo. Puedes eliminar individualmente un aviso bancario confirmado si no tiene un pago aplicado ni recibo vinculado.</p>
 
             <div className="payment-form-grid" style={{ marginTop: 12 }}>
               <div className="payment-field-group">
@@ -264,6 +266,8 @@ export default function NotifiedPaymentsPanel({
                       const isEditing = editingNotifiedId === row.id;
                       const isRouteReview = Boolean(row.routeReportId);
                       const isRouteBankConfirmed = Boolean(row.routeBankConfirmedAt);
+                      const declaredBy = routeReviewRows.find((report) => report.routeReportId
+                        && report.routeReportId === row.routeReportId)?.routeDeclaredBy ?? row.routeDeclaredBy;
                       const isClientPortal = row.source === "client-portal";
                       const portalMethodLabel = row.portalPaymentChannel === "ach_xpress"
                         ? "ACH Xpress"
@@ -313,7 +317,14 @@ export default function NotifiedPaymentsPanel({
                             )}
                           </td>
                           <td>{new Date(row.createdAt).toLocaleString("es-PA", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true })}</td>
-                          <td>{isRouteBankConfirmed ? "Confirmado en banco" : isClientPortal ? `Portal · ${portalMethodLabel}` : isRouteReview ? `Pago notificado · ${routeMethodLabel}` : row.paymentMethod === "bank" ? "Por confirmar banca" : "Notificado"}</td>
+                          <td>
+                            <div>{isRouteBankConfirmed ? "Confirmado en banco" : isClientPortal ? `Portal · ${portalMethodLabel}` : isRouteReview ? `Pago notificado · ${routeMethodLabel}` : row.paymentMethod === "bank" ? "Por confirmar banca" : "Notificado"}</div>
+                            {declaredBy && (
+                              <span className="badge" style={{ marginTop: 6, color: "#1e40af", background: "#dbeafe", border: "1px solid #93c5fd" }}>
+                                Declarado por {routeDeltaLabel(declaredBy)}
+                              </span>
+                            )}
+                          </td>
                           <td>{row.routeAssignment || row.collectionTeam || "—"}</td>
                           <td className="actions-cell">
                             {row.evidencePath && (
@@ -349,14 +360,14 @@ export default function NotifiedPaymentsPanel({
                                 Editar
                               </button>
                             ) : null}
-                            {!isRouteBankConfirmed && <button
+                            <button
                               type="button"
                               className="button danger small"
                               disabled={isSaving}
                               onClick={() => confirmDelete([row])}
                             >
                               {notifiedSavingId === row.id ? "Eliminando..." : "Eliminar"}
-                            </button>}
+                            </button>
                           </td>
                         </tr>
                       );

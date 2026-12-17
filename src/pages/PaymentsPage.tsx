@@ -564,7 +564,8 @@ export default function PaymentsPage({
       routeReportId: report.id,
       routePaymentMethod: "bank",
       routeAssignment: report.snapshot.routeAssignment,
-      routeBankConfirmedAt: report.bank_confirmed_visually_at ?? undefined
+      routeBankConfirmedAt: report.bank_confirmed_visually_at ?? undefined,
+      routeDeclaredBy: routeDeltaFromName(report.reporter_name) ?? undefined
     })), [routeReviewReports]);
 
   const {
