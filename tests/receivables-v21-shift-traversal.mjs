@@ -58,6 +58,9 @@ const browser=await chromium.launch();
 try{
  for(const width of [1366,390]){
   const page=await browser.newPage({viewport:{width,height:844},timezoneId:'America/Panama'});page.setDefaultTimeout(10000);
+  await page.addInitScript(() => localStorage.setItem(
+   'cxc.v21.view.v2:'+JSON.stringify(['fixture-owner','c7aa8241-3de1-44e0-a2f7-533e672d3f19','','ambar']),
+   JSON.stringify({search:'',contactFilter:'all'})));
   await page.clock.install({time:new Date('2026-12-17T23:30:00Z')});
   const errors=[],external=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',route=>{if(new URL(route.request().url()).pathname==='/shift-traversal')return route.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style><div id="root"></div><script>'+js.replaceAll('</script','<\\/script')+'</script>'});external.push(route.request().url());return route.abort()});
@@ -86,8 +89,9 @@ try{
    else if(number<101)await next.click();
   }
   assert.equal(await next.isDisabled(),true);assert.equal(await page.locator('.ar-essential-unit').count(),1);
-  await shift('Mañana').click();await wait('A101');
-  await find('A101');await wait('A101');await shift('Mañana').click();await wait('A101');
+  await shift('Mañana').click();await page.getByText('No hay pendientes de Mañana',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Ver todas',exact:true}).click();await wait('A01');
+  await find('A101');await wait('A101');await shift('Mañana').click();await page.getByText('No hay pendientes de Mañana',{exact:true}).waitFor();
   assert.equal(await search.inputValue(),'');
   await shift('Tarde').click();await wait('A09');
   assert.equal(await page.locator('.ar-ledger-pagination-status strong').innerText(),'Unidad 1 de 4');
@@ -113,10 +117,11 @@ try{
   await page.evaluate(()=>window.fixture.remount());await page.getByText('No hay pendientes de Noche',{exact:true}).waitFor();
   await page.waitForFunction(()=>!document.querySelectorAll('.ar-contact-counter')[2].disabled);
   await shift('Noche').click();await page.getByText('No hay pendientes de Noche',{exact:true}).waitFor();
-  await shift('Mañana').click();await wait('A101');
-  assert.equal(await page.locator('.ar-ledger-pagination-status strong').innerText(),'Unidad 101 de 101');
+  await shift('Mañana').click();await page.getByText('No hay pendientes de Mañana',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Ver todas',exact:true}).click();await wait('A01');
+  assert.equal(await page.locator('.ar-ledger-pagination-status strong').innerText(),'Unidad 1 de 101');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-  await page.close();console.log(`PASS ${width}px: A01→A101 completos en Mañana; Tarde/Noche solo pendientes; Contactado con deuda excluido; pagos, checks guardados, error/reintento, fin vacío, recarga y carteras aisladas.`);
+  await page.close();console.log(`PASS ${width}px: Ver todas recorre A01→A101; cada turno muestra solo pendientes; Contactado con deuda excluido; pagos, checks guardados, error/reintento, fin vacío, recarga y carteras aisladas.`);
  }
 }finally{await browser.close();}

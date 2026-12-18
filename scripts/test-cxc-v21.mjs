@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 const tests = [
+  "morning-pending",
   "navigation-completion-db",
   "navigation-live-state",
   "navigation-cloud-db", "cross-device-navigation",

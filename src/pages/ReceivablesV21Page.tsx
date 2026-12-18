@@ -2044,8 +2044,8 @@ function PortfolioReceivablesV21Page({
       .filter((row) => matchesEssentialFilters(row))
       .sort((a, b) => a.unitId.localeCompare(b.unitId, undefined, { numeric: true }))
   ), [baseRows, matchesEssentialFilters]);
-  // Morning reviews the complete portfolio; later shifts traverse only their
-  // confirmed pending cases. Keep an unfinished save visible until it settles.
+  // Each shift traverses its confirmed pending cases. Keep an unfinished save
+  // visible until it settles; Ver todas retains the complete portfolio.
   const unitAttentionByClient = useMemo(() => new Map(baseRows.map(row => [row.id, unitAttention({
     row, admin: routePermissions?.isAdmin === true, loaded: managementReadReady, record: collectionStatusByClient[row.id],
     confirmed: confirmedManagement[row.id], requirement: collectionRequirementByClient.get(row.id), saving: statusSavingByClient[row.id],
@@ -2060,7 +2060,8 @@ function PortfolioReceivablesV21Page({
   const currentPhysicalRow = (visibleUnitCode ? baseRows.find(row => physicalUnitKey(row.unitId) === physicalUnitKey(visibleUnitCode)) : undefined)
     ?? baseRows.find(row => row.id === visibleUnitId);
   const currentUnitAttention = currentPhysicalRow ? unitAttentionByClient.get(currentPhysicalRow.id) : undefined;
-  const pendingContactShift = contactCounterFilter === "afternoon" || contactCounterFilter === "night" ? contactCounterFilter : null;
+  const pendingContactShift = contactCounterFilter === "morning" || contactCounterFilter === "afternoon" || contactCounterFilter === "night" ? contactCounterFilter : null;
+  const pendingContactShiftLabel = pendingContactShift ? { morning: "Mañana", afternoon: "Tarde", night: "Noche" }[pendingContactShift] : null;
   const contactCounterRows = useMemo(() => {
     const ids = pendingContactShift ? new Set(contactGroups[pendingContactShift]) : null;
     const shiftRows = ids ? essentialRows.filter(row => ids.has(row.id)) : essentialRows;
@@ -2132,7 +2133,9 @@ function PortfolioReceivablesV21Page({
       setContactCounterFilter("morning");
       const group = receivablesNavigationGroup(dataOwnerUserId, portfolioScope, "", "morning");
       const saved = readReceivablesSelection(viewStorageKey, group);
-      const rowIds = baseRows.map(row => row.id);
+      const pendingIds = new Set(contactGroups.morning);
+      const rowIds = baseRows.filter(row => pendingIds.has(row.id))
+        .sort((a, b) => a.unitId.localeCompare(b.unitId, undefined, { numeric: true })).map(row => row.id);
       const id = saved ? reconcileUnitSelection(saved, group, rowIds).rowId : rowIds[0];
       setContactNavigationTarget(current => ({ id: id ?? "", request: (current?.request ?? 0) + 1 }));
       return;
@@ -4168,8 +4171,8 @@ function PortfolioReceivablesV21Page({
             navigationGroupKey={receivablesNavigationGroup(dataOwnerUserId, portfolioScope, normalizeEssentialFilterValue(essentialSearch), contactCounterFilter)}
             navigationStorageKey={viewStorageKey}
             navigationReady={fleetUnitsLoaded && contactsReady && collectionsReady && paymentsToday.ready}
-            navigationGroupLabel={pendingContactShift === "afternoon" ? "Pendientes de Tarde" : pendingContactShift === "night" ? "Pendientes de Noche" : undefined}
-            emptyState={pendingContactShift && !essentialSearch ? { title: `No hay pendientes de ${pendingContactShift === "afternoon" ? "Tarde" : "Noche"}`, description: "Las unidades se actualizan según la gestión guardada y los pagos. Puedes volver a revisar toda la cartera.", actionLabel: "Ver toda la cartera" } : undefined}
+            navigationGroupLabel={pendingContactShiftLabel ? `Pendientes de ${pendingContactShiftLabel}` : undefined}
+            emptyState={pendingContactShiftLabel && !essentialSearch ? { title: `No hay pendientes de ${pendingContactShiftLabel}`, description: "Las unidades se actualizan según la gestión guardada y los pagos. Puedes volver a revisar toda la cartera.", actionLabel: "Ver toda la cartera" } : undefined}
             navigationTarget={contactNavigationTarget}
             collectionStatusByClient={collectionStatusByClient}
             confirmedManagementByClient={confirmedManagement}
