@@ -24,7 +24,7 @@ const browser=await chromium.launch();
 try{
  const page=await browser.newPage({viewport:{width:1366,height:768}});page.setDefaultTimeout(8000);await page.clock.install({time:new Date('2026-12-09T18:00:00Z')});
  const errors=[],external=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>{if(new URL(r.request().url()).pathname==='/clear-review')return r.fulfill({contentType:'text/html',body:'<style>'+css+'</style><div id="root"></div><script>'+js.replaceAll('</script','<\\/script')+'</script>'});external.push(r.request().url());return r.abort()});
- await page.goto('http://127.0.0.1:5174/clear-review');await page.getByText('Registrar contacto opcional',{exact:true}).click();
+ await page.goto('http://127.0.0.1:5174/clear-review');await page.getByRole('button',{name:'Ver todas',exact:true}).click();await page.getByText('Registrar contacto opcional',{exact:true}).click();
  const check=page.getByRole('checkbox',{name:'Mañana: contactado con A01',exact:true});await page.waitForFunction(()=>document.querySelector('input[aria-label="Mañana: contactado con A01"]')?.checked);
  await page.getByRole('button',{name:'Limpiar gestión',exact:true}).click();const modal=page.getByRole('dialog',{name:'Limpiar gestión',exact:true});
  await modal.getByRole('textbox').fill('LIMPIAR GESTION');await modal.getByRole('button',{name:'Limpiar gestion',exact:true}).click();
@@ -35,7 +35,7 @@ try{
  await modal.getByRole('button',{name:'Limpiar gestion',exact:true}).waitFor();assert.equal(await check.isChecked(),true);assert.equal(await page.evaluate(()=>window.management.A01.status),'contacted');
  await modal.getByRole('button',{name:'Limpiar gestion',exact:true}).click();await page.waitForFunction(()=>window.clearRequests.length===2);
  await page.evaluate(()=>{const r=window.clearRequests[1];window.management=r.args.p_next;window.checks=[];r.resolve({data:{date:r.args.p_date,records:r.args.p_next},error:null})});
- await modal.waitFor({state:'detached'});assert.equal(await check.isChecked(),false);assert.equal(await page.getByRole('textbox',{name:'Notas de A01',exact:true}).inputValue(),'Conservar esta nota');
+ await modal.waitFor({state:'detached'});await page.getByRole('button',{name:'Ver todas',exact:true}).click();if(!await page.getByRole('textbox',{name:'Notas de A01',exact:true}).isVisible())await page.getByText('Registrar contacto opcional',{exact:true}).click();assert.equal(await check.isChecked(),false);assert.equal(await page.getByRole('textbox',{name:'Notas de A01',exact:true}).inputValue(),'Conservar esta nota');
  assert.deepEqual(await page.evaluate(()=>window.forbidden),[]);assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  console.log('PASS limpieza en página real: confirmación ADMIN, una sola RPC, espera guardado, fallo conserva pantalla y datos, reintento confirmado borra checks y conserva nota, sin borrados parciales legacy ni solicitudes reales.');
 }finally{await browser.close()}

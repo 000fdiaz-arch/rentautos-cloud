@@ -831,6 +831,7 @@ function PortfolioReceivablesV21Page({
       if (!force && managementActivityRef.current?.isProtected()) { deferredManagementRef.current = true; return; }
       applyStreetManagementData(cloudData);
     } catch (error) {
+      if (!force && managementActivityRef.current?.isProtected()) { deferredManagementRef.current = true; return; }
       console.error("No se pudo cargar gestion de cobranza desde nube.", error);
       setManagementReadReady(false);
       setManagementReadError(true);
@@ -2094,13 +2095,14 @@ function PortfolioReceivablesV21Page({
     || Object.values(dailyContactSaveStatesByClient).some(states => Object.values(states).some(state => state === "saving" || state === "error"))
     || JSON.stringify(collectionStatusByClient) !== JSON.stringify(confirmedManagement);
   const navigationBusy = editingNavigation || Boolean(currentUnitAttention?.blocked);
+  const managementInProgress = Boolean(managementActivity && localCompletion || selectedDetailRow || unitStatusTarget || fieldManagementModalClientId || managementRouteDraft)
+    || isAddPublishedRouteOpen || Boolean(isSavingCollectionCut)
+    || Object.values(statusSavingByClient).some(Boolean) || Object.values(managementSaveErrors).some(Boolean)
+    || Object.values(dailyContactSaveStatesByClient).some(states => Object.values(states).some(state => state === "saving" || state === "error"))
+    || managementReadReady && JSON.stringify(collectionStatusByClient) !== JSON.stringify(confirmedManagement);
   useReportManagementActivity(managementActivity, {
     editable: !readOnly,
-    busy: Boolean(selectedDetailRow || unitStatusTarget || fieldManagementModalClientId || managementRouteDraft)
-      || isAddPublishedRouteOpen || Boolean(isSavingCollectionCut)
-      || Object.values(statusSavingByClient).some(Boolean) || Object.values(managementSaveErrors).some(Boolean)
-      || Object.values(dailyContactSaveStatesByClient).some(states => Object.values(states).some(state => state === "saving" || state === "error"))
-      || managementReadReady && JSON.stringify(collectionStatusByClient) !== JSON.stringify(confirmedManagement),
+    busy: managementInProgress,
     refresh: async force => {
       if (!force && !deferredManagementRef.current) return;
       deferredManagementRef.current = false;
@@ -2747,6 +2749,7 @@ function PortfolioReceivablesV21Page({
 
   async function handleClearCollectionManagement(): Promise<void> {
     if (!canConfirmClearManagement || !canClearPortfolioManagement || isClearingCollectionManagement) return;
+    if (managementInProgress) { setCollectionCutMessage("Termina y guarda la gestión actual antes de limpiar."); return; }
     if (managementActivityRef.current?.clearBlocked) { setCollectionCutMessage(managementActivityRef.current.clearReason); return; }
     setCollectionCutMessage(null);
     setExportError(null);
@@ -4000,7 +4003,7 @@ function PortfolioReceivablesV21Page({
             paymentLookup={{ status: agingPaymentsLoad.key === agingPaymentsKey ? agingPaymentsLoad.status : "loading", onRefresh: () => setAgingPaymentsRetry(value => value + 1) }}
             route={{ clientIds: activeVisibleRouteClientIds, status: !dataOwnerUserId || activeRouteError ? "error" : activeRouteLoading || activeRouteLoadedOwner !== dataOwnerUserId ? "loading" : "ready", onRefresh: loadActiveRouteFromCloud }} />}
           onClearManagement={canClearPortfolioManagement ? () => { setClearManagementConfirmation(""); setIsClearManagementConfirmOpen(true); } : undefined}
-          clearDisabled={isClearingCollectionManagement || !managementReadReady || managementActivity?.clearBlocked}
+          clearDisabled={isClearingCollectionManagement || !managementReadReady || managementInProgress || managementActivity?.clearBlocked}
           clearReason={managementActivity?.clearReason}
           searchControl={workflowTab === "management" ? <form className="ar-unit-search" role="search" onSubmit={event => {
           event.preventDefault();
@@ -4544,7 +4547,7 @@ function PortfolioReceivablesV21Page({
                   type="button"
                   className="button danger"
                   onClick={() => void handleClearCollectionManagement()}
-                  disabled={isClearingCollectionManagement || !canConfirmClearManagement || managementActivity?.clearBlocked}
+                  disabled={isClearingCollectionManagement || !canConfirmClearManagement || managementInProgress || managementActivity?.clearBlocked}
                 >
                   {isClearingCollectionManagement ? "Limpiando..." : isLocalContactCopy() ? "Limpiar checks de prueba" : "Limpiar gestion"}
                 </button>

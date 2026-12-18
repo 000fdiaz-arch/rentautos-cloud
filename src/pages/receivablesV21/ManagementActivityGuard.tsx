@@ -24,6 +24,8 @@ export function ManagementActivityGuard({ owner, actor, portfolio, children }: {
   const host = useRef<HTMLDivElement>(null), consumer = useRef<Consumer | null>(null), generation = useRef<ManagementGeneration | null>(null);
   const until = useRef(0), starting = useRef(false), mounted = useRef(true), queue = useRef<Promise<unknown>>(Promise.resolve());
   const acquisition = useRef<Promise<ManagementSession> | null>(null), releaseTimer = useRef(0);
+  const statusQueued = useRef(false);
+  const releasing = useRef(false);
   const excluded = (target: Element | null) => Boolean(target?.closest(".ar-clear-management,[data-cxc-clear-dialog],.ar-unit-search"));
   const editing = () => {
     const active = document.activeElement;
@@ -42,7 +44,7 @@ export function ManagementActivityGuard({ owner, actor, portfolio, children }: {
   });
   const ensure = (): Promise<ManagementSession> => {
     if (acquisition.current) return acquisition.current;
-    if (until.current > performance.now()) return Promise.resolve({ owner, portfolio, session, generation: generation.current! });
+    if (!releasing.current && until.current > performance.now()) return Promise.resolve({ owner, portfolio, session, generation: generation.current! });
     const wasProtected = protectedNow(); starting.current = true;
     setState(v => ({ ...v, starting: true }));
     const task = (async () => {
@@ -57,12 +59,18 @@ export function ManagementActivityGuard({ owner, actor, portfolio, children }: {
       .finally(() => { starting.current = false; acquisition.current = null; if (mounted.current) setState(v => ({ ...v, starting: false })); scheduleRelease(); });
     acquisition.current = task; return task;
   };
-  const refreshStatus = () => { void send(null).catch(e => { if (mounted.current) setState(v => ({ ...v, ready: false, message: errorText(e) })); }); };
+  const refreshStatus = () => {
+    if (statusQueued.current) return; statusQueued.current = true;
+    void send(null).catch(e => { if (mounted.current) setState(v => ({ ...v, ready: false, message: errorText(e) })); }).finally(() => { statusQueued.current = false; });
+  };
   const scheduleRelease = () => {
     window.clearTimeout(releaseTimer.current);
     releaseTimer.current = window.setTimeout(() => {
-      if (protectedNow() || !until.current) return;
-      void send(false).then(() => consumer.current?.refresh()).catch(() => undefined);
+      if (protectedNow() || !until.current || releasing.current) return;
+      // A new interaction must wait behind this release and reacquire before editing.
+      releasing.current = true; until.current = 0;
+      void send(false).then(() => { if (!protectedNow()) return consumer.current?.refresh(); })
+        .catch(() => { until.current = 0; }).finally(() => { releasing.current = false; });
     }, 1200);
   };
   const controls = useRef({ ensure, send, refreshStatus, scheduleRelease, protectedNow });
@@ -98,7 +106,7 @@ export function ManagementActivityGuard({ owner, actor, portfolio, children }: {
   }, [owner, actor, portfolio, session]);
   const intercept = (event: SyntheticEvent, replay: boolean) => {
     const target = event.target instanceof Element ? event.target : null;
-    if (!target || excluded(target) || consumer.current?.editable === false || until.current > performance.now()) return;
+    if (!target || excluded(target) || consumer.current?.editable === false || !releasing.current && until.current > performance.now()) return;
     const control = target.closest<HTMLElement>("button,input,textarea,select,a,summary,[role='button'],[contenteditable='true']");
     if (!control) return;
     event.preventDefault();event.stopPropagation();
