@@ -2104,7 +2104,13 @@ function PortfolioReceivablesV21Page({
       setEssentialSearch(search); setEssentialSearchDraft(search); setContactCounterFilter(filter);
       setContactNavigationTarget(current => ({ id: saved?.rowId ?? (reset ? baseRows[0]?.id ?? "" : ""), request: (current?.request ?? 0) + 1 }));
     },
-    completed: id => setLocalCompletion(current => current?.id === id ? null : current),
+    completed: id => {
+      // A finished local management supersedes any clear already included in its ACK.
+      // Adopt the reset marker so a later remote move cannot replay that old clear.
+      const resetId = (readReceivablesViewValue(viewStorageKey) as { resetId?: string } | null)?.resetId;
+      if (resetId) appliedResetRef.current = resetId;
+      setLocalCompletion(current => current?.id === id ? null : current);
+    },
     completion: () => {
       if (!localCompletion || localCompletion.key !== viewStorageKey || navigationBusy || !currentPhysicalRow) return null;
       const group = receivablesNavigationGroup(dataOwnerUserId, portfolioScope, normalizeEssentialFilterValue(essentialSearch), contactCounterFilter);

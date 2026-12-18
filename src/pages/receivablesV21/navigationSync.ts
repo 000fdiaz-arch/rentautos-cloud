@@ -62,11 +62,11 @@ export function createNavigationSync(context: NavigationContext, storageKey: str
             const result = await adapter.complete(context, finish);
             if (stopped) return;
             completed.add(finish.id); completion = null;
-            live?.completed?.(finish.id);
             if (result.applied) {
               for (const row of result.rows) { known.set(row.key, row); writeReceivablesViewValue(localKey(row.key), row.value, false); }
               conflicted = false;
             } else receive(result.rows);
+            live?.completed?.(finish.id);
           } catch { if (!stopped) { completionFailed = true; status("error"); } return; }
           continue;
         }

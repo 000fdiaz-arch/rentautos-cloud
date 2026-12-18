@@ -25,11 +25,11 @@ const finishing=createNavigationSync(context,'finished-view',{
  read:async()=>structuredClone(finishSnapshot),save:async(...args)=>{ordinary.push(args);throw Error('Unexpected passive overwrite');},
  complete:(context,completion)=>new Promise((resolve,reject)=>finishCalls.push({completion,resolve,reject}))
 },()=>{},{canApply:()=>!finishBusy,apply:rows=>finishApplied.push(rows),completion:()=>finishIntent,
- completed:id=>{if(finishIntent?.id===id)finishIntent=null}});
+ completed:id=>{assert.equal(JSON.parse(cache.get('finished-view')).resetId,'clear-during-edit','The completion ACK observes the hydrated reset metadata before notifying the workspace');if(finishIntent?.id===id)finishIntent=null}});
 await finishing.start(signal);finishSnapshot=[row(10,'B20')];await finishing.refresh(signal);
 finishIntent={id:'last-confirmed-work',key:slot,view:{search:'',contactFilter:'morning'},selection:row(9,'B07').value};finishBusy=false;finishing.resume();await tick();
 assert.equal(finishCalls.length,1);assert.equal(finishApplied.length,0,'Finishing local work takes priority over an older deferred remote position');
-finishCalls[0].resolve({applied:true,rows:[row(11,'B07')]});await tick();assert.equal(JSON.parse(cache.get('finished-view:'+slot)).rowId,'B07');assert.equal(finishApplied.length,0);
+finishCalls[0].resolve({applied:true,rows:[{key:'view',revision:11,value:{search:'',contactFilter:'morning',resetId:'clear-during-edit'}},row(11,'B07')]});await tick();assert.equal(JSON.parse(cache.get('finished-view:'+slot)).rowId,'B07');assert.equal(finishApplied.length,0);
 finishing.changed('finished-view:'+slot,row(11,'B07').value);await tick();assert.equal(ordinary.length,0,'A completion ACK is not echoed as ordinary navigation');
 finishIntent={id:'same-event-on-retry',key:slot,view:{search:'',contactFilter:'morning'},selection:row(11,'B08').value};finishing.resume();await tick();finishCalls[1].reject(Error('Response lost'));await tick();
 finishSnapshot=[row(13,'B20')];await finishing.refresh(signal);assert.equal(finishApplied.length,0,'An uncertain completion holds incoming changes until retry confirms its outcome');
