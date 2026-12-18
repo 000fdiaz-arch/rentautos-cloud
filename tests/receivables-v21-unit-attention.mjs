@@ -25,6 +25,7 @@ assert(evaluate({record:complete,confirmed:complete,saveError:true}).blocked);
 assert(evaluate({record:complete,confirmed:complete,contactSaves:{morning:"saving"}}).blocked);
 assert(evaluate({record:complete,confirmed:complete,contactSaves:{morning:"error"}}).blocked);
 assert(!evaluate({record:complete,confirmed:complete}).blocked);
+assert(!evaluate({record:complete,confirmed:Object.fromEntries(Object.entries(complete).reverse())}).blocked,"A confirmed server response with a different JSON key order is not an unsaved draft");
 assert(evaluate({record:{...complete,supportNote:"   "},confirmed:{...complete,supportNote:"   "}}).blocked);
 assert(evaluate({record:complete,confirmed:complete,loaded:false}).blocked);
 assert(evaluate({requirement:{...due,status:"checking"}}).blocked);

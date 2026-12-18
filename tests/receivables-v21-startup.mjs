@@ -30,7 +30,7 @@ const built = await build({ stdin: { contents, resolveDir: process.cwd(), loader
       export function readRoutePaymentReviews(owner,signal){return new Promise((resolve,reject)=>window.reviewReads.push({owner,signal,resolve,reject}))}
       export async function saveRoutePaymentDecision(){window.writes.push('decision');throw Error('Unexpected write')}
     ` : file === "supabase" ? `
-      export const supabaseUrl='https://startup.test';
+      export const supabaseUrl='https://startup.test',supabaseAnonKey='fixture';
       export function createEphemeralSupabaseClient(){throw Error('Unexpected secondary client')}
       export const supabase={channel(){const c={on(event,filter,callback){(window.sourceChanges[filter.table]??=[]).push(callback);return c},subscribe(){return c}};return c},removeChannel(){return Promise.resolve()}};
     ` : file === "client" ? `
@@ -38,7 +38,7 @@ const built = await build({ stdin: { contents, resolveDir: process.cwd(), loader
       export function getCloudClient(){return {
         from(table){if(table!=='receivables_portfolios_cloud')throw Error('Unexpected table '+table);
           const q={select(){return q},eq(field,value){q.owner=value;return q},maybeSingle(){return new Promise(resolve=>window.portfolioReads.push({owner:q.owner,resolve}))}};return q;},
-        rpc(name){if(name==='cxc_v21_management_activity')return{abortSignal(){return Promise.resolve({data:{blocked:false,generation:{all:0,scope:0},expiresAt:null},error:null})}};if(name==='read_cxc_v21_payment_snapshot')return{abortSignal(){return Promise.resolve({data:null,error:{code:'PGRST202',message:'Snapshot RPC not installed in legacy fixture'},status:404})}};if(name!=='read_payment_history_page')throw Error('Unexpected RPC '+name);return {abortSignal(){return Promise.resolve({data:{payments:[],total:0},error:null})}}}
+        rpc(name){if(name==='read_cxc_v21_management_drafts')return{abortSignal(){return Promise.resolve({data:[],error:null})}};if(name==='save_cxc_v21_management_draft'){window.writes.push('draft');throw Error('Unexpected initial draft')};if(name==='cxc_v21_management_activity')return{abortSignal(){return Promise.resolve({data:{blocked:false,generation:{all:0,scope:0},expiresAt:null},error:null})}};if(name==='read_cxc_v21_payment_snapshot')return{abortSignal(){return Promise.resolve({data:null,error:{code:'PGRST202',message:'Snapshot RPC not installed in legacy fixture'},status:404})}};if(name!=='read_payment_history_page')throw Error('Unexpected RPC '+name);return {abortSignal(){return Promise.resolve({data:{payments:[],total:0},error:null})}}}
       };}
     ` : `
       export * from ${JSON.stringify(path.resolve("src/cloudData.ts"))};

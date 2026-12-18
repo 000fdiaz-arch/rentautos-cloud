@@ -1,6 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { createPortal } from "react-dom";
+import { useManagementDraftSection } from "./ManagementDraftGate";
 import { inlineComputedStylesForCanvas } from "../../canvasExportStyles";
 import { formatCurrency, formatDate } from "../../format";
 import { PLAN_LABEL, STATE_LABEL, WEEKDAY_LABEL, type ReceivableRow } from "../../receivablesV21";
@@ -597,6 +598,18 @@ function ReceivableTableRowComponent({
   const [routeRemovalSaving, setRouteRemovalSaving] = useState(false);
   const [routeRemovalError, setRouteRemovalError] = useState("");
   const [routePreparationDraft, setRoutePreparationDraft] = useState<RoutePreparationDraft | null>(null);
+  const [optionalCollectionOpen, setOptionalCollectionOpen] = useState(false);
+  const contactTimeDirtyRef = useRef(false);
+  useManagementDraftSection(`row:${row.id}`, { rowId:row.id,unitId:row.unitId,
+    pending:optionalCollectionOpen || isRouteModalOpen || isRouteRemovalOpen || Boolean(routePreparationDraft) || contactTimeDraft !== (statusRecord?.contactTime ?? ""),
+    value:{contactTimeDraft,optionalCollectionOpen,customRouteEditorOpen,isRouteModalOpen,isRouteRemovalOpen,routePreparationDraft} },
+    !isTodayCollectionClosed, raw=>{
+      const value=raw as {contactTimeDraft?:string;optionalCollectionOpen?:boolean;customRouteEditorOpen?:boolean;isRouteModalOpen?:boolean;isRouteRemovalOpen?:boolean;routePreparationDraft?:RoutePreparationDraft|null};
+      if(typeof value?.contactTimeDraft==="string"){contactTimeDirtyRef.current=true;setContactTimeDraft(value.contactTimeDraft);}
+      setOptionalCollectionOpen(Boolean(value?.optionalCollectionOpen));setCustomRouteEditorOpen(Boolean(value?.customRouteEditorOpen));
+      setIsRouteModalOpen(Boolean(value?.isRouteModalOpen));setIsRouteRemovalOpen(Boolean(value?.isRouteRemovalOpen));
+      setRoutePreparationDraft(value?.routePreparationDraft ?? null);
+    });
   const routeReleaseAmount = statusRecord?.routeReleaseAmount ?? statusRecord?.managementAmount;
   const routeAssignment = statusRecord?.routeAssignment ?? "";
   const routeUrgency = statusRecord?.routeUrgency ?? "normal";
@@ -686,7 +699,7 @@ function ReceivableTableRowComponent({
   }
 
   useEffect(() => {
-    setContactTimeDraft(statusRecord?.contactTime ?? "");
+    setContactTimeDraft(current=>{if(contactTimeDirtyRef.current && current!==(statusRecord?.contactTime ?? ""))return current;contactTimeDirtyRef.current=false;return statusRecord?.contactTime ?? "";});
   }, [statusRecord?.contactTime]);
 
   useEffect(() => {
@@ -721,14 +734,14 @@ function ReceivableTableRowComponent({
 
   function handleContactTimeDraftChange(value: string): void {
     const draft = value.toUpperCase().replace(/\s+/g, " ").slice(0, 8);
-    setContactTimeDraft(draft);
+    contactTimeDirtyRef.current=true;setContactTimeDraft(draft);
     const normalized = normalizeContactTime(draft);
     if (normalized || draft === "") onContactTimeChange(row.id, normalized ?? "");
   }
 
   function handleContactTimeDraftBlur(): void {
     const normalized = normalizeContactTime(contactTimeDraft);
-    setContactTimeDraft(normalized ?? statusRecord?.contactTime ?? "");
+    if(normalized)setContactTimeDraft(normalized);
     onPersistPendingChanges();
   }
 
@@ -1048,7 +1061,8 @@ function ReceivableTableRowComponent({
                 {collectionRequirement?.period && collectionRequirement.reason !== "not_due" ? <span>{formatDate(new Date(collectionRequirement.period.start + "T12:00:00"))} — {formatDate(new Date(collectionRequirement.period.end + "T12:00:00"))}</span> : null}
                 {noManagement && collectionRequirement?.period?.next ? <small>Próximo compromiso: {formatDate(new Date(collectionRequirement.period.next + "T12:00:00"))}</small> : null}
               </div> : null}
-              <details className={`ar-optional-collection ${noManagement || checkingCommitment ? "is-optional" : "is-required"}`} open={!noManagement && !checkingCommitment}>
+              <details className={`ar-optional-collection ${noManagement || checkingCommitment ? "is-optional" : "is-required"}`} open={!noManagement && !checkingCommitment || optionalCollectionOpen}
+                onToggle={event=>setOptionalCollectionOpen(event.currentTarget.classList.contains("is-optional") && event.currentTarget.open)}>
                 <summary>{noManagement ? "Registrar contacto opcional" : checkingCommitment ? "Ver gestión opcional" : "Gestión"}</summary>
               <div className="ar-collector-contact-actions">
                 {isOperationallyActive && totalOutstandingBalance > 0 && contactUrl && !(focusAction && "href" in focusAction) ? <a className="ar-collector-contact-button" href={contactUrl} target="_blank" rel="noopener noreferrer">Abrir WhatsApp <span>{row.whatsAppPhone}</span></a> : null}

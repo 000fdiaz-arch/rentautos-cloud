@@ -2,6 +2,7 @@ import type { ReceivableRow } from "../../receivablesV21";
 import type { CollectionRequirement } from "./periodCommitment";
 import type { CollectionStatusRecord, DailyContactAttempts, DailyContactSaveStates } from "./receivablesTypes";
 import { operationalReviewProgress, normalizeReviewValue } from "./operationalReview";
+import { stableEqual } from "../../stableSerialize";
 
 export type UnitAttention = { blocked: boolean; reason: string; retry?: boolean };
 const READY: UnitAttention = { blocked: false, reason: "" };
@@ -15,7 +16,7 @@ export function unitAttention({ row, admin, loaded, record, confirmed, requireme
   if (Object.values(contactSaves ?? {}).includes("error")) return { blocked: true, reason: "No se guardó un check de contacto. Vuelve a marcarlo antes de avanzar." };
   if (saving || Object.values(contactSaves ?? {}).includes("saving")) return { blocked: true, reason: "Guardando… espera la confirmación para avanzar." };
   if (!loaded) return { blocked: true, reason: "Comprobando la gestión guardada de esta unidad." };
-  if (JSON.stringify(record ?? null) !== JSON.stringify(confirmed ?? null)) return { blocked: true, reason: "Guarda los cambios de esta unidad antes de avanzar." };
+  if (!stableEqual(record ?? null,confirmed ?? null)) return { blocked: true, reason: "Guarda los cambios de esta unidad antes de avanzar." };
   const active = row.hasActiveClient && normalizeReviewValue(row.operationalStatus ?? "activo") === "activo";
   if (!active) {
     const review = operationalReviewProgress(confirmed, row.unitId, row.operationalStatus ?? "activo");

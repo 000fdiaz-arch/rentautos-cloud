@@ -6,6 +6,7 @@ import { createNavigationSync, type NavigationSyncStatus } from "./navigationSyn
 import { NAVIGATION_EPOCH, RECEIVABLES_VIEW_CHANGED, receivablesViewKey } from "./receivablesViewStorage";
 import { NavigationLiveContext, type NavigationConsumer } from "./navigationLiveContext";
 import { ManagementActivityGuard } from "./ManagementActivityGuard";
+import { ManagementDraftGate } from "./ManagementDraftGate";
 
 export function ReceivablesNavigationGate({ owner, actor, email, portfolio, children }: {
   owner?: string | null; actor?: string; email?: string; portfolio: string; children: ReactNode;
@@ -81,5 +82,7 @@ export function ReceivablesNavigationGate({ owner, actor, email, portfolio, chil
     {syncStatus === "saving" ? "Guardando posición…" : syncStatus === "conflict" || syncStatus === "deferred" ? "Hay un avance de otro equipo. Se aplicará al terminar la gestión actual."
       : <>Posición pendiente de sincronizar. <button type="button" onClick={retrySave}>Reintentar</button></>}
   </div> : null}</NavigationLiveContext.Provider>;
-  return owner && actor && owner !== "local" ? <ManagementActivityGuard owner={owner} actor={actor} portfolio={portfolio}>{workspace}</ManagementActivityGuard> : workspace;
+  return owner && actor && owner !== "local" ? <ManagementActivityGuard owner={owner} actor={actor} portfolio={portfolio}>
+    <ManagementDraftGate owner={owner} actor={actor} portfolio={portfolio}>{workspace}</ManagementDraftGate>
+  </ManagementActivityGuard> : workspace;
 }

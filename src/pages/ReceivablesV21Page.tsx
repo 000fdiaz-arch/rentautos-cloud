@@ -9,6 +9,10 @@ import { ReceivablesNavigationGate } from "./receivablesV21/ReceivablesNavigatio
 import { useLiveNavigation } from "./receivablesV21/navigationLiveContext";
 import { useManagementActivity, useReportManagementActivity } from "./receivablesV21/ManagementActivityGuard";
 import { saveProtectedManagement, saveProtectedContact } from "./receivablesV21/managementActivityData";
+import { useManagementDraft, useManagementDraftSection } from "./receivablesV21/ManagementDraftGate";
+import { applyDraftOperations, draftOperations } from "./receivablesV21/managementDraftModel";
+import { recoverReceivablesRecords, type DraftFieldConflict, type PendingContactDraft, type ReceivablesWorkspaceDraft, type RecoveredRouteDraft } from "./receivablesV21/receivablesDraftRecovery";
+import { stableEqual, stableSerialize } from "../stableSerialize";
 import { reconcileUnitSelection } from "./receivablesV21/singleUnitNavigation";
 import { routePublicationConfirmation } from "./receivablesV21/routePublicationConfirmation";
 import { clearConfirmedManagement } from "./receivablesV21/clearManagementData";
@@ -34,7 +38,7 @@ import { FLEET_STATUS_OPTIONS, type FleetStatus, type FleetClientStatusSyncPaylo
 import { getBusinessDateKey } from "../billing";
 import { getRouteWorkItems, routeRentAmountForDay } from "../routeReviewRules";
 import { loadRoutePaymentReports } from "../cloud/routeReportCloudData";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ALL_ACTIVE_ROUTE_FILTER,
   activeRouteFilterLabel,
@@ -550,6 +554,14 @@ function PortfolioReceivablesV21Page({
 }: Props & { portfolioScope: PortfolioScope; portfolioConfig: CollectorPortfolios; portfolioRevision: number; onPortfolioChange: (scope: PortfolioScope) => void; onOrganizePortfolios?: () => void }) {
   const [now, setNow] = useState<Date>(() => new Date());
   const managementActivity = useManagementActivity();
+  const managementDraft = useManagementDraft();
+  const [draftResumeRowId, setDraftResumeRowId] = useState<string | null>(null);
+  const [pendingContactDrafts, setPendingContactDrafts] = useState<Record<string, PendingContactDraft>>({});
+  const [recoveredRouteDrafts, setRecoveredRouteDrafts] = useState<Record<string, RecoveredRouteDraft>>({});
+  const [draftFieldConflicts, setDraftFieldConflicts] = useState<DraftFieldConflict[]>([]);
+  const [managementWriteConflict, setManagementWriteConflict] = useState<{ previous:Record<string,CollectionStatusRecord>;records:Record<string,CollectionStatusRecord|null> } | null>(null);
+  const persistenceEpochRef = useRef(0);
+  const draftUnitRowsRef = useRef(new Map<string,{unitId:string;name:string;status:string}>());
   const managementActivityRef = useRef(managementActivity); managementActivityRef.current = managementActivity;
   const deferredManagementRef = useRef(false);
   const activityPortfolioIdsRef = useRef<ReadonlySet<string>>(new Set());
@@ -748,7 +760,7 @@ function PortfolioReceivablesV21Page({
         }
       }
       latestCollectionStatusByClientRef.current = next;
-      lastStreetSnapshotRef.current = JSON.stringify(next);
+      lastStreetSnapshotRef.current = stableSerialize(next);
       streetManagementLoadedRef.current = true;
       return next;
     });
@@ -792,7 +804,7 @@ function PortfolioReceivablesV21Page({
       }
       delete optimisticStatusByClientRef.current[clientId];
       latestCollectionStatusByClientRef.current = next;
-      lastStreetSnapshotRef.current = JSON.stringify(next);
+      lastStreetSnapshotRef.current = stableSerialize(next);
       streetManagementLoadedRef.current = true;
       return next;
     });
@@ -928,16 +940,20 @@ function PortfolioReceivablesV21Page({
     localPersist: Props["onStreetManagementPersist"]
   ): Promise<void> => {
     const queueKey = `${ownerUserId ?? "local"}:${serialized}`;
-    if (serialized === JSON.stringify(confirmedManagementRef.current) || queueKey === lastQueuedStreetSnapshotRef.current) {
+    if (serialized === stableSerialize(confirmedManagementRef.current) || queueKey === lastQueuedStreetSnapshotRef.current) {
       return streetPersistQueueRef.current;
     }
     lastQueuedStreetSnapshotRef.current = queueKey;
     streetPersistPendingRef.current = true;
     const saveTokenSnapshot = { ...saveTokenByClientRef.current };
+    const intentBase = { ...confirmedManagementRef.current };
     const completionScope = completionScopeRef.current;
+    const persistenceEpoch = persistenceEpochRef.current;
     const run = async (): Promise<void> => {
+      if(persistenceEpoch!==persistenceEpochRef.current)return;
       let persisted = false;
       const previousSnapshot = confirmedManagementRef.current;
+      let appliedSnapshot = nextSnapshot;
       try {
         if (ownerUserId) {
           const activity = managementActivityRef.current;
@@ -945,7 +961,27 @@ function PortfolioReceivablesV21Page({
             const session = await activity.ensure();
             const scoped = (value: Record<string, unknown>) => portfolioScope === "all" ? value
               : Object.fromEntries(Object.entries(value).filter(([id]) => activityPortfolioIdsRef.current.has(id)));
-            await saveProtectedManagement(session, scoped(previousSnapshot), scoped(nextSnapshot));
+            const intended={...previousSnapshot};
+            for(const id of new Set([...Object.keys(intentBase),...Object.keys(nextSnapshot)])){
+              const operations=draftOperations((intentBase[id]??{}) as Record<string,unknown>,(nextSnapshot[id]??{}) as Record<string,unknown>);
+              if(!operations.length)continue;
+              if(!nextSnapshot[id])delete intended[id];
+              else intended[id]=applyDraftOperations((previousSnapshot[id]??{}) as Record<string,unknown>,operations,true) as CollectionStatusRecord;
+            }
+            const applied=await saveProtectedManagement(session, scoped(previousSnapshot), scoped(intended));
+            appliedSnapshot={...intended};for(const[id,value]of Object.entries(applied))if(Object.prototype.hasOwnProperty.call(intended,id)||Object.prototype.hasOwnProperty.call(previousSnapshot,id)){
+              if(value&&typeof value==="object")appliedSnapshot[id]=value as CollectionStatusRecord;else if(value===null)delete appliedSnapshot[id];
+            }
+            setCollectionStatusByClient(current=>{
+              const updated={...current};
+              for(const id of new Set([...Object.keys(previousSnapshot),...Object.keys(appliedSnapshot)])){
+                if(!Object.prototype.hasOwnProperty.call(applied,id))continue;
+                const newer=draftOperations((nextSnapshot[id]??{}) as Record<string,unknown>,(current[id]??{}) as Record<string,unknown>);
+                if(appliedSnapshot[id])updated[id]=applyDraftOperations(appliedSnapshot[id] as unknown as Record<string,unknown>,newer,true) as CollectionStatusRecord;
+                else if(!newer.length)delete updated[id];
+              }
+              return updated;
+            });
           } else await syncCloudStreetManagementDelta(
             ownerUserId,
             previousSnapshot as Record<string, unknown>,
@@ -958,18 +994,18 @@ function PortfolioReceivablesV21Page({
           persisted = true;
         }
         if (!persisted) throw new Error("El guardado de la gestión no fue confirmado.");
-        lastStreetSnapshotRef.current = serialized;
+        lastStreetSnapshotRef.current = stableSerialize(appliedSnapshot);
         const confirmed = { ...confirmedManagementRef.current };
-        for (const clientId of new Set([...Object.keys(previousSnapshot), ...Object.keys(nextSnapshot)])) {
-          if (JSON.stringify(previousSnapshot[clientId]) === JSON.stringify(nextSnapshot[clientId])) continue;
-          if (nextSnapshot[clientId]) confirmed[clientId] = nextSnapshot[clientId]; else delete confirmed[clientId];
+        for (const clientId of new Set([...Object.keys(previousSnapshot), ...Object.keys(appliedSnapshot)])) {
+          if (stableEqual(previousSnapshot[clientId],appliedSnapshot[clientId])) continue;
+          if (appliedSnapshot[clientId]) confirmed[clientId] = appliedSnapshot[clientId]; else delete confirmed[clientId];
         }
         confirmedManagementRef.current = confirmed;
         setConfirmedManagement(confirmed);
         const finishedTokens = Object.keys(saveTokenSnapshot).filter(id => completionIntentTokensRef.current[id] === saveTokenSnapshot[id]
           && saveTokenByClientRef.current[id] === saveTokenSnapshot[id]
           && saveTokenSnapshot[id] > (completedManagementTokensRef.current[id] ?? 0)
-          && JSON.stringify(previousSnapshot[id]) !== JSON.stringify(nextSnapshot[id]));
+          && !stableEqual(previousSnapshot[id],nextSnapshot[id]));
         for (const id of finishedTokens) completedManagementTokensRef.current[id] = saveTokenSnapshot[id];
         if (completionScope === completionScopeRef.current && finishedTokens.length) {
           setLocalCompletion({ id: crypto.randomUUID(), key: completionScope });
@@ -980,6 +1016,11 @@ function PortfolioReceivablesV21Page({
           return next;
         });
       } catch (error) {
+        if((error as {code?:string})?.code==="CXC_WRITE_CONFLICT" && ownerUserId===dataOwnerUserIdRef.current){
+          persistenceEpochRef.current++;lastQueuedStreetSnapshotRef.current="";if(persistStreetTimerRef.current)window.clearTimeout(persistStreetTimerRef.current);persistStreetTimerRef.current=null;
+          setManagementWriteConflict({previous:previousSnapshot,records:(error as unknown as {records:Record<string,CollectionStatusRecord|null>}).records});
+          return;
+        }
         console.error("No se pudo guardar la gestion de cobranza.", error);
         setCollectionCutMessage("No se pudo guardar la gestion de cobranza. Revisa la conexion e intenta nuevamente.");
         setManagementSaveErrors(current => {
@@ -989,7 +1030,7 @@ function PortfolioReceivablesV21Page({
         });
       } finally {
         if (lastQueuedStreetSnapshotRef.current === queueKey) lastQueuedStreetSnapshotRef.current = "";
-        const latestSerialized = JSON.stringify(latestCollectionStatusByClientRef.current);
+        const latestSerialized = stableSerialize(latestCollectionStatusByClientRef.current);
         if (persisted && (latestSerialized === serialized || latestSerialized === lastStreetSnapshotRef.current)) {
           streetPersistPendingRef.current = false;
         }
@@ -1014,8 +1055,8 @@ function PortfolioReceivablesV21Page({
       persistStreetTimerRef.current = null;
     }
     const latestSnapshot = latestCollectionStatusByClientRef.current;
-    const serialized = JSON.stringify(latestSnapshot);
-    if (serialized === JSON.stringify(confirmedManagementRef.current)) {
+    const serialized = stableSerialize(latestSnapshot);
+    if (serialized === stableSerialize(confirmedManagementRef.current)) {
       streetPersistPendingRef.current = false;
       return;
     }
@@ -1028,10 +1069,10 @@ function PortfolioReceivablesV21Page({
   }, [enqueueStreetManagementPersist]);
 
   useEffect(() => {
-    const serialized = JSON.stringify(collectionStatusByClient);
+    const serialized = stableSerialize(collectionStatusByClient);
     latestCollectionStatusByClientRef.current = collectionStatusByClient;
-    if (!managementReadReady) return;
-    if (serialized === JSON.stringify(confirmedManagementRef.current)) return;
+    if (!managementReadReady || managementWriteConflict) return;
+    if (serialized === stableSerialize(confirmedManagementRef.current)) return;
     streetPersistPendingRef.current = true;
     if (persistStreetTimerRef.current) window.clearTimeout(persistStreetTimerRef.current);
     // An explicit, complete route preparation should not wait behind the
@@ -1056,7 +1097,7 @@ function PortfolioReceivablesV21Page({
         onStreetManagementPersist
       );
     }, STREET_MANAGEMENT_SAVE_DEBOUNCE_MS);
-  }, [collectionStatusByClient, dataOwnerUserId, managementReadReady, enqueueStreetManagementPersist, onStreetManagementPersist]);
+  }, [collectionStatusByClient, dataOwnerUserId, managementReadReady, managementWriteConflict, enqueueStreetManagementPersist, onStreetManagementPersist]);
 
   useEffect(() => {
     const flushWhenHidden = (): void => {
@@ -1335,6 +1376,18 @@ function PortfolioReceivablesV21Page({
   }, [clients, dataOwnerUserId, fleetUnits, portfolioScope, portfolioConfig, receivablePayments, receivablesDate]);
   const portfolioClientIds = useMemo(() => new Set(baseRows.map(row => row.id)), [baseRows]);
   activityPortfolioIdsRef.current = portfolioClientIds;
+  draftUnitRowsRef.current = new Map(baseRows.map(row=>[row.id,{unitId:row.unitId,name:row.name,status:row.operationalStatus ?? "activo"}]));
+  useLayoutEffect(()=>{
+    if(!managementWriteConflict)return;
+    const fresh={...confirmedManagementRef.current};for(const[id,value]of Object.entries(managementWriteConflict.records)){if(value)fresh[id]=value;else delete fresh[id];}
+    const changes=Object.fromEntries(Object.keys(managementWriteConflict.records).map(id=>[id,draftOperations((managementWriteConflict.previous[id]??{}) as Record<string,unknown>,(collectionStatusByClient[id]??{}) as Record<string,unknown>)]));
+    const restored=recoverReceivablesRecords(fresh,changes,draftUnitRowsRef.current);
+    confirmedManagementRef.current=fresh;setConfirmedManagement(fresh);setCollectionStatusByClient(restored.records);latestCollectionStatusByClientRef.current=restored.records;
+    setStatusSavingByClient({});for(const id of restored.changed)markClientStatusAsSaving(id);
+    setDraftFieldConflicts(current=>[...current.filter(old=>!restored.conflicts.some(next=>next.clientId===old.clientId&&next.operation.path.join()===old.operation.path.join())),...restored.conflicts]);
+    setRecoveredRouteDrafts(current=>({...current,...restored.routes}));setManagementSaveErrors({});setManagementWriteConflict(null);
+    setCollectionCutMessage("Otro equipo cambió la gestión. Tus cambios pendientes están conservados; revisa las versiones disponibles.");
+  },[managementWriteConflict,collectionStatusByClient]);
 
   function openUnitStatusEditor(row: ReceivableRow): void {
     if (!mayEditUnitStatus || unitStatusSavingRef.current || !unitInPortfolio(row.unitId, portfolioScope, portfolioConfig)) return;
@@ -1760,7 +1813,7 @@ function PortfolioReceivablesV21Page({
           const currentPreparation = preparedRouteCandidatesRef.current.get(row.id);
           // A queued unit may have been edited or withdrawn while another
           // publication was running. Let the next render re-evaluate it.
-          if (!currentPreparation || JSON.stringify(currentPreparation.record) !== JSON.stringify(record)
+          if (!currentPreparation || !stableEqual(currentPreparation.record,record)
             || latestCollectionStatusByClientRef.current[row.id]?.updatedAt !== record.updatedAt
             || confirmedManagementRef.current[row.id]?.updatedAt !== record.updatedAt) continue;
           const key = JSON.stringify([dataOwnerUserId, row.id, record.updatedAt, autoRouteRetry]);
@@ -2083,9 +2136,63 @@ function PortfolioReceivablesV21Page({
   const contactCounterRows = useMemo(() => {
     const ids = pendingContactShift ? new Set(contactGroups[pendingContactShift]) : null;
     const shiftRows = ids ? essentialRows.filter(row => ids.has(row.id)) : essentialRows;
+    const recovering = draftResumeRowId ? baseRows.find(row => row.id === draftResumeRowId) : undefined;
+    if (recovering && !shiftRows.some(row => row.id === recovering.id)) return [...shiftRows, recovering].sort((a,b) => a.unitId.localeCompare(b.unitId,undefined,{numeric:true}));
     if (!currentPhysicalRow || !currentUnitAttention?.blocked || shiftRows.some(row => row.id === currentPhysicalRow.id)) return shiftRows;
     return [...shiftRows, currentPhysicalRow].sort((a,b) => a.unitId.localeCompare(b.unitId, undefined, { numeric: true }));
-  }, [essentialRows, contactGroups, pendingContactShift, currentPhysicalRow, currentUnitAttention?.blocked]);
+  }, [essentialRows, contactGroups, pendingContactShift, currentPhysicalRow, currentUnitAttention?.blocked, draftResumeRowId, baseRows]);
+
+  const draftChanges = useMemo(() => Object.fromEntries(Object.entries(collectionStatusByClient).filter(([id]) => portfolioClientIds.has(id))
+    .map(([id,record]) => [id,draftOperations((confirmedManagement[id] ?? {}) as Record<string,unknown>,record as unknown as Record<string,unknown>)])
+    .filter(([,ops]) => (ops as unknown[]).length)), [collectionStatusByClient, confirmedManagement, portfolioClientIds]);
+  const pendingRouteEdits = Object.entries(publishedRouteAmountDraftByClient).some(([id,value]) => value !== String(activeRouteItems.find(row=>row.clientId===id)?.releaseAmount ?? ""))
+    || Object.entries(publishedRouteCommentDraftByClient).some(([id,value]) => value !== (activeRouteItems.find(row=>row.clientId===id)?.comment ?? ""));
+  const workspaceDataPending = Object.keys(draftChanges).length>0 || Object.keys(pendingContactDrafts).length>0 || Object.keys(recoveredRouteDrafts).length>0
+    || Boolean(managementRouteDraft || fieldManagementModalClientId || unitStatusTarget || isAddPublishedRouteOpen) || pendingRouteEdits || draftFieldConflicts.length>0;
+  const workspaceDraft: ReceivablesWorkspaceDraft = { changes:draftChanges, contacts:Object.values(pendingContactDrafts),conflicts:draftFieldConflicts,navigationOnly:!workspaceDataPending && Boolean(localCompletion),
+    navigation:{rowId:visibleUnitId,unitId:visibleUnitCode,search:essentialSearch,searchDraft:essentialSearchDraft,filter:requestedContactFilter,workflowTab},
+    forms:{managementRouteDraft,recoveredRoutes:recoveredRouteDrafts,fieldManagementModalClientId,fieldManagementDraftByClient,
+      unitStatusRowId:unitStatusTarget?.id ?? null,unitStatusDraft,publishedRouteAmountDraftByClient,publishedRouteCommentDraftByClient,
+      isAddPublishedRouteOpen,publishedRouteDraft,customPublishedRoute:isPublishedRouteDraftCustomRouteOpen} };
+  useManagementDraftSection("workspace", { value:workspaceDraft,rowId:visibleUnitId ?? undefined,unitId:visibleUnitCode ?? undefined,
+    pending:workspaceDataPending || Boolean(managementActivity && localCompletion) },
+    !readOnly && managementReadReady && contactsReady && fleetUnitsLoaded && paymentsToday.ready && !managementWriteConflict, raw => {
+      const saved=raw as ReceivablesWorkspaceDraft; if (!saved?.navigation || !saved.forms || !saved.changes) return;
+      const changes={...saved.changes};for(const conflict of saved.conflicts ?? [])changes[conflict.clientId]=[...(changes[conflict.clientId] ?? []),conflict.operation];
+      const restored=recoverReceivablesRecords(confirmedManagementRef.current,changes,draftUnitRowsRef.current);
+      setDraftFieldConflicts(restored.conflicts);
+      for(const id of restored.changed) markClientStatusAsSaving(id);
+      setCollectionStatusByClient(restored.records); latestCollectionStatusByClientRef.current=restored.records;
+      const forms=saved.forms, routes={...forms.recoveredRoutes,...restored.routes};setRecoveredRouteDrafts(routes);
+      setManagementRouteDraft(forms.managementRouteDraft ?? Object.values(routes)[0] ?? null);
+      setFieldManagementModalClientId(forms.fieldManagementModalClientId);setFieldManagementDraftByClient(forms.fieldManagementDraftByClient ?? {});
+      setUnitStatusTarget(baseRows.find(row=>row.id===forms.unitStatusRowId) ?? null);setUnitStatusDraft(forms.unitStatusDraft as FleetStatus);
+      setPublishedRouteAmountDraftByClient(forms.publishedRouteAmountDraftByClient ?? {});setPublishedRouteCommentDraftByClient(forms.publishedRouteCommentDraftByClient ?? {});
+      setIsAddPublishedRouteOpen(Boolean(forms.isAddPublishedRouteOpen));if(forms.publishedRouteDraft)setPublishedRouteDraft(forms.publishedRouteDraft);
+      setIsPublishedRouteDraftCustomRouteOpen(Boolean(forms.customPublishedRoute));
+      setEssentialSearch(saved.navigation.search ?? "");setEssentialSearchDraft(saved.navigation.searchDraft ?? saved.navigation.search ?? "");
+      const filter=saved.navigation.filter;if(filter==="all" || Object.prototype.hasOwnProperty.call(COLLECTION_CONTACT_FILTER_LABELS,filter))setContactCounterFilter(filter as CollectionContactFilter);
+      const target=baseRows.find(row=>row.id===saved.navigation.rowId)?.id ?? restored.changed[0] ?? null;
+      setDraftResumeRowId(target);setVisibleUnitId(target);setVisibleUnitCode(baseRows.find(row=>row.id===target)?.unitId ?? null);
+      if(target)setContactNavigationTarget(current=>({id:target,request:(current?.request ?? 0)+1}));
+      if(saved.navigation.workflowTab==="route")setWorkflowTab("route");
+      const contacts=Array.isArray(saved.contacts)?saved.contacts.filter(v=>portfolioClientIds.has(v.clientId)):[];
+      setPendingContactDrafts(Object.fromEntries(contacts.map(v=>[`${v.clientId}:${v.date}:${v.shift}`,v])));
+      for(const contact of contacts)window.setTimeout(()=>void handleDailyContactAttemptChange(contact.clientId,contact.shift,contact.result,contact.date),0);
+      setCollectionCutMessage("Gestión pendiente recuperada. Revisa los formularios antes de enviarlos.");
+    });
+  useEffect(()=>{if(draftResumeRowId && managementDraft?.hasRecovered("workspace") && !managementDraft.pending)setDraftResumeRowId(null);},[draftResumeRowId,managementDraft,managementDraft?.pending]);
+  useEffect(()=>{setRecoveredRouteDrafts(current=>{const next=Object.fromEntries(Object.entries(current).filter(([id,draft])=>!activeVisibleRouteItems.some(row=>row.clientId===id && row.releaseAmount===Number(draft.amount) && row.routeAssignment===draft.routeAssignment)));return Object.keys(next).length===Object.keys(current).length?current:next;});},[activeVisibleRouteItems]);
+  function resolveDraftConflict(index:number,useDraft:boolean):void{
+    const conflict=draftFieldConflicts[index];if(!conflict)return;
+    if(useDraft){
+      const current=latestCollectionStatusByClientRef.current[conflict.clientId] ?? confirmedManagementRef.current[conflict.clientId] ?? {status:"unassigned",comment:"",updatedAt:new Date().toISOString()};
+      let before:unknown=current;for(const key of conflict.operation.path)before=before&&typeof before==="object"?(before as Record<string,unknown>)[key]:undefined;
+      const restored=recoverReceivablesRecords({[conflict.clientId]:current},{[conflict.clientId]:[{...conflict.operation,beforePresent:true,before}]},draftUnitRowsRef.current);
+      if(restored.changed.length){markClientStatusAsSaving(conflict.clientId);setCollectionStatusByClient(records=>({...records,[conflict.clientId]:restored.records[conflict.clientId]}));}
+    }
+    setDraftFieldConflicts(current=>current.filter((_,i)=>i!==index));
+  }
 
   const editingNavigation = !fleetUnitsLoaded || !collectionsReady || !contactsReady || !paymentsToday.ready
     || workflowTab !== "management"
@@ -2093,13 +2200,15 @@ function PortfolioReceivablesV21Page({
     || isAddPublishedRouteOpen || isClearManagementConfirmOpen || Boolean(isSavingCollectionCut) || isClearingCollectionManagement || isExporting || isExportConfigOpen
     || Object.values(statusSavingByClient).some(Boolean) || Object.values(managementSaveErrors).some(Boolean)
     || Object.values(dailyContactSaveStatesByClient).some(states => Object.values(states).some(state => state === "saving" || state === "error"))
-    || JSON.stringify(collectionStatusByClient) !== JSON.stringify(confirmedManagement);
-  const navigationBusy = editingNavigation || Boolean(currentUnitAttention?.blocked);
+    || !stableEqual(collectionStatusByClient,confirmedManagement);
+  const draftOperationalPending = Object.entries(managementDraft?.sections ?? {}).some(([key,section])=>section.pending && !(key==="workspace" && (section.value as ReceivablesWorkspaceDraft)?.navigationOnly));
+  const navigationBusy = editingNavigation || Boolean(currentUnitAttention?.blocked) || Boolean(draftOperationalPending && managementDraft && (!managementDraft.recovery || managementDraft.hasRecovered("workspace")));
   const managementInProgress = Boolean(managementActivity && localCompletion || selectedDetailRow || unitStatusTarget || fieldManagementModalClientId || managementRouteDraft)
     || isAddPublishedRouteOpen || Boolean(isSavingCollectionCut)
     || Object.values(statusSavingByClient).some(Boolean) || Object.values(managementSaveErrors).some(Boolean)
     || Object.values(dailyContactSaveStatesByClient).some(states => Object.values(states).some(state => state === "saving" || state === "error"))
-    || managementReadReady && JSON.stringify(collectionStatusByClient) !== JSON.stringify(confirmedManagement);
+    || managementReadReady && !stableEqual(collectionStatusByClient,confirmedManagement)
+    || Boolean(managementDraft?.pending && managementReadReady && (!managementDraft.recovery || managementDraft.hasRecovered("workspace")));
   useReportManagementActivity(managementActivity, {
     editable: !readOnly,
     busy: managementInProgress,
@@ -2584,13 +2693,14 @@ function PortfolioReceivablesV21Page({
   async function handleDailyContactAttemptChange(
     clientId: string,
     shift: DailyContactShift,
-    result: DailyContactResult | "pending"
+    result: DailyContactResult | "pending", contactDate = todayDateKey
   ): Promise<void> {
     if (isCollectionLocked) return;
-    if (shiftAccess[shift].locked) return;
+    if (contactDate === todayDateKey && shiftAccess[shift].locked) return;
     const row = baseRows.find((item) => item.id === clientId);
     if (!row || !hasActiveOperationalClient(row)) return;
-    const saveKey = `${clientId}:${todayDateKey}:${shift}`;
+    const saveKey = `${clientId}:${contactDate}:${shift}`;
+    setPendingContactDrafts(current=>({...current,[saveKey]:{clientId,date:contactDate,shift,result}}));
     const saveToken = (dailyContactSaveTokenRef.current[saveKey] ?? 0) + 1;
     const completionScope = completionScopeRef.current;
     dailyContactSaveTokenRef.current[saveKey] = saveToken;
@@ -2607,10 +2717,11 @@ function PortfolioReceivablesV21Page({
 
     try {
       const activity = managementActivityRef.current;
-      const saved = activity ? await saveProtectedContact(await activity.ensure(), clientId, todayDateKey, shift, result)
-        : await saveCloudDailyContactAttempt(dataOwnerUserId, clientId, todayDateKey, shift, result);
+      const saved = activity ? await saveProtectedContact(await activity.ensure(), clientId, contactDate, shift, result)
+        : await saveCloudDailyContactAttempt(dataOwnerUserId, clientId, contactDate, shift, result);
       if (dailyContactSaveTokenRef.current[saveKey] !== saveToken) return;
-      applyDailyContactCloudAttempt(saved);
+      if(contactDate===todayDateKey)applyDailyContactCloudAttempt(saved);
+      setPendingContactDrafts(current=>{const next={...current};delete next[saveKey];return next;});
       if (completionScope === completionScopeRef.current) setLocalCompletion({ id: crypto.randomUUID(), key: completionScope });
       setDailyContactSaveState(clientId, shift, "saved");
       dailyContactSavedTimerRef.current[saveKey] = window.setTimeout(() => {
@@ -2675,7 +2786,7 @@ function PortfolioReceivablesV21Page({
     await streetPersistQueueRef.current;
     const scopeSnapshot = (records: Record<string, CollectionStatusRecord>) => portfolioScope === "all" ? records
       : Object.fromEntries(Object.entries(records).filter(([id]) => portfolioClientIds.has(id)));
-    if (JSON.stringify(scopeSnapshot(latestCollectionStatusByClientRef.current)) !== JSON.stringify(scopeSnapshot(confirmedManagementRef.current))) {
+    if (!stableEqual(scopeSnapshot(latestCollectionStatusByClientRef.current),scopeSnapshot(confirmedManagementRef.current))) {
       throw new Error("Hay cambios sin guardar. Guarda la gestión antes de limpiarla.");
     }
     const nowIso = new Date().toISOString();
@@ -2735,7 +2846,7 @@ function PortfolioReceivablesV21Page({
     saveTokenByClientRef.current = {};
     completedManagementTokensRef.current = {}; completionIntentTokensRef.current = {};
     latestCollectionStatusByClientRef.current = savedStatus;
-    lastStreetSnapshotRef.current = JSON.stringify(savedStatus);
+    lastStreetSnapshotRef.current = stableSerialize(savedStatus);
     confirmedManagementRef.current = savedStatus;
     setConfirmedManagement(savedStatus);
     streetPersistPendingRef.current = false;
@@ -4022,6 +4133,19 @@ function PortfolioReceivablesV21Page({
         </form> : null} />
         {isLocalContactCopy() && dataOwnerUserId ? <DailyContactCopyNotice owner={dataOwnerUserId} date={todayDateKey} /> : null}
         {workflowTab === "management" ? <ReceivablesContactCounters summary={contactSummary} shiftAccess={shiftAccess} collectionsReady={collectionsReady && contactsReady} paymentsReady={paymentsToday.ready && managementReadReady} paymentReviewUnits={paymentReviewUnits} paymentError={paymentsToday.error} onRetry={paymentsToday.retry} activeFilter={contactCounterFilter} onFilterChange={changeContactCounterFilter} /> : null}
+        {draftFieldConflicts.map((conflict,index)=><section className="ar-contact-counter-error" key={`${conflict.clientId}:${conflict.operation.path.join(":")}`} aria-label={`Cambio pendiente de ${conflict.unitId}`}>
+          <strong>{conflict.unitId}: este dato cambió en otro equipo.</strong>
+          <p>Guardado actualmente: {typeof conflict.current==="boolean"?conflict.current?"Marcado":"Sin marcar":String(conflict.current ?? "Sin valor")}</p>
+          <p>Tu borrador: {conflict.operation.present?typeof conflict.operation.value==="boolean"?conflict.operation.value?"Marcado":"Sin marcar":String(conflict.operation.value ?? "Sin valor"):"Sin valor"}</p>
+          <button type="button" onClick={()=>resolveDraftConflict(index,false)}>Conservar lo guardado</button><button type="button" onClick={()=>resolveDraftConflict(index,true)}>Usar el borrador</button>
+        </section>)}
+        {Object.keys(pendingContactDrafts).length>0 ? <div className="ar-contact-counter-error" role="status">
+          <span>Hay checks de contacto pendientes de guardar.</span>{Object.values(pendingContactDrafts).map(contact=><button key={`${contact.clientId}:${contact.date}:${contact.shift}`} type="button"
+            onClick={()=>void handleDailyContactAttemptChange(contact.clientId,contact.shift,contact.result,contact.date)}>Reintentar check de {contact.clientId} · {contact.date}</button>)}
+        </div> : null}
+        {Object.values(recoveredRouteDrafts).map(draft=><div key={draft.clientId} className="ar-contact-counter-error"><span>Preparación de ruta pendiente: {draft.unitId}.</span><button type="button" onClick={()=>setManagementRouteDraft(draft)}>Revisar ruta de {draft.unitId}</button></div>)}
+        {Object.entries(managementDraft?.sections ?? {}).filter(([key,section])=>key.startsWith("row:") && section.pending && section.rowId!==visibleUnitId).map(([key,section])=><div className="ar-contact-counter-error" key={key}>
+          <button type="button" onClick={()=>{setWorkflowTab("management");setEssentialSearch("");setEssentialSearchDraft("");setContactCounterFilter("all");setDraftResumeRowId(section.rowId ?? null);setContactNavigationTarget(current=>({id:section.rowId ?? "",request:(current?.request ?? 0)+1}));}}>Retomar formulario de {section.unitId}</button></div>)}
         {managementReadError ? <p className="ar-contact-counter-error" role="alert">No se pudo comprobar la gestión guardada. <button type="button" onClick={() => void loadStreetManagementFromCloud()}>Reintentar gestión</button></p> : null}
         {visibleUnitId && managementSaveErrors[visibleUnitId] && routePermissions?.isAdmin ? <p className="ar-contact-counter-error" role="alert">No se guardó la gestión de la unidad actual. <button type="button" onClick={flushStreetManagementPersist}>Reintentar guardado</button></p> : null}
         {contactReadState.key === contactReadKey && contactReadState.status === "error" ? <p className="ar-contact-counter-error" role="alert">No se pudieron comprobar los checks de hoy. <button type="button" onClick={() => { void loadDailyContactAttemptsFromCloud(true).catch(() => undefined); }}>Reintentar contactos</button></p> : null}

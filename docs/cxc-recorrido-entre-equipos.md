@@ -45,10 +45,34 @@ y contacto comprueban además la generación de la cartera: una pestaña suspend
 no puede restaurar checks anteriores a una limpieza. Mientras haya edición, los
 datos remotos se aplazan y los borradores permanecen en la pantalla.
 
+Los cambios pendientes se guardan de forma síncrona en el equipo después de cada
+cambio del formulario y se respaldan en la cuenta con conexión. Cada copia tiene
+un identificador y una secuencia propios; un reintento antiguo no sobrescribe una
+versión reciente ni vuelve a abrir una copia terminada. Los borradores están
+separados por propietario, cobrador y cartera, y no caducan al cambiar de día.
+
+Al volver a entrar aparece «Retomar gestión», con la unidad, fecha y los cambios
+guardados. Se recuperan notas, horas incluso incompletas, checks pendientes y
+formularios de ruta, importes, comentarios y estado de unidad. Primero se lee
+la información confirmada actual. Si el mismo dato cambió en otro equipo se
+conservan ambas versiones y el cobrador elige cuál usar. Los campos que no editó
+mantienen su valor actual. Los guardados tampoco dan por confirmado un cambio
+omitido por una versión más reciente del servidor.
+
+Las preparaciones de ruta vuelven a formularios para revisión, sin publicar rutas
+al recuperar. Los checks pendientes conservan su fecha original, incluso al
+retomarlos otro día. Si la cartera fue limpiada mientras la app estaba cerrada,
+el borrador sigue disponible y se pide revisar antes de retomarlo sobre la cartera
+actual. Una copia se resuelve cuando no quedan campos, formularios ni guardados
+pendientes; resolver una copia recuperada no borra trabajo posterior en el equipo
+original. Cerrar la app mantiene el plazo habitual de la reserva de actividad:
+el borrador guardado no bloquea indefinidamente «Limpiar gestión».
+
 Migraciones: `20261218000100_cxc_navigation_cloud.sql` y
 `20261218000200_cxc_navigation_realtime.sql` y
 `20261218000300_cxc_navigation_completion_and_manual_reset.sql` y
-`20261218000400_cxc_management_activity_guard.sql`. Preferencias separadas
+`20261218000400_cxc_management_activity_guard.sql` y
+`20261218000500_cxc_management_drafts.sql`. Preferencias separadas
 de gestiones, pagos, saldos y rutas. RLS y las RPC limitan lectura/escritura a la
 cuenta autenticada con acceso al propietario; no hay acceso anónimo.
 
@@ -63,3 +87,9 @@ la idempotencia, continuidad entre días y el reinicio manual atómico.
 `receivables-v21-management-activity-ui.mjs` verifican el bloqueo por actividad,
 confirmaciones abiertas antes de la edición, guardados fallidos y recuperación,
 aislamiento por cartera, caducidad y rechazo de escrituras anteriores al reinicio.
+Las pruebas `receivables-v21-management-drafts-{model,db,reopen,contact,conflict}.mjs`
+cubren cierre real del navegador antes del guardado, recuperación local sin respaldo
+en línea, formularios desde un equipo independiente, aislamiento entre cobradores,
+cambio de día, conflictos con nuevas teclas durante un guardado y recuperación
+después de una limpieza. Los fixtures no hacen solicitudes ni escrituras financieras
+reales.

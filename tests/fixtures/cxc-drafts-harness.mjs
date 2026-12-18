@@ -1,0 +1,69 @@
+import path from 'node:path';import {build} from 'esbuild';
+export const draftActors={jose:'33333333-3333-4333-8333-333333333333',ambar:'44444444-4444-4444-8444-444444444444'};
+export async function createDraftHarness(){
+ const contents=`import React from'react';import{createRoot}from'react-dom/client';import Page from'./src/pages/ReceivablesV21Page';import'./src/styles.css';
+ const actorName=new URLSearchParams(location.search).get('actor')??'jose',actor=actorName==='ambar'?'${draftActors.ambar}':'${draftActors.jose}';
+ window.config={version:1,collectors:[{id:'jose',name:'José',userId:'${draftActors.jose}',groups:['B','D'],emails:[]},{id:'ambar',name:'Ambar',userId:'${draftActors.ambar}',groups:['A','C'],emails:[]}]};
+ const clients=['A','B'].flatMap(group=>Array.from({length:9},(_,i)=>{const unitId=group+String(i+1).padStart(2,'0');return{id:unitId,unitId,name:'Cliente '+unitId,status:'activo',frequency:'monthly',rentAmount:100,balance:unitId==='B04'?100:0,advanceBalance:0,savings:0,otherCharges:[],installmentsAgreed:12,installmentsIssued:6,installmentsPaid:unitId==='B04'?5:6,installmentsRemaining:unitId==='B04'?7:6,createdAt:'2026-01-01T12:00:00Z'}}));
+ createRoot(document.getElementById('root')).render(<div className='cxc-v21-production'><Page dataOwnerUserId='owner' clients={clients} payments={[]} routePermissions={{currentUserId:actor,isAdmin:false}} lateFeeSettings={{active:false,dailyAmount:0,chargeLabel:'Mora',selectedUnits:[]}}/></div>);`;
+ const bundle=await build({stdin:{contents,resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,outdir:'virtual',format:'iife',jsx:'automatic',define:{'import.meta.env':'{"PROD":true,"DEV":false}'},loader:{'.png':'dataurl','.svg':'dataurl'},plugins:[{name:'draft-fixture',setup(b){
+  b.onResolve({filter:/navigationCloudData$/},()=>({path:'navigation',namespace:'fixture'}));b.onResolve({filter:/RoutePaymentReviewGate$/},()=>({path:'gate',namespace:'fixture'}));b.onResolve({filter:/managementActivityData$/},()=>({path:'activity',namespace:'fixture'}));b.onResolve({filter:/cloudData$/},()=>({path:'data',namespace:'fixture'}));b.onResolve({filter:/cloudClient$/},()=>({path:'client',namespace:'fixture'}));b.onResolve({filter:/useCollectorPortfolios$/},()=>({path:'portfolios',namespace:'fixture'}));b.onResolve({filter:/lib\/supabase$/},()=>({path:'supabase',namespace:'fixture'}));
+  b.onLoad({filter:/.*/,namespace:'fixture'},({path:p})=>({resolveDir:process.cwd(),contents:p==='navigation'?`
+   async function call(kind,payload,signal){const r=await fetch('/fixture/nav/'+kind,{method:'POST',body:JSON.stringify(payload),signal});return r.json()}
+   export const readNavigation=(context,signal)=>call('read',{context},signal);export const saveNavigation=(context,key,value,revision)=>call('save',{context,key,value,revision});export const completeNavigation=(context,completion)=>call('complete',{context,completion});
+  `:p==='gate'?`export function RoutePaymentReviewGate({children}){return children}`:p==='portfolios'?`export function useCollectorPortfolios(){return{data:window.config,revision:1,status:'ready',mode:'cloud'}}`:p==='supabase'?`
+   export const supabaseUrl='https://fixture.supabase.co',supabaseAnonKey='fixture',isSupabaseConfigured=true;export const createEphemeralSupabaseClient=()=>null;
+   export const supabase={channel(){const c={on(event,filter,callback){(window.fixtureSignals??=[]).push({table:filter.table,callback});return c},subscribe(){return c}};return c},removeChannel(){return Promise.resolve()}};
+  `:p==='activity'?`
+   export const OTHER_MANAGEMENT='Hay una gestión en curso en otro equipo. Espera a que termine y guarde sus cambios para limpiar.';
+   async function call(kind,body){const r=await fetch('/fixture/'+kind,{method:'POST',body:JSON.stringify(body)}),v=await r.json();if(!r.ok)throw v;return v}
+   export const updateManagementActivity=(owner,portfolio,session,active,generation)=>call('activity',{owner,portfolio,session,active,generation});export const saveProtectedManagement=(session,previous,next)=>call('management',{session,previous,next});export const saveProtectedContact=(session,clientId,date,shift,result)=>call('contact',{session,clientId,date,shift,result});
+  `:p==='data'?`
+   export * from ${JSON.stringify(path.resolve('src/cloudData.ts'))};export async function loadControlUnits(){return []}export const loadCloudStreetManagement=()=>fetch('/fixture/records').then(r=>r.json());export const loadCloudDailyContactAttempts=()=>fetch('/fixture/contacts').then(r=>r.json());export async function loadCloudActiveRouteItems(){return []}export async function loadCloudCollectionClosures(){return {}}export async function loadCloudLatestPaymentsForReceivableTargets(){return []}export async function syncCloudStreetManagementDelta(){throw Error('Unguarded management write')}
+  `:`
+   export{PAGE_SIZE,withCloudRetry,dedupeLoad,hasRowChanged}from ${JSON.stringify(path.resolve('src/cloud/cloudClient.ts'))};
+   export function getCloudClient(){return{rpc(name,args){if(name==='read_cxc_v21_payment_snapshot')return{abortSignal(){return Promise.resolve({data:{version:1,owner:args.p_user_id,dateFrom:args.p_date_from,dateTo:args.p_today,commitments:args.p_commitments,payments:[],total:0},error:null})}};
+    if(name==='read_payment_history_page')return{abortSignal(){return Promise.resolve({data:{payments:[],total:0},error:null})}};
+    if(['read_cxc_v21_management_drafts','save_cxc_v21_management_draft'].includes(name))return{abortSignal(signal){return fetch('/fixture/rpc/'+name,{method:'POST',body:JSON.stringify(args),signal}).then(async r=>{const v=await r.json();return r.ok?{data:v,error:null}:{data:null,error:v}})}};
+    throw Error('Unexpected RPC '+name)},from(table){throw Error('Unexpected table '+table)}}}
+  `}));
+ }}]});
+ const js=bundle.outputFiles.find(f=>f.path.endsWith('.js')).text,css=bundle.outputFiles.find(f=>f.path.endsWith('.css')).text,html='<meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style><div id="root"></div><script>'+js.replaceAll('</script','<\\/script')+'</script>';
+ const state={drafts:new Map(),preferences:new Map(),sessions:new Map(),records:{},generation:{all:0,scope:0},holdManagement:false,heldManagement:[],holdContacts:false,draftsOffline:false,managementWrites:[],contacts:[],contactRows:new Map(),backupWrites:0,forbidden:[],errors:[]};
+ const stamp='2026-12-18T12:00:00Z';for(const group of ['A','B'])for(let i=1;i<=9;i++)state.records[group+String(i).padStart(2,'0')]={status:'contacted',updatedAt:stamp,comment:'',supportNote:'Inicio',dailyContactAttemptsByDate:{'2026-12-18':{morning:{result:'contacted',updatedAt:stamp}}}};
+ const prefix=c=>JSON.stringify([c.owner,c.actor,c.portfolio]);
+ async function attach(context){
+  context.on('page',p=>p.on('pageerror',e=>state.errors.push(e.message)));
+  await context.route('**/*',async route=>{const url=new URL(route.request().url());if(url.pathname==='/draft-test')return route.fulfill({contentType:'text/html',body:html});
+   if(url.pathname==='/fixture/records')return route.fulfill({json:state.records});if(!url.pathname.startsWith('/fixture/')){state.forbidden.push(url.href);return route.abort()}
+   if(url.pathname==='/fixture/contacts')return route.fulfill({json:[...state.contactRows.values()]});
+   const p=route.request().postDataJSON();
+   if(url.pathname==='/fixture/activity'){
+    if(p.active===true&&JSON.stringify(p.generation)!==JSON.stringify(state.generation))return route.fulfill({status:409,json:{code:'40001',message:'La gestión se reinició en otro equipo.'}});
+    if(p.active!==null)state.sessions.set(p.session,{active:p.active,portfolio:p.portfolio});return route.fulfill({json:{blocked:[...state.sessions].some(([id,v])=>id!==p.session&&v.active&&v.portfolio===p.portfolio),generation:state.generation,expiresAt:p.active?new Date(Date.now()+120000).toISOString():null}});
+   }
+   if(url.pathname==='/fixture/management'){
+    state.managementWrites.push(structuredClone(p));if(state.holdManagement){state.heldManagement.push({p,route});return;}
+    for(const[id,value]of Object.entries(p.next))if(JSON.stringify(value)!==JSON.stringify(p.previous[id]))state.records[id]=value;
+    return route.fulfill({json:Object.fromEntries(Object.keys(p.next).map(id=>[id,state.records[id]??null]))});
+   }
+   if(url.pathname==='/fixture/contact'){state.contacts.push(p);if(state.holdContacts)return;const row={userId:'owner',clientId:p.clientId,contactDate:p.date,shift:p.shift,result:p.result,updatedAt:new Date().toISOString()};state.contactRows.set(p.clientId+p.date+p.shift,row);return route.fulfill({json:row})}
+   if(url.pathname.startsWith('/fixture/nav/')){
+    const c=p.context,keyPrefix=prefix(c);if(url.pathname.endsWith('/read'))return route.fulfill({json:[...state.preferences].filter(([key])=>key.startsWith(keyPrefix)).map(([,v])=>v)});
+    if(url.pathname.endsWith('/complete')){for(const[key,value]of [['view',p.completion.view],[p.completion.key,p.completion.selection]]){const k=keyPrefix+key;state.preferences.set(k,{key,value,revision:(state.preferences.get(k)?.revision??0)+1})}return route.fulfill({json:{applied:true,rows:[...state.preferences].filter(([key])=>key.startsWith(keyPrefix)).map(([,v])=>v)}})}
+    const k=keyPrefix+p.key,old=state.preferences.get(k);if((old?.revision??0)!==p.revision)return route.fulfill({json:{saved:false,row:old}});const row={key:p.key,value:p.value,revision:p.revision+1};state.preferences.set(k,row);return route.fulfill({json:{saved:true,row}});
+   }
+   if(url.pathname.startsWith('/fixture/rpc/')){
+    if(state.draftsOffline)return route.fulfill({status:503,json:{message:'Respaldo temporalmente sin conexión',code:'offline'}});
+    if(url.pathname.endsWith('/read_cxc_v21_management_drafts'))return route.fulfill({json:[...state.drafts.values()].filter(v=>v.owner===p.p_user_id&&v.actor===p.p_actor_id&&v.portfolio===p.p_portfolio_id)});
+    if(url.pathname.endsWith('/save_cxc_v21_management_draft')){
+     state.backupWrites++;const k=JSON.stringify([p.p_user_id,p.p_actor_id,p.p_draft_id]),old=state.drafts.get(k),applied=!old||old.sequence<p.p_sequence;
+     if(applied){state.drafts.set(k,{id:p.p_draft_id,owner:p.p_user_id,actor:p.p_actor_id,portfolio:p.p_portfolio_id,sequence:p.p_sequence,done:p.p_done,data:p.p_done?{}:p.p_data,updatedAt:new Date().toISOString()});if(p.p_done)for(const source of p.p_sources){const sk=JSON.stringify([p.p_user_id,p.p_actor_id,source.id]),row=state.drafts.get(sk);if(row?.sequence===source.sequence)state.drafts.set(sk,{...row,done:true,data:{}})}}
+     return route.fulfill({json:{applied,row:state.drafts.get(k)}});
+    }
+   }
+   state.forbidden.push(url.href);return route.abort();
+  });
+ }
+ return{state,attach};
+}

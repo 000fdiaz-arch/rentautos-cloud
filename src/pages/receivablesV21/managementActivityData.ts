@@ -32,9 +32,26 @@ export function mergeProtectedManagement(current: unknown, patch: unknown): unkn
   next.contactOutcomes = [...new Map(attempts.filter(v => v && typeof v.at === "string").map(v => [v.at + "|" + v.collector + "|" + v.result, v])).values()].sort((x, y) => x.at.localeCompare(y.at));
   return next;
 }
-export async function saveProtectedManagement(session: ManagementSession, previous: Record<string, unknown>, next: Record<string, unknown>): Promise<void> {
+function mergeOwnManagementChanges(current: unknown, previous: unknown, desired: unknown): { value: Record<string,unknown>; conflict: boolean } {
+  if(!current)return{value:{...record(desired)},conflict:Object.keys(record(previous)).length>0};
+  const a=record(current),before=record(previous),after=record(desired),value={...a};let conflict=false;
+  for(const key of new Set([...Object.keys(before),...Object.keys(after)])){
+    if(["__proto__","constructor","prototype"].includes(key)||stableEqual(before[key],after[key]))continue;
+    if(key.endsWith("At")){if(stamp(after[key])>=stamp(a[key]))value[key]=after[key];continue;}
+    if(key==="contactOutcomes"){value[key]=record(mergeProtectedManagement(a,after))[key];continue;}
+    if(after[key]&&typeof after[key]==="object"&&!Array.isArray(after[key])&&(!before[key]||typeof before[key]==="object"&&!Array.isArray(before[key]))){
+      const nested=mergeOwnManagementChanges(a[key],before[key],after[key]);value[key]=nested.value;conflict ||= nested.conflict;continue;
+    }
+    if(stableEqual(a[key],after[key]))continue;
+    if(!Object.prototype.hasOwnProperty.call(before,key)&&[undefined,null,"",false,0,"pending","unassigned"].includes(after[key] as never))continue;
+    if(!stableEqual(a[key],before[key])){conflict=true;continue;}
+    if(Object.prototype.hasOwnProperty.call(after,key))value[key]=after[key];else delete value[key];
+  }
+  return{value,conflict};
+}
+export async function saveProtectedManagement(session: ManagementSession, previous: Record<string, unknown>, next: Record<string, unknown>): Promise<Record<string,unknown|null>> {
   const ids = [...new Set([...Object.keys(previous), ...Object.keys(next)])].filter(id => !stableEqual(previous[id], next[id]));
-  if (!ids.length) return;
+  if (!ids.length) return {};
   for (let attempt = 0; attempt < 3; attempt++) {
     const current = new Map<string, unknown>();
     for (let i = 0; i < ids.length; i += 500) {
@@ -42,12 +59,18 @@ export async function saveProtectedManagement(session: ManagementSession, previo
       if (error) throw error;
       for (const row of data ?? []) current.set(row.client_id, row.data);
     }
-    const changes = ids.filter(id => next[id] ? !current.has(id) || timestamp(next[id]) >= timestamp(current.get(id)) : timestamp(current.get(id)) <= timestamp(previous[id]))
-      .map(id => ({ id, expected: current.get(id) ?? null, data: next[id] ? mergeProtectedManagement(current.get(id), next[id]) : null }));
+    const conflictRecords:Record<string,unknown>={};
+    const changes = ids.map(id=>{
+      if(!next[id]){if(current.has(id)&&!stableEqual(current.get(id),previous[id])&&timestamp(current.get(id))>timestamp(previous[id]))conflictRecords[id]=current.get(id);return{id,expected:current.get(id)??null,data:null};}
+      const merged=mergeOwnManagementChanges(current.get(id),previous[id],next[id]);if(merged.conflict)conflictRecords[id]=current.get(id)??null;
+      return{id,expected:current.get(id)??null,data:merged.value};
+    }).filter(row=>!stableEqual(row.expected,row.data));
+    if(Object.keys(conflictRecords).length)throw Object.assign(new Error("La gestión cambió en otro equipo. Tus cambios pendientes se conservaron para revisarlos."),{code:"CXC_WRITE_CONFLICT",records:Object.fromEntries([...current])});
     const { error } = await getCloudClient().rpc("save_cxc_v21_management_protected", { ...args(session), p_changes: changes }).abortSignal(AbortSignal.timeout(25_000));
-    if (!error) return;
+    if (!error) return Object.fromEntries(ids.map(id=>[id,changes.find(row=>row.id===id)?.data ?? (next[id]?current.get(id) ?? null:null)]));
     if (error.code !== "40001" || !error.message.includes("reintenta el guardado") || attempt === 2) throw error;
   }
+  return {};
 }
 export async function saveProtectedContact(session: ManagementSession, client: string, date: string, shift: CloudDailyContactAttempt["shift"], result: CloudDailyContactAttempt["result"]) {
   const { data, error } = await getCloudClient().rpc("save_cxc_v21_contact_protected", { ...args(session), p_client_id: client, p_date: date, p_shift: shift, p_result: result }).abortSignal(AbortSignal.timeout(25_000));

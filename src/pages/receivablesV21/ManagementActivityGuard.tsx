@@ -4,6 +4,7 @@ import { OTHER_MANAGEMENT, updateManagementActivity, type ManagementGeneration, 
 
 type Consumer = { busy: boolean; editable: boolean; refresh: (force?: boolean) => Promise<void> };
 type Activity = { sessionId: string; clearBlocked: boolean; clearReason: string; ensure: () => Promise<ManagementSession>;
+  recoverDraft: () => Promise<ManagementSession>; generation: () => ManagementGeneration | null;
   isProtected: () => boolean; register: (consumer: Consumer) => void };
 const Context = createContext<Activity | null>(null);
 export const useManagementActivity = () => useContext(Context);
@@ -26,11 +27,11 @@ export function ManagementActivityGuard({ owner, actor, portfolio, children }: {
   const acquisition = useRef<Promise<ManagementSession> | null>(null), releaseTimer = useRef(0);
   const statusQueued = useRef(false);
   const releasing = useRef(false);
-  const excluded = (target: Element | null) => Boolean(target?.closest(".ar-clear-management,[data-cxc-clear-dialog],.ar-unit-search"));
+  const excluded = (target: Element | null) => Boolean(target?.closest(".ar-clear-management,[data-cxc-clear-dialog],[data-cxc-draft-recovery],.ar-unit-search"));
   const editing = () => {
     const active = document.activeElement;
     return Boolean(active && host.current?.contains(active) && !excluded(active) && active.matches("input,textarea,select,[contenteditable='true']"))
-      || Boolean(host.current?.querySelector("[role='dialog']:not([data-cxc-clear-dialog]),details.ar-optional-collection.is-optional[open]"));
+      || Boolean(host.current?.querySelector("[role='dialog']:not([data-cxc-clear-dialog]):not([data-cxc-draft-recovery]),details.ar-optional-collection.is-optional[open]"));
   };
   const protectedNow = () => starting.current || Boolean(consumer.current?.busy) || editing();
   const serial = <T,>(operation: () => Promise<T>): Promise<T> => { const task = queue.current.catch(() => undefined).then(operation); queue.current = task; return task; };
@@ -42,15 +43,17 @@ export function ManagementActivityGuard({ owner, actor, portfolio, children }: {
     if (mounted.current) setState(v => ({ ...v, ready: true, blocked: result.blocked, message: "" }));
     return result;
   });
-  const ensure = (): Promise<ManagementSession> => {
+  const ensure = (recoverDraft = false): Promise<ManagementSession> => {
     if (acquisition.current) return acquisition.current;
-    if (!releasing.current && until.current > performance.now()) return Promise.resolve({ owner, portfolio, session, generation: generation.current! });
+    if (!recoverDraft && !releasing.current && until.current > performance.now()) return Promise.resolve({ owner, portfolio, session, generation: generation.current! });
     const wasProtected = protectedNow(); starting.current = true;
     setState(v => ({ ...v, starting: true }));
     const task = (async () => {
       const status = await send(null);
       if (generation.current && (generation.current.all !== status.generation.all || generation.current.scope !== status.generation.scope)) {
-        if (wasProtected) throw Error("La gestión se reinició en otro equipo. Tus cambios permanecen en esta pantalla; no se han sobrescrito.");
+        if (wasProtected && !recoverDraft) throw Error("La gestión se reinició en otro equipo. Tus cambios permanecen en esta pantalla; no se han sobrescrito.");
+        await consumer.current?.refresh(true); generation.current = status.generation;
+      } else if (recoverDraft) {
         await consumer.current?.refresh(true); generation.current = status.generation;
       }
       await send(true);
@@ -79,6 +82,7 @@ export function ManagementActivityGuard({ owner, actor, portfolio, children }: {
     clearBlocked: !state.ready || state.blocked || Boolean(state.message),
     clearReason: state.blocked ? OTHER_MANAGEMENT : state.message || (!state.ready ? "Comprobando si hay gestiones en otros equipos…" : ""),
     ensure: () => controls.current.ensure(), isProtected: () => controls.current.protectedNow(),
+    recoverDraft: () => controls.current.ensure(true), generation: () => generation.current,
     register: value => { consumer.current = value; controls.current.scheduleRelease(); }
   }), [session, state.ready, state.blocked, state.message]);
   useEffect(() => {
