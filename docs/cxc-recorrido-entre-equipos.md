@@ -34,9 +34,21 @@ transacción que la limpieza y se sincroniza con los demás equipos cuando queda
 libres. La limpieza de una cartera no reinicia las otras. Las fechas reales de
 facturación, contacto y pagos conservan sus reglas habituales.
 
+«Limpiar gestión» se deshabilita si otro equipo está editando o tiene un formulario,
+un guardado o un error pendiente en la misma cartera. Las demás carteras siguen
+independientes. El servidor vuelve a comprobar la actividad al confirmar y rechaza
+también los intentos de versiones anteriores. La reserva se obtiene antes de activar
+los controles de gestión, se renueva mientras se trabaja y se libera al terminar y
+confirmar los cambios. Una pestaña cerrada deja de bloquear al vencer su reserva.
+Las limpiezas y reservas usan el mismo bloqueo transaccional. Los guardados de gestión
+y contacto comprueban además la generación de la cartera: una pestaña suspendida
+no puede restaurar checks anteriores a una limpieza. Mientras haya edición, los
+datos remotos se aplazan y los borradores permanecen en la pantalla.
+
 Migraciones: `20261218000100_cxc_navigation_cloud.sql` y
 `20261218000200_cxc_navigation_realtime.sql` y
-`20261218000300_cxc_navigation_completion_and_manual_reset.sql`. Preferencias separadas
+`20261218000300_cxc_navigation_completion_and_manual_reset.sql` y
+`20261218000400_cxc_management_activity_guard.sql`. Preferencias separadas
 de gestiones, pagos, saldos y rutas. RLS y las RPC limitan lectura/escritura a la
 cuenta autenticada con acceso al propietario; no hay acceso anónimo.
 
@@ -47,3 +59,7 @@ aislamiento, revisiones, lecturas lentas/fallidas y reintentos. Las pruebas
 `receivables-v21-navigation-completion-db.mjs` y
 `receivables-v21-navigation-live-state.mjs` verifican la prioridad al terminar,
 la idempotencia, continuidad entre días y el reinicio manual atómico.
+`receivables-v21-management-activity-db.mjs` y
+`receivables-v21-management-activity-ui.mjs` verifican el bloqueo por actividad,
+confirmaciones abiertas antes de la edición, guardados fallidos y recuperación,
+aislamiento por cartera, caducidad y rechazo de escrituras anteriores al reinicio.

@@ -7,6 +7,8 @@ import { unitAttention } from "./receivablesV21/unitAttention";
 import { readReceivablesSelection, readReceivablesViewValue, receivablesViewKey, receivablesNavigationGroup, writeReceivablesViewValue } from "./receivablesV21/receivablesViewStorage";
 import { ReceivablesNavigationGate } from "./receivablesV21/ReceivablesNavigationGate";
 import { useLiveNavigation } from "./receivablesV21/navigationLiveContext";
+import { useManagementActivity, useReportManagementActivity } from "./receivablesV21/ManagementActivityGuard";
+import { saveProtectedManagement, saveProtectedContact } from "./receivablesV21/managementActivityData";
 import { reconcileUnitSelection } from "./receivablesV21/singleUnitNavigation";
 import { routePublicationConfirmation } from "./receivablesV21/routePublicationConfirmation";
 import { clearConfirmedManagement } from "./receivablesV21/clearManagementData";
@@ -547,6 +549,10 @@ function PortfolioReceivablesV21Page({
   onPortfolioChange
 }: Props & { portfolioScope: PortfolioScope; portfolioConfig: CollectorPortfolios; portfolioRevision: number; onPortfolioChange: (scope: PortfolioScope) => void; onOrganizePortfolios?: () => void }) {
   const [now, setNow] = useState<Date>(() => new Date());
+  const managementActivity = useManagementActivity();
+  const managementActivityRef = useRef(managementActivity); managementActivityRef.current = managementActivity;
+  const deferredManagementRef = useRef(false);
+  const activityPortfolioIdsRef = useRef<ReadonlySet<string>>(new Set());
   const viewStorageKey = receivablesViewKey(dataOwnerUserId, routePermissions?.currentUserId, routePermissions?.currentUserEmail, portfolioScope, getBusinessDateKey(now));
   const completionScopeRef = useRef(viewStorageKey); completionScopeRef.current = viewStorageKey;
   const [localCompletion, setLocalCompletion] = useState<{ id: string; key: string } | null>(null);
@@ -810,7 +816,8 @@ function PortfolioReceivablesV21Page({
     setCollectionStatusByClient({});
   }, [dataOwnerUserId]);
 
-  const loadStreetManagementFromCloud = useCallback(async (): Promise<void> => {
+  const loadStreetManagementFromCloud = useCallback(async (force = false): Promise<void> => {
+    if (!force && managementActivityRef.current?.isProtected()) { deferredManagementRef.current = true; return; }
     setManagementReadError(false);
     if (!dataOwnerUserId) {
       applyStreetManagementData(streetManagementDataRef.current);
@@ -821,6 +828,7 @@ function PortfolioReceivablesV21Page({
         "street management load",
         () => loadCloudStreetManagement(dataOwnerUserId)
       );
+      if (!force && managementActivityRef.current?.isProtected()) { deferredManagementRef.current = true; return; }
       applyStreetManagementData(cloudData);
     } catch (error) {
       console.error("No se pudo cargar gestion de cobranza desde nube.", error);
@@ -931,7 +939,13 @@ function PortfolioReceivablesV21Page({
       const previousSnapshot = confirmedManagementRef.current;
       try {
         if (ownerUserId) {
-          await syncCloudStreetManagementDelta(
+          const activity = managementActivityRef.current;
+          if (activity) {
+            const session = await activity.ensure();
+            const scoped = (value: Record<string, unknown>) => portfolioScope === "all" ? value
+              : Object.fromEntries(Object.entries(value).filter(([id]) => activityPortfolioIdsRef.current.has(id)));
+            await saveProtectedManagement(session, scoped(previousSnapshot), scoped(nextSnapshot));
+          } else await syncCloudStreetManagementDelta(
             ownerUserId,
             previousSnapshot as Record<string, unknown>,
             nextSnapshot as Record<string, unknown>
@@ -1114,6 +1128,7 @@ function PortfolioReceivablesV21Page({
     const channel = client
       .channel(`street-management-items-live-${dataOwnerUserId}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "street_management_items_cloud", filter: `user_id=eq.${dataOwnerUserId}` }, (payload) => {
+        if (managementActivityRef.current?.isProtected()) { deferredManagementRef.current = true; return; }
         applyStreetManagementItemPayload(payload);
       })
       .subscribe((status) => {
@@ -1257,6 +1272,7 @@ function PortfolioReceivablesV21Page({
         table: "daily_contact_attempts_cloud",
         filter: `user_id=eq.${dataOwnerUserId}`
       }, (payload) => {
+        if (managementActivityRef.current?.isProtected()) { deferredManagementRef.current = true; return; }
         const eventType = typeof payload.eventType === "string" ? payload.eventType : "";
         const rawRow = eventType === "DELETE" ? payload.old : payload.new;
         const attempt = cloudDailyContactAttemptFromRow(rawRow);
@@ -1317,6 +1333,7 @@ function PortfolioReceivablesV21Page({
     return rows.filter(row => unitInPortfolio(row.unitId, portfolioScope, portfolioConfig));
   }, [clients, dataOwnerUserId, fleetUnits, portfolioScope, portfolioConfig, receivablePayments, receivablesDate]);
   const portfolioClientIds = useMemo(() => new Set(baseRows.map(row => row.id)), [baseRows]);
+  activityPortfolioIdsRef.current = portfolioClientIds;
 
   function openUnitStatusEditor(row: ReceivableRow): void {
     if (!mayEditUnitStatus || unitStatusSavingRef.current || !unitInPortfolio(row.unitId, portfolioScope, portfolioConfig)) return;
@@ -2077,6 +2094,19 @@ function PortfolioReceivablesV21Page({
     || Object.values(dailyContactSaveStatesByClient).some(states => Object.values(states).some(state => state === "saving" || state === "error"))
     || JSON.stringify(collectionStatusByClient) !== JSON.stringify(confirmedManagement);
   const navigationBusy = editingNavigation || Boolean(currentUnitAttention?.blocked);
+  useReportManagementActivity(managementActivity, {
+    editable: !readOnly,
+    busy: Boolean(selectedDetailRow || unitStatusTarget || fieldManagementModalClientId || managementRouteDraft)
+      || isAddPublishedRouteOpen || Boolean(isSavingCollectionCut)
+      || Object.values(statusSavingByClient).some(Boolean) || Object.values(managementSaveErrors).some(Boolean)
+      || Object.values(dailyContactSaveStatesByClient).some(states => Object.values(states).some(state => state === "saving" || state === "error"))
+      || managementReadReady && JSON.stringify(collectionStatusByClient) !== JSON.stringify(confirmedManagement),
+    refresh: async force => {
+      if (!force && !deferredManagementRef.current) return;
+      deferredManagementRef.current = false;
+      await loadStreetManagementFromCloud(Boolean(force)); await loadDailyContactAttemptsFromCloud(Boolean(force));
+    }
+  });
   useLiveNavigation(viewStorageKey, {
     canApply: rows => {
       const view = rows.find(row => row.key === "view")?.value as { contactFilter?: CollectionContactFilter } | undefined;
@@ -2574,7 +2604,9 @@ function PortfolioReceivablesV21Page({
     }
 
     try {
-      const saved = await saveCloudDailyContactAttempt(dataOwnerUserId, clientId, todayDateKey, shift, result);
+      const activity = managementActivityRef.current;
+      const saved = activity ? await saveProtectedContact(await activity.ensure(), clientId, todayDateKey, shift, result)
+        : await saveCloudDailyContactAttempt(dataOwnerUserId, clientId, todayDateKey, shift, result);
       if (dailyContactSaveTokenRef.current[saveKey] !== saveToken) return;
       applyDailyContactCloudAttempt(saved);
       if (completionScope === completionScopeRef.current) setLocalCompletion({ id: crypto.randomUUID(), key: completionScope });
@@ -2688,7 +2720,7 @@ function PortfolioReceivablesV21Page({
     await streetPersistQueueRef.current;
     let savedStatus = nextStatusByClient;
     if (dataOwnerUserId) {
-      const cloudData = await clearConfirmedManagement(dataOwnerUserId, todayDateKey, confirmedManagementRef.current as Record<string, unknown>, nextStatusByClient as Record<string, unknown>, portfolioScope, portfolioRevision);
+      const cloudData = await clearConfirmedManagement(dataOwnerUserId, todayDateKey, confirmedManagementRef.current as Record<string, unknown>, nextStatusByClient as Record<string, unknown>, portfolioScope, portfolioRevision, managementActivityRef.current?.sessionId);
       savedStatus = parseCollectionStatusMapFromStorage(JSON.stringify(cloudData));
     } else if (portfolioScope !== "all") {
       throw new Error("No se ha identificado al propietario de la cartera.");
@@ -2715,6 +2747,7 @@ function PortfolioReceivablesV21Page({
 
   async function handleClearCollectionManagement(): Promise<void> {
     if (!canConfirmClearManagement || !canClearPortfolioManagement || isClearingCollectionManagement) return;
+    if (managementActivityRef.current?.clearBlocked) { setCollectionCutMessage(managementActivityRef.current.clearReason); return; }
     setCollectionCutMessage(null);
     setExportError(null);
     setIsClearingCollectionManagement(true);
@@ -3967,7 +4000,8 @@ function PortfolioReceivablesV21Page({
             paymentLookup={{ status: agingPaymentsLoad.key === agingPaymentsKey ? agingPaymentsLoad.status : "loading", onRefresh: () => setAgingPaymentsRetry(value => value + 1) }}
             route={{ clientIds: activeVisibleRouteClientIds, status: !dataOwnerUserId || activeRouteError ? "error" : activeRouteLoading || activeRouteLoadedOwner !== dataOwnerUserId ? "loading" : "ready", onRefresh: loadActiveRouteFromCloud }} />}
           onClearManagement={canClearPortfolioManagement ? () => { setClearManagementConfirmation(""); setIsClearManagementConfirmOpen(true); } : undefined}
-          clearDisabled={isClearingCollectionManagement || !managementReadReady}
+          clearDisabled={isClearingCollectionManagement || !managementReadReady || managementActivity?.clearBlocked}
+          clearReason={managementActivity?.clearReason}
           searchControl={workflowTab === "management" ? <form className="ar-unit-search" role="search" onSubmit={event => {
           event.preventDefault();
           applyEssentialSearch(essentialSearchDraft);
@@ -4483,7 +4517,7 @@ function PortfolioReceivablesV21Page({
 
       {isClearManagementConfirmOpen ? (
         <div className="modal-overlay" onClick={cancelClearCollectionManagement}>
-          <div className="modal confirm-modal" role="dialog" aria-modal="true" aria-label={isLocalContactCopy() ? "Limpiar checks de prueba" : "Limpiar gestión"} onClick={(event) => event.stopPropagation()}>
+          <div className="modal confirm-modal" role="dialog" data-cxc-clear-dialog aria-modal="true" aria-label={isLocalContactCopy() ? "Limpiar checks de prueba" : "Limpiar gestión"} onClick={(event) => event.stopPropagation()}>
             <div className="modal-header">
               <h2>{isLocalContactCopy() ? "Limpiar checks de prueba" : "Limpiar gestion"}</h2>
               <button type="button" className="modal-close" onClick={cancelClearCollectionManagement} disabled={isClearingCollectionManagement}>X</button>
@@ -4495,6 +4529,7 @@ function PortfolioReceivablesV21Page({
                 {" Las notas y las rutas se conservarán."}
                 {portfolioScope !== "all" ? " Las demás carteras no se modificarán." : ""}
               </p>}
+              {managementActivity?.clearReason ? <p role="alert">{managementActivity.clearReason}</p> : null}
               <label className="form-field">
                 Escribe {CLEAR_COLLECTION_MANAGEMENT_CONFIRMATION} para confirmar
                 <input
@@ -4509,7 +4544,7 @@ function PortfolioReceivablesV21Page({
                   type="button"
                   className="button danger"
                   onClick={() => void handleClearCollectionManagement()}
-                  disabled={isClearingCollectionManagement || !canConfirmClearManagement}
+                  disabled={isClearingCollectionManagement || !canConfirmClearManagement || managementActivity?.clearBlocked}
                 >
                   {isClearingCollectionManagement ? "Limpiando..." : isLocalContactCopy() ? "Limpiar checks de prueba" : "Limpiar gestion"}
                 </button>

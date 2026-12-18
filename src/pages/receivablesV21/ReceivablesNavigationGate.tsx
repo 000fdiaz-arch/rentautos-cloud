@@ -5,6 +5,7 @@ import { completeNavigation, readNavigation, saveNavigation } from "./navigation
 import { createNavigationSync, type NavigationSyncStatus } from "./navigationSync";
 import { NAVIGATION_EPOCH, RECEIVABLES_VIEW_CHANGED, receivablesViewKey } from "./receivablesViewStorage";
 import { NavigationLiveContext, type NavigationConsumer } from "./navigationLiveContext";
+import { ManagementActivityGuard } from "./ManagementActivityGuard";
 
 export function ReceivablesNavigationGate({ owner, actor, email, portfolio, children }: {
   owner?: string | null; actor?: string; email?: string; portfolio: string; children: ReactNode;
@@ -76,8 +77,9 @@ export function ReceivablesNavigationGate({ owner, actor, email, portfolio, chil
     {read.key === key && read.status === "error" ? <><p role="alert">No se pudo recuperar tu posición del recorrido.</p><button type="button" onClick={() => setAttempt(value => value + 1)}>Reintentar</button></>
       : <p role="status">Recuperando tu posición del recorrido…</p>}
   </section>;
-  return <NavigationLiveContext.Provider value={liveContext}>{children}{syncStatus !== "saved" ? <div role="status" style={{ position: "fixed", bottom: 8, right: 12, zIndex: 60, maxWidth: "calc(100vw - 24px)", padding: "6px 10px", background: "#fff", color: "#334155", border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 12, pointerEvents: syncStatus === "error" ? "auto" : "none" }}>
+  const workspace = <NavigationLiveContext.Provider value={liveContext}>{children}{syncStatus !== "saved" ? <div role="status" style={{ position: "fixed", bottom: 8, right: 12, zIndex: 60, maxWidth: "calc(100vw - 24px)", padding: "6px 10px", background: "#fff", color: "#334155", border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 12, pointerEvents: syncStatus === "error" ? "auto" : "none" }}>
     {syncStatus === "saving" ? "Guardando posición…" : syncStatus === "conflict" || syncStatus === "deferred" ? "Hay un avance de otro equipo. Se aplicará al terminar la gestión actual."
       : <>Posición pendiente de sincronizar. <button type="button" onClick={retrySave}>Reintentar</button></>}
   </div> : null}</NavigationLiveContext.Provider>;
+  return owner && actor && owner !== "local" ? <ManagementActivityGuard owner={owner} actor={actor} portfolio={portfolio}>{workspace}</ManagementActivityGuard> : workspace;
 }

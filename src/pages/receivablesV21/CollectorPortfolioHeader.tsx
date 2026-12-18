@@ -2,9 +2,9 @@ import { portfolioLabel, DEFAULT_COLLECTOR_PORTFOLIOS, type PortfolioScope, type
 import "./collectorPortfolio.css";
 import type { ReactNode } from "react";
 
-export function CollectorPortfolioHeader({ scope, isAdmin, onChange, onClearManagement, clearDisabled, config = DEFAULT_COLLECTOR_PORTFOLIOS, onOrganize, localContactCopy = false, agingReport, searchControl }: {
+export function CollectorPortfolioHeader({ scope, isAdmin, onChange, onClearManagement, clearDisabled, clearReason, config = DEFAULT_COLLECTOR_PORTFOLIOS, onOrganize, localContactCopy = false, agingReport, searchControl }: {
   scope: PortfolioScope; isAdmin: boolean; onChange: (scope: PortfolioScope) => void;
-  onClearManagement?: () => void; clearDisabled?: boolean;
+  onClearManagement?: () => void; clearDisabled?: boolean; clearReason?: string;
   config?: CollectorPortfolios; onOrganize?: () => void;
   localContactCopy?: boolean;
   agingReport?: ReactNode;
@@ -21,6 +21,7 @@ export function CollectorPortfolioHeader({ scope, isAdmin, onChange, onClearMana
     {agingReport}
     {onOrganize ? <button type="button" className="ar-organize-portfolios" onClick={onOrganize}>Organizar carteras</button> : null}
     {onClearManagement ? <button type="button" className="ar-clear-management" onClick={onClearManagement} disabled={clearDisabled}
-      title={localContactCopy ? "Desmarcar solo los checks de esta copia local" : scope === "all" ? "Limpiar estados y checklist de todas las carteras" : `Limpiar solo la gestión de ${portfolioLabel(scope, config)}`}>{localContactCopy ? "Limpiar checks de prueba" : "Limpiar gestión"}</button> : null}
+      title={clearReason || (localContactCopy ? "Desmarcar solo los checks de esta copia local" : scope === "all" ? "Limpiar estados y checklist de todas las carteras" : `Limpiar solo la gestión de ${portfolioLabel(scope, config)}`)}>{localContactCopy ? "Limpiar checks de prueba" : "Limpiar gestión"}</button> : null}
+    {onClearManagement && clearReason ? <span role="status" className="ar-clear-management-reason">{clearReason}</span> : null}
   </div>;
 }

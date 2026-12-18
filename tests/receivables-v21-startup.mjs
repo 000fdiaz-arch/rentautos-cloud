@@ -38,7 +38,7 @@ const built = await build({ stdin: { contents, resolveDir: process.cwd(), loader
       export function getCloudClient(){return {
         from(table){if(table!=='receivables_portfolios_cloud')throw Error('Unexpected table '+table);
           const q={select(){return q},eq(field,value){q.owner=value;return q},maybeSingle(){return new Promise(resolve=>window.portfolioReads.push({owner:q.owner,resolve}))}};return q;},
-        rpc(name){if(name==='read_cxc_v21_payment_snapshot')return{abortSignal(){return Promise.resolve({data:null,error:{code:'PGRST202',message:'Snapshot RPC not installed in legacy fixture'},status:404})}};if(name!=='read_payment_history_page')throw Error('Unexpected RPC '+name);return {abortSignal(){return Promise.resolve({data:{payments:[],total:0},error:null})}}}
+        rpc(name){if(name==='cxc_v21_management_activity')return{abortSignal(){return Promise.resolve({data:{blocked:false,generation:{all:0,scope:0},expiresAt:null},error:null})}};if(name==='read_cxc_v21_payment_snapshot')return{abortSignal(){return Promise.resolve({data:null,error:{code:'PGRST202',message:'Snapshot RPC not installed in legacy fixture'},status:404})}};if(name!=='read_payment_history_page')throw Error('Unexpected RPC '+name);return {abortSignal(){return Promise.resolve({data:{payments:[],total:0},error:null})}}}
       };}
     ` : `
       export * from ${JSON.stringify(path.resolve("src/cloudData.ts"))};
@@ -110,7 +110,7 @@ try {
   await page.evaluate(() => window.sourceChanges.payments_cloud.at(-1)());
   await page.clock.fastForward(250); await waitReads(2,4); await review(3, []);
   await dialog.waitFor({state:"detached"});
-  await page.locator(".cxc-route-review-entry").waitFor();
+  try{await page.locator(".cxc-route-review-entry").waitFor()}catch(e){console.log({errors,external,body:(await page.locator('body').innerText()).slice(-6000),reads:await page.evaluate(()=>window.reviewReads.length)});throw e}
   assert.equal(await page.evaluate(() => window.reviewReads.length),4);
   assert(routeFiles.every(file => !downloaded.includes(file)), "The management workspace must not download the street route module");
   assert.deepEqual(await page.evaluate(() => window.writes), []);

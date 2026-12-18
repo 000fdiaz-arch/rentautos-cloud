@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';import {build} from 'esbuild';
+const bundle=await build({entryPoints:['src/pages/receivablesV21/managementActivityData.ts'],bundle:true,write:false,format:'esm',platform:'node',plugins:[{name:'data-fixture',setup(b){
+ b.onResolve({filter:/cloudClient$/},()=>({path:'client',namespace:'fixture'}));b.onResolve({filter:/cloudData$/},()=>({path:'rows',namespace:'fixture'}));
+ b.onLoad({filter:/.*/,namespace:'fixture'},({path})=>({contents:path==='client'?'export const getCloudClient=()=>globalThis.activityClient':'export const cloudDailyContactAttemptFromRow=row=>row;'}));
+ }}]});
+const {saveProtectedManagement,mergeProtectedManagement}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'));
+const date=n=>`2026-12-18T12:00:0${n}Z`,session={owner:'owner',portfolio:'jose',session:'device',generation:{all:0,scope:3}};
+let current={updatedAt:date(2),supportNote:'Nota del otro equipo',supportNoteUpdatedAt:date(2),contactOutcomes:[{at:date(1),collector:'José',result:'contacted'}]};
+const previous={B07:{updatedAt:date(1),supportNote:'Vieja'}},next={B07:{updatedAt:date(5),status:'contacted',supportNote:'Vieja',supportNoteUpdatedAt:date(1),contactOutcomes:[{at:date(3),collector:'José',result:'contacted'}]}};
+const calls=[];let failure=null;
+globalThis.activityClient={from(table){assert.equal(table,'street_management_items_cloud');const chain={select(){return chain},eq(){return chain},in(){return chain},abortSignal(){return Promise.resolve({data:[{client_id:'B07',data:structuredClone(current)}],error:null})}};return chain},rpc(name,args){assert.equal(name,'save_cxc_v21_management_protected');calls.push(args);return{abortSignal(){if(failure)return Promise.resolve({error:failure});if(calls.length===1){current={...current,supportNote:'Nota todavía más reciente',supportNoteUpdatedAt:date(4),updatedAt:date(4)};return Promise.resolve({error:{code:'40001',message:'La gestión cambió; reintenta el guardado.'}})}return Promise.resolve({error:null})}}}};
+await saveProtectedManagement(session,previous,next);assert.equal(calls.length,2);assert.deepEqual(calls[0].p_generation,session.generation);assert.equal(calls[1].p_changes[0].expected.supportNote,'Nota todavía más reciente');assert.equal(calls[1].p_changes[0].data.supportNote,'Nota todavía más reciente');assert.equal(calls[1].p_changes[0].data.status,'contacted');assert.equal(calls[1].p_changes[0].data.contactOutcomes.length,2);
+failure={code:'40001',message:'La gestión se reinició en otro equipo.'};await assert.rejects(saveProtectedManagement(session,previous,next),/./);assert.equal(calls.length,3,'A stale generation is never retried as a fresh workspace');
+const preserved=mergeProtectedManagement({updatedAt:date(4),paymentPromiseUpdatedAt:date(4),paymentPromiseDate:'2026-12-20',whatsAppMessageSentAt:date(4),whatsAppMessageText:'Conservar'}, {updatedAt:date(5),paymentPromiseUpdatedAt:date(1),paymentPromiseDate:'2026-12-19'});
+assert.equal(preserved.paymentPromiseDate,'2026-12-20');assert.equal(preserved.whatsAppMessageText,'Conservar');
+console.log('PASS protected management data: CAS retry re-reads and preserves newer notes, promises, WhatsApp and contact history; stale clear generation never retries with fresh credentials. No real requests.');
