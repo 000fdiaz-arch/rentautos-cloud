@@ -12,15 +12,22 @@ Los cambios de integrantes por pagos no reenvían un cursor que no ha cambiado.
 Los errores de lectura ofrecen reintento sin publicar B01; los de guardado
 indican que la posición está pendiente y reintentan al volver la conexión.
 
-Una pantalla que ya está abierta conserva la unidad en la que se está trabajando.
-Para retomar cambios hechos desde otro equipo, se vuelve a entrar o se recarga.
-No se interrumpe una gestión abierta con saltos de unidad recibidos de otro equipo.
+Las pantallas abiertas reciben los cambios por Realtime. Al recuperar foco o
+conexión se vuelve a comprobar la posición; una consulta por minuto cubre caídas
+del canal. Las revisiones impiden que una respuesta antigua haga retroceder el
+recorrido o que aplicar un cambio remoto vuelva a enviarlo a la nube.
+
+Mientras se escribe, hay un formulario abierto, un guardado o error pendiente,
+o la unidad exige completar una gestión, se conserva la unidad actual. Se guarda
+el avance remoto más reciente y se aplica automáticamente al quedar libre la
+pantalla. Esto incluye búsquedas y turnos, sin recargar ni remontar toda la cartera.
 
 El día siguiente comienza sin los filtros ni posiciones del día anterior y muestra
 toda la cartera desde su primera unidad. Los turnos posteriores mantienen las
 reglas de pendientes y los bloqueos de gestión existentes.
 
-Migración: `20261218000100_cxc_navigation_cloud.sql`. Tabla y funciones separadas
+Migraciones: `20261218000100_cxc_navigation_cloud.sql` y
+`20261218000200_cxc_navigation_realtime.sql`. Tabla y funciones separadas
 de gestiones, pagos, saldos y rutas. RLS y las RPC limitan lectura/escritura a la
 cuenta autenticada con acceso al propietario; no hay acceso anónimo.
 

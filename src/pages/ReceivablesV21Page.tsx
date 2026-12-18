@@ -6,6 +6,7 @@ import { COLLECTION_CONTACT_FILTER_LABELS, collectionContactOverview, paymentsTo
 import { unitAttention } from "./receivablesV21/unitAttention";
 import { readReceivablesSelection, readReceivablesViewValue, receivablesViewKey, writeReceivablesViewValue } from "./receivablesV21/receivablesViewStorage";
 import { ReceivablesNavigationGate } from "./receivablesV21/ReceivablesNavigationGate";
+import { useLiveNavigation } from "./receivablesV21/navigationLiveContext";
 import { reconcileUnitSelection } from "./receivablesV21/singleUnitNavigation";
 import { routePublicationConfirmation } from "./receivablesV21/routePublicationConfirmation";
 import { clearConfirmedManagement } from "./receivablesV21/clearManagementData";
@@ -1009,7 +1010,7 @@ function PortfolioReceivablesV21Page({
   useEffect(() => {
     const serialized = JSON.stringify(collectionStatusByClient);
     latestCollectionStatusByClientRef.current = collectionStatusByClient;
-    if (dataOwnerUserId && !managementReadReady) return;
+    if (!managementReadReady) return;
     if (serialized === JSON.stringify(confirmedManagementRef.current)) return;
     streetPersistPendingRef.current = true;
     if (persistStreetTimerRef.current) window.clearTimeout(persistStreetTimerRef.current);
@@ -2061,6 +2062,32 @@ function PortfolioReceivablesV21Page({
     if (!currentPhysicalRow || !currentUnitAttention?.blocked || shiftRows.some(row => row.id === currentPhysicalRow.id)) return shiftRows;
     return [...shiftRows, currentPhysicalRow].sort((a,b) => a.unitId.localeCompare(b.unitId, undefined, { numeric: true }));
   }, [essentialRows, contactGroups, pendingContactShift, currentPhysicalRow, currentUnitAttention?.blocked]);
+
+  const navigationBusy = !fleetUnitsLoaded || !collectionsReady || !contactsReady || !paymentsToday.ready
+    || Boolean(currentUnitAttention?.blocked) || workflowTab !== "management"
+    || essentialSearchDraft !== essentialSearch || Boolean(selectedDetailRow || unitStatusTarget || fieldManagementModalClientId || managementRouteDraft)
+    || isAddPublishedRouteOpen || isClearManagementConfirmOpen || Boolean(isSavingCollectionCut) || isClearingCollectionManagement || isExporting || isExportConfigOpen
+    || Object.values(statusSavingByClient).some(Boolean) || Object.values(managementSaveErrors).some(Boolean)
+    || Object.values(dailyContactSaveStatesByClient).some(states => Object.values(states).some(state => state === "saving" || state === "error"))
+    || JSON.stringify(collectionStatusByClient) !== JSON.stringify(confirmedManagement);
+  useLiveNavigation(viewStorageKey, {
+    canApply: rows => {
+      const view = rows.find(row => row.key === "view")?.value as { contactFilter?: CollectionContactFilter } | undefined;
+      return !navigationBusy && (!view?.contactFilter || !filterIsBlocked(view.contactFilter));
+    },
+    apply: rows => {
+      const view = (rows.find(row => row.key === "view")?.value ?? readReceivablesViewValue(viewStorageKey)) as { search?: string; contactFilter?: CollectionContactFilter } | null;
+      const search = typeof view?.search === "string" ? view.search : essentialSearch;
+      const filter = view?.contactFilter && (view.contactFilter === "all" || Object.prototype.hasOwnProperty.call(COLLECTION_CONTACT_FILTER_LABELS, view.contactFilter))
+        ? view.contactFilter : requestedContactFilter;
+      const group = `${dataOwnerUserId ?? "local"}:${todayDateKey}:${portfolioScope}:${normalizeEssentialFilterValue(search)}:${filter}`;
+      if (search === essentialSearch && filter === requestedContactFilter && !rows.some(row => row.key === `selection:${group}`)) return;
+      const saved = readReceivablesSelection(viewStorageKey, group);
+      setVisibleUnitId(null); setVisibleUnitCode(null);
+      setEssentialSearch(search); setEssentialSearchDraft(search); setContactCounterFilter(filter);
+      setContactNavigationTarget(current => ({ id: saved?.rowId ?? "", request: (current?.request ?? 0) + 1 }));
+    }
+  });
 
   function changeContactCounterFilter(filter: CollectionContactFilter): void {
     if (currentUnitAttention?.blocked) { setCollectionCutMessage(currentUnitAttention.reason); return; }

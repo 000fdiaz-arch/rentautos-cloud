@@ -8,6 +8,9 @@ try{
  create function public.can_view_owner_screen(owner_id uuid,screen text) returns boolean language sql stable as $$select owner_id::text=current_setting('test.owner',true) and screen='receivables' and current_setting('test.allowed',true)='true'$$;
  set test.owner='${owner}';set test.actor='${jose}';set test.allowed='true';`);
  const sql=fs.readFileSync('supabase/migrations/20261218000100_cxc_navigation_cloud.sql','utf8');await db.exec(sql);await db.exec(sql);
+ await db.exec('create publication supabase_realtime');
+ const realtime=fs.readFileSync('supabase/migrations/20261218000200_cxc_navigation_realtime.sql','utf8');await db.exec(realtime);await db.exec(realtime);
+ assert.equal((await db.query("select count(*)::int total from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='cxc_v21_navigation_cloud'")).rows[0].total,1);
  const date=(await db.query("select (now() at time zone 'America/Panama')::date::text as current_day")).rows[0].current_day;
  await db.exec('set role authenticated');
  const read=(actor=jose,account=owner,day=date,scope='jose')=>db.query('select public.read_cxc_v21_navigation($1,$2,$3,$4) value',[account,actor,day,scope]).then(r=>r.rows[0].value);

@@ -1,7 +1,7 @@
 import type { NavigationContext, NavigationEntry, NavigationSave } from "./navigationCloudData";
 import { writeReceivablesViewValue } from "./receivablesViewStorage";
 
-export type NavigationSyncStatus = "saved" | "saving" | "error" | "conflict";
+export type NavigationSyncStatus = "saved" | "saving" | "error" | "conflict" | "deferred";
 export type NavigationAdapter = {
   read: (context: NavigationContext, signal: AbortSignal) => Promise<NavigationEntry[]>;
   save: (context: NavigationContext, key: string, value: unknown, revision: number) => Promise<NavigationSave>;
@@ -15,10 +15,31 @@ function signature(value: unknown): string {
 }
 
 export function createNavigationSync(context: NavigationContext, storageKey: string, adapter: NavigationAdapter,
-  status: (value: NavigationSyncStatus) => void) {
+  status: (value: NavigationSyncStatus) => void,
+  live?: { canApply: (rows: NavigationEntry[]) => boolean; apply: (rows: NavigationEntry[]) => void }) {
   const known = new Map<string, NavigationEntry>(), pending = new Map<string, unknown>();
-  let ready = false, stopped = false, running = false, conflicted = false;
+  const remote = new Map<string, NavigationEntry>();
+  let ready = false, stopped = false, running = false, conflicted = false, refreshing = false, refreshQueued = false;
   const localKey = (key: string) => key === "view" ? storageKey : `${storageKey}:${key}`;
+  const receive = (rows: NavigationEntry[]) => {
+    for (const row of rows) {
+      if (row.revision > (known.get(row.key)?.revision ?? 0) && row.revision > (remote.get(row.key)?.revision ?? 0)) remote.set(row.key, row);
+    }
+  };
+  const resume = () => {
+    if (!ready || stopped || running || pending.size || !live) return;
+    for (const [key, row] of remote) if (row.revision <= (known.get(key)?.revision ?? 0)) remote.delete(key);
+    if (!remote.size) return;
+    const rows = [...remote.values()];
+    if (!live.canApply(rows)) { status("deferred"); return; }
+    const changed = rows.some(row => signature(known.get(row.key)?.value) !== signature(row.value));
+    remote.clear();
+    for (const row of rows) { known.set(row.key, row); writeReceivablesViewValue(localKey(row.key), row.value, false); }
+    conflicted = false;
+    // Hydrate revisions before React applies the cursor, so rendering cannot echo it back.
+    if (changed) live.apply(rows);
+    status("saved");
+  };
   const pump = async () => {
     if (!ready || stopped || running) return;
     running = true;
@@ -32,12 +53,11 @@ export function createNavigationSync(context: NavigationContext, storageKey: str
         try {
           const result = await adapter.save(context, key, value, previous?.revision ?? 0);
           if (stopped) return;
-          known.set(key, result.row);
           if (!result.saved && signature(value) !== signature(result.row.value)) {
-            // A stale device must not overwrite a newer position on another device.
             conflicted = true;
-            writeReceivablesViewValue(localKey(key), result.row.value, false);
-          }
+            if (live) receive([result.row]);
+            else { known.set(key, result.row); writeReceivablesViewValue(localKey(key), result.row.value, false); }
+          } else known.set(key, result.row);
         } catch {
           if (stopped) return;
           if (!pending.has(key)) pending.set(key, value);
@@ -45,7 +65,7 @@ export function createNavigationSync(context: NavigationContext, storageKey: str
         }
       }
       if (!stopped) status(conflicted ? "conflict" : "saved");
-    } finally { running = false; }
+    } finally { running = false; resume(); }
   };
   return {
     async start(signal: AbortSignal) {
@@ -57,6 +77,21 @@ export function createNavigationSync(context: NavigationContext, storageKey: str
       }
       ready = true;
     },
+    async refresh(signal: AbortSignal) {
+      if (!ready || stopped || signal.aborted) return;
+      if (refreshing) { refreshQueued = true; return; }
+      refreshing = true;
+      try {
+        do {
+          refreshQueued = false;
+          const rows = await adapter.read(context, signal);
+          if (stopped || signal.aborted) return;
+          receive(rows); resume();
+        } while (refreshQueued && !stopped);
+      } catch { /* Keep the current workspace on transient live-read failures. */ }
+      finally { refreshing = false; }
+    },
+    resume,
     changed(key: string, value: unknown) {
       if (!ready || stopped || key !== storageKey && !key.startsWith(`${storageKey}:selection:`)) return;
       const slot = key === storageKey ? "view" : key.slice(storageKey.length + 1);

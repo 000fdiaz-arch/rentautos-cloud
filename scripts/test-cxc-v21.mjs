@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 const tests = [
+  "navigation-live-state",
   "navigation-cloud-db", "cross-device-navigation",
   "unit-attention", "unit-attention-ui", "search-review-advance", "resume-navigation", "reopen-navigation", "contacted-advance", "complete-traversal", "shift-traversal", "period-commitment", "period-management", "unpaid-balance",
   "payments-today", "parallel-payments", "payment-snapshot", "payment-snapshot-db", "payment-snapshot-ui", "startup", "contact-copy", "contact-copy-refresh", "daily-contact", "morning-advance", "shift-access", "contact-filters",

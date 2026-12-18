@@ -1,10 +1,11 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getBusinessDateKey } from "../../billing";
 import { supabase } from "../../lib/supabase";
 import { isLocalContactCopy } from "./contactCopyMode";
 import { readNavigation, saveNavigation } from "./navigationCloudData";
 import { createNavigationSync, type NavigationSyncStatus } from "./navigationSync";
 import { RECEIVABLES_VIEW_CHANGED, receivablesViewKey } from "./receivablesViewStorage";
+import { NavigationLiveContext, type NavigationConsumer } from "./navigationLiveContext";
 
 export function ReceivablesNavigationGate({ owner, actor, email, portfolio, children }: {
   owner?: string | null; actor?: string; email?: string; portfolio: string; children: ReactNode;
@@ -16,6 +17,16 @@ export function ReceivablesNavigationGate({ owner, actor, email, portfolio, chil
   const [syncStatus, setSyncStatus] = useState<NavigationSyncStatus>("saved");
   const [attempt, setAttempt] = useState(0);
   const [retrySave, setRetrySave] = useState<() => void>(() => () => {});
+  const consumer = useRef<NavigationConsumer | null>(null);
+  const resume = useRef<() => void>(() => {});
+  const liveContext = useMemo(() => ({
+    register: (storageKey: string, value: NavigationConsumer) => {
+      if (storageKey !== key) return () => {};
+      consumer.current = value; resume.current();
+      return () => { if (consumer.current === value) consumer.current = null; };
+    },
+    resume: () => resume.current()
+  }), [key]);
   useEffect(() => {
     if (!enabled) return;
     const updateDate = () => setDate(getBusinessDateKey());
@@ -28,7 +39,15 @@ export function ReceivablesNavigationGate({ owner, actor, email, portfolio, chil
     let stopped = false;
     const controller = new AbortController();
     setRead({ key, status: "loading" }); setSyncStatus("saved");
-    const sync = createNavigationSync({ owner, actor, portfolio, date }, key, { read: readNavigation, save: saveNavigation }, setSyncStatus);
+    const sync = createNavigationSync({ owner, actor, portfolio, date }, key, { read: readNavigation, save: saveNavigation }, setSyncStatus, {
+      canApply: rows => {
+        const editing = document.activeElement?.matches("input,textarea,select,[contenteditable='true']")
+          || document.querySelector("[role='dialog'],dialog[open],details.ar-optional-collection.is-optional[open]");
+        return !editing && Boolean(consumer.current?.canApply(rows));
+      },
+      apply: rows => consumer.current?.apply(rows)
+    });
+    resume.current = sync.resume;
     setRetrySave(() => sync.retry);
     const changed = (event: Event) => {
       const detail = (event as CustomEvent<{ key: string; value: unknown }>).detail;
@@ -37,11 +56,25 @@ export function ReceivablesNavigationGate({ owner, actor, email, portfolio, chil
     window.addEventListener(RECEIVABLES_VIEW_CHANGED, changed);
     window.addEventListener("online", sync.retry);
     window.addEventListener("focus", sync.retry);
+    const refresh = () => { if (!stopped) void sync.refresh(AbortSignal.any([controller.signal, AbortSignal.timeout(25_000)])); };
+    const resumeInteraction = () => { if (!stopped) sync.resume(); };
+    const blur = () => { window.setTimeout(resumeInteraction, 0); };
+    window.addEventListener("focus", refresh); window.addEventListener("online", refresh); window.addEventListener("focusout", blur);
+    window.addEventListener("toggle", resumeInteraction, true);
+    const liveTimer = window.setInterval(refresh, 60_000);
+    const channel = supabase?.channel(`cxc-navigation:${owner}:${actor}:${portfolio}:${date}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "cxc_v21_navigation_cloud", filter: `actor_id=eq.${actor}` }, payload => {
+        const row = payload.new as { user_id?: string; navigation_date?: string; portfolio_id?: string };
+        if (row.user_id === owner && row.navigation_date === date && row.portfolio_id === portfolio) refresh();
+      }).subscribe(state => { if (state === "SUBSCRIBED") refresh(); });
     const timer = window.setInterval(sync.retry, 10_000);
     void sync.start(AbortSignal.any([controller.signal, AbortSignal.timeout(25_000)]))
       .then(() => { if (!stopped) setRead({ key, status: "ready" }); })
       .catch(() => { if (!stopped) setRead({ key, status: "error" }); });
-    return () => { stopped = true; controller.abort(); sync.stop(); window.clearInterval(timer);
+    return () => { stopped = true; controller.abort(); sync.stop(); resume.current = () => {}; window.clearInterval(timer); window.clearInterval(liveTimer);
+      window.removeEventListener("focus", refresh); window.removeEventListener("online", refresh); window.removeEventListener("focusout", blur);
+      window.removeEventListener("toggle", resumeInteraction, true);
+      if (channel) void supabase?.removeChannel(channel);
       window.removeEventListener(RECEIVABLES_VIEW_CHANGED, changed); window.removeEventListener("online", sync.retry); window.removeEventListener("focus", sync.retry); };
   }, [enabled, key, owner, actor, portfolio, date, attempt]);
   if (!enabled) return children;
@@ -49,8 +82,8 @@ export function ReceivablesNavigationGate({ owner, actor, email, portfolio, chil
     {read.key === key && read.status === "error" ? <><p role="alert">No se pudo recuperar tu posición del recorrido.</p><button type="button" onClick={() => setAttempt(value => value + 1)}>Reintentar</button></>
       : <p role="status">Recuperando tu posición del recorrido…</p>}
   </section>;
-  return <>{children}{syncStatus !== "saved" ? <div role="status" style={{ position: "fixed", bottom: 8, right: 12, zIndex: 60, maxWidth: "calc(100vw - 24px)", padding: "6px 10px", background: "#fff", color: "#334155", border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 12 }}>
-    {syncStatus === "saving" ? "Guardando posición…" : syncStatus === "conflict" ? "El recorrido cambió en otro equipo. Recarga para retomarlo."
+  return <NavigationLiveContext.Provider value={liveContext}>{children}{syncStatus !== "saved" ? <div role="status" style={{ position: "fixed", bottom: 8, right: 12, zIndex: 60, maxWidth: "calc(100vw - 24px)", padding: "6px 10px", background: "#fff", color: "#334155", border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 12, pointerEvents: syncStatus === "error" ? "auto" : "none" }}>
+    {syncStatus === "saving" ? "Guardando posición…" : syncStatus === "conflict" || syncStatus === "deferred" ? "Hay un avance de otro equipo. Se aplicará al terminar la gestión actual."
       : <>Posición pendiente de sincronizar. <button type="button" onClick={retrySave}>Reintentar</button></>}
-  </div> : null}</>;
+  </div> : null}</NavigationLiveContext.Provider>;
 }

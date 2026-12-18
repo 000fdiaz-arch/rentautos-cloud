@@ -5,7 +5,7 @@ import React from'react';import{createRoot}from'react-dom/client';import Page fr
 import{ReceivablesNavigationGate}from'./src/pages/receivablesV21/ReceivablesNavigationGate';import'./src/styles.css';
 const params=new URLSearchParams(location.search),isAmbar=params.has('ambar'),actor=isAmbar?'${ambar}':'${jose}',scope=isAmbar?'ambar':'jose',shifts=params.has('shifts');
 const date=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Panama'}).format(new Date()),stamp=new Date().toISOString();
-window.actor=actor;window.writes=[];
+window.actor=actor;window.writes=[];window.managementRequests=[];window.holdManagement=false;
 if(shifts)localStorage.setItem('cxc.v21.preview:'+JSON.stringify(['local',actor+':']),JSON.stringify(scope));
 const clients=['A','B'].flatMap(group=>Array.from({length:9},(_,i)=>({id:group+String(i+1).padStart(2,'0'),unitId:group+String(i+1).padStart(2,'0'),name:'Cliente '+group+(i+1),
  status:shifts?'activo':['taller','libre','custodia','chapisteria','archivado'][i]??'activo',frequency:'monthly',rentAmount:100,balance:shifts?100:0,
@@ -14,7 +14,7 @@ const records=Object.fromEntries(clients.map(r=>[r.id,{status:shifts?'pending':'
  operationalReviewChecks:{unitId:r.unitId,status:r.status,gpsReviewed:true,billingGroupAbsent:r.status==='libre',updatedAt:stamp},dailyContactAttemptsByDate:{[date]:{morning:{result:'contacted',updatedAt:stamp}}}}]));
 createRoot(document.getElementById('root')).render(<div className='cxc-v21-production'><ReceivablesNavigationGate owner='local' actor={actor} portfolio={scope}>
  <Page clients={clients} payments={[]} streetManagementData={records} routePermissions={{isAdmin:shifts,currentUserId:actor}}
- onStreetManagementPersist={v=>{window.writes.push(v);return true}} lateFeeSettings={{active:false,dailyAmount:0,chargeLabel:'Mora',selectedUnits:[]}}/>
+ onStreetManagementPersist={v=>{window.writes.push(v);return window.holdManagement?new Promise(resolve=>window.managementRequests.push({value:v,resolve})):true}} lateFeeSettings={{active:false,dailyAmount:0,chargeLabel:'Mora',selectedUnits:[]}}/>
 </ReceivablesNavigationGate></div>);`;
 const built=await build({stdin:{contents,resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,outdir:'virtual',format:'iife',jsx:'automatic',define:{'import.meta.env':'{"PROD":true,"DEV":false}'},loader:{'.png':'dataurl','.svg':'dataurl'},plugins:[{name:'isolated-navigation',setup(b){
  b.onResolve({filter:/navigationCloudData$/},()=>({path:'navigation',namespace:'fixture'}));
@@ -28,7 +28,7 @@ const built=await build({stdin:{contents,resolveDir:process.cwd(),loader:'tsx'},
  import{DEFAULT_COLLECTOR_PORTFOLIOS}from'./src/pages/receivablesV21/collectorPortfolio';export const useCollectorPortfolios=()=>({status:'ready',data:DEFAULT_COLLECTOR_PORTFOLIOS,revision:1});
  `:`
  export const supabaseUrl='https://fixture.supabase.co',supabaseAnonKey='fixture',isSupabaseConfigured=true;
- export const supabase={channel(){const c={on(){return c},subscribe(){return c}};return c},removeChannel(){return Promise.resolve()}};export const createEphemeralSupabaseClient=()=>null;
+ export const supabase={channel(){const c={on(event,filter,callback){if(filter.table==='cxc_v21_navigation_cloud')(window.navigationSignals??=[]).push(callback);return c},subscribe(){return c}};return c},removeChannel(){return Promise.resolve()}};export const createEphemeralSupabaseClient=()=>null;
  `}));
  }}]});
 const js=built.outputFiles.find(f=>f.path.endsWith('.js')).text,css=built.outputFiles.find(f=>f.path.endsWith('.css')).text;
@@ -64,6 +64,7 @@ async function open(query='',day='18',width=390){
 const wait=(page,unit)=>page.waitForFunction(unit=>document.querySelector('.ar-essential-unit')?.textContent===unit,unit);
 const next=page=>page.getByRole('button',{name:'Siguiente',exact:true}).click();
 const shift=(page,name)=>page.getByRole('button',{name:new RegExp('^Contacto por la '+name.toLowerCase()+':')});
+const signal=page=>page.evaluate(()=>window.navigationSignals.forEach(callback=>callback({new:{user_id:'local',navigation_date:'2026-12-18',portfolio_id:new URLSearchParams(location.search).has('ambar')?'ambar':'jose'}})));
 try{
  const a=await open('', '18',1366);await wait(a.page,'B01');assert.equal(await a.page.locator('.ar-ledger-pagination-status strong').innerText(),'Unidad 1 de 9');
  for(let n=2;n<=7;n++){await next(a.page);await wait(a.page,'B'+String(n).padStart(2,'0'));}
@@ -85,8 +86,43 @@ try{
  failRead=true;const failed=await open();await failed.page.getByText('No se pudo recuperar tu posición del recorrido.',{exact:true}).waitFor();assert.equal(await failed.page.locator('.ar-essential-unit').count(),0);failRead=false;await failed.page.getByRole('button',{name:'Reintentar',exact:true}).click();await wait(failed.page,'B09');
  for(const query of ['', '?ambar']){const tomorrow=await open(query,'19');await wait(tomorrow.page,query?'A01':'B01');assert.equal(await tomorrow.page.locator('.ar-ledger-pagination-status strong').innerText(),'Unidad 1 de 9');}
  assert.equal(rowFor(jose,'morning').value.rowId,'B09');assert.equal(rowFor(ambar,'morning').value.rowId,'A04');
+ // Already-open screens follow automatically, with no reload or navigation write-back.
+ const sender=await open('', '18',1366),receiver=await open();await wait(sender.page,'B09');await wait(receiver.page,'B09');
+ await sender.page.getByRole('button',{name:'Anterior',exact:true}).click();await wait(sender.page,'B08');await poll(()=>rowFor(jose,'morning').value.rowId==='B08');
+ const beforeLive=requests.filter(r=>r.kind==='/nav/save').length;await signal(receiver.page);await wait(receiver.page,'B08');
+ await new Promise(r=>setTimeout(r,100));assert.equal(requests.filter(r=>r.kind==='/nav/save').length,beforeLive,'Following a remote cursor never echoes an older local position');
+ await receiver.page.evaluate(()=>{window.holdManagement=true});
+ await receiver.page.getByText('Registrar contacto opcional',{exact:true}).click();
+ const note=receiver.page.getByRole('textbox',{name:'Notas de B08',exact:true});await note.fill('Seguimiento de B08 en curso');
+ for(const id of ['B07','B06']){await sender.page.getByRole('button',{name:'Anterior',exact:true}).click();await wait(sender.page,id);await poll(()=>rowFor(jose,'morning').value.rowId===id);await signal(receiver.page);}
+ await receiver.page.getByText('Hay un avance de otro equipo. Se aplicará al terminar la gestión actual.',{exact:true}).waitFor();
+ assert.equal(await receiver.page.locator('.ar-essential-unit').innerText(),'B08');assert.equal(await note.inputValue(),'Seguimiento de B08 en curso');
+ await receiver.page.locator('.ar-essential-client-name').click();await receiver.page.clock.runFor(800);await receiver.page.waitForFunction(()=>window.managementRequests.length===1);
+ await receiver.page.evaluate(()=>window.managementRequests[0].resolve(false));
+ await receiver.page.getByRole('button',{name:'Reintentar guardado',exact:true}).first().waitFor();
+ await signal(receiver.page);assert.equal(await receiver.page.locator('.ar-essential-unit').innerText(),'B08','Failed note save holds the remote cursor');
+ assert.equal(await note.inputValue(),'Seguimiento de B08 en curso');
+ await receiver.page.getByRole('button',{name:'Reintentar guardado',exact:true}).first().click();await receiver.page.waitForFunction(()=>window.managementRequests.length===2);
+ await receiver.page.evaluate(()=>window.managementRequests[1].resolve(true));
+ await receiver.page.waitForFunction(()=>!document.querySelector('.ar-unit-attention'));
+ assert.equal(await receiver.page.locator('.ar-essential-unit').innerText(),'B08','An explicitly open contact form remains open after saving');
+ await receiver.page.getByText('Registrar contacto opcional',{exact:true}).click();await wait(receiver.page,'B06');
+ assert.equal(await receiver.page.evaluate(()=>window.managementRequests[1].value.B08.supportNote),'Seguimiento de B08 en curso');
+ await next(sender.page);await wait(sender.page,'B07');await poll(()=>rowFor(jose,'morning').value.rowId==='B07');
+ await receiver.page.clock.runFor(60000);await wait(receiver.page,'B07');
+ // Changes of search and turn follow too, once the receiving screen is free.
+ await sender.page.getByRole('searchbox',{name:'Buscar unidad o cliente',exact:true}).fill('B03');await sender.page.getByRole('button',{name:'Buscar',exact:true}).click();await wait(sender.page,'B03');
+ await poll(()=>[...records.values()].some(row=>row.key==='view'&&row.value.search==='B03'));await signal(receiver.page);await wait(receiver.page,'B03');
+ assert.equal(await receiver.page.getByRole('searchbox',{name:'Buscar unidad o cliente',exact:true}).inputValue(),'B03');
+ await shift(sender.page,'Mañana').click();await wait(sender.page,'B07');await poll(()=>[...records.values()].some(row=>row.key==='view'&&row.value.search===''));await signal(receiver.page);await wait(receiver.page,'B07');
+ const turnSender=await open('?shifts=1'),turnReceiver=await open('?shifts=1');await wait(turnSender.page,'B07');await wait(turnReceiver.page,'B07');
+ await shift(turnSender.page,'Tarde').click();await wait(turnSender.page,'B01');for(let n=2;n<=4;n++){await next(turnSender.page);await wait(turnSender.page,'B0'+n);}await poll(()=>rowFor(jose,'afternoon').value.rowId==='B04');
+ await signal(turnReceiver.page);await wait(turnReceiver.page,'B04');assert.equal(await shift(turnReceiver.page,'Tarde').getAttribute('aria-pressed'),'true');
+ await shift(turnSender.page,'Noche').click();await wait(turnSender.page,'B01');await next(turnSender.page);await wait(turnSender.page,'B02');await poll(()=>rowFor(jose,'night').value.rowId==='B02');
+ await signal(turnReceiver.page);await wait(turnReceiver.page,'B02');assert.equal(await shift(turnReceiver.page,'Noche').getAttribute('aria-pressed'),'true');
+ assert.equal(await e.page.locator('.ar-essential-unit').innerText(),'A04','Other collectors keep their own cursor');
  // The local fixture may flush an empty snapshot while unmounting; navigation must never change a management record.
- for(const context of browser.contexts())for(const page of context.pages())assert.equal(await page.evaluate(()=>window.writes.filter(value=>Object.keys(value).length).length),0,JSON.stringify(await page.evaluate(()=>({url:location.search,writes:window.writes}))));
+ for(const context of browser.contexts())for(const page of context.pages())if(page!==receiver.page)assert.equal(await page.evaluate(()=>window.writes.filter(value=>Object.keys(value).length).length),0,JSON.stringify(await page.evaluate(()=>({url:location.search,writes:window.writes}))));
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- console.log('PASS actual receivables page on independent desktop/mobile browsers: José B07/B08/B09 and Ambar A04 shared by account; delayed/failed reads cannot upload B01; stale revisions and retry; afternoon/night isolated; next day complete portfolios from zero; no financial writes.');
+ console.log('PASS actual desktop/mobile workspaces: live cursor/search/turn updates without reload or echo; typing, pending save and failed save retain B08 and its note; newest deferred position applied only after retry succeeds; polling fallback, account isolation and daily reset; fixture management saves only.');
 }finally{await browser.close();}
