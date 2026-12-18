@@ -11,17 +11,18 @@ export function useManagementDraft() {
   useSyncExternalStore(store?.subscribe ?? (() => () => {}), store?.revision ?? (() => 0));
   return store;
 }
-export function useManagementDraftSection(key: string, value: DraftSection, ready: boolean, restore: (value: unknown) => void) {
+export function useManagementDraftSection(key: string, value: DraftSection, ready: boolean, restore: (value: unknown) => boolean | void) {
   const store = useManagementDraft(), activity = useManagementActivity(), latest = useRef({ value, ready, restore }); latest.current = { value, ready, restore };
   const initialized = useRef(false);
   useLayoutEffect(() => {
     if (!store || !latest.current.ready) return;
+    if (store.recovery && !store.hasRecovered("workspace") && key !== "workspace") return;
     store.setGeneration(activity?.generation() ?? null);
     const original = store.recovery?.data.sections[key];
     const saved = original && !store.hasRecovered(key) ? original : !initialized.current && store.sections[key]?.pending ? store.sections[key] : null;
     initialized.current = true;
     if (saved) {
-      latest.current.restore(saved.value); store.recovered(key); return;
+      if (latest.current.restore(saved.value) !== false) store.recovered(key); return;
     }
     store.update(key, latest.current.value);
   });
@@ -91,17 +92,18 @@ export function ManagementDraftGate({ owner, actor, portfolio, children }: Draft
   };
   void revision;
   return <Context.Provider value={store}>{children}
-    {phase !== "active" ? <div className="cxc-draft-overlay"><section className="cxc-draft-dialog" role="dialog" aria-modal="true" aria-label="Retomar gestión pendiente" data-cxc-draft-recovery>
+    {phase !== "active" || store.recoveryError ? <div className="cxc-draft-overlay"><section className="cxc-draft-dialog" role="dialog" aria-modal="true" aria-label="Retomar gestión pendiente" data-cxc-draft-recovery>
       <h2>{phase === "loading" ? "Comprobando gestiones pendientes…" : "Gestiones pendientes guardadas"}</h2>
       {phase === "choose" ? <p>Puedes retomar los cambios y formularios que dejaste abiertos. Las rutas pendientes se recuperan para revisarlas antes de enviarlas.</p> : null}
       {readError ? <p role="alert">{readError}</p> : null}
-      {choices.map(row => <article key={row.id} className="cxc-draft-choice"><strong>{preview(row)}</strong><small>{new Date(row.updatedAt).toLocaleString("es-PA")}</small>
+      {store.recoveryError ? <p role="alert">{store.recoveryError}</p> : null}
+      {(store.recoveryError && store.latest ? [store.latest] : choices).map(row => <article key={row.id} className="cxc-draft-choice"><strong>{preview(row)}</strong><small>{new Date(row.updatedAt).toLocaleString("es-PA")}</small>
         <details><summary>Ver cambios guardados</summary><dl>{describeManagementDraft(row).map((field,index) => <div key={index}><dt>{field.label}</dt><dd>{field.value}</dd></div>)}</dl></details>
         {clearedChoice === row.id ? <p role="alert">Esta cartera se limpió mientras la gestión estaba cerrada. El borrador se conservó. Revisa los cambios antes de retomarlos sobre la cartera actual.</p> : null}
-        <button type="button" disabled={resuming} onClick={() => void resume(row)}>{resuming ? "Recuperando…" : clearedChoice === row.id ? "Retomar sobre la cartera actual" : "Retomar gestión"}</button>
+        <button type="button" disabled={resuming || Boolean(store.recoveryError)} onClick={() => void resume(row)}>{resuming ? "Recuperando…" : clearedChoice === row.id ? "Retomar sobre la cartera actual" : "Retomar gestión"}</button>
       </article>)}
-      {phase === "choose" ? <div className="cxc-draft-actions">{readError ? <button type="button" onClick={() => { setPhase("loading"); setAttempt(v => v + 1); }}>Reintentar</button> : null}
-        <button type="button" onClick={() => { store.enable(); setPhase("active"); }}>Continuar sin retomar</button></div> : null}
+      {phase === "choose" || store.recoveryError ? <div className="cxc-draft-actions">{readError ? <button type="button" onClick={() => { setPhase("loading"); setAttempt(v => v + 1); }}>Reintentar</button> : null}
+        <button type="button" onClick={() => { if (store.recoveryError) store.deferRecovery(); else store.enable(); setPhase("active"); }}>Continuar sin retomar</button></div> : null}
     </section></div> : <aside className="cxc-draft-status" aria-live="polite">
       {store.error ? <span role="alert">{store.error}</span> : store.pending ? <span>{backupError ? "Borrador guardado en este equipo. Respaldo en la cuenta pendiente." : "Cambios pendientes protegidos."}</span> : null}
       {choices.length ? <button type="button" disabled={store.pending} onClick={() => { setChoices(store.list(choices)); setPhase("choose"); }}>Ver gestiones guardadas</button> : null}

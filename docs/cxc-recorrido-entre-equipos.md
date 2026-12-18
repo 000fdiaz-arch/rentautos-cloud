@@ -87,7 +87,11 @@ la idempotencia, continuidad entre días y el reinicio manual atómico.
 `receivables-v21-management-activity-ui.mjs` verifican el bloqueo por actividad,
 confirmaciones abiertas antes de la edición, guardados fallidos y recuperación,
 aislamiento por cartera, caducidad y rechazo de escrituras anteriores al reinicio.
-Las pruebas `receivables-v21-management-drafts-{model,db,reopen,contact,conflict}.mjs`
+Si el cliente salió de la cartera o la unidad tiene otro cliente, la recuperación
+se detiene antes de aplicar cambios. El borrador permanece guardado y consultable,
+incluso al continuar sin retomarlo; no se asigna al nuevo cliente de esa unidad.
+
+Las pruebas `receivables-v21-management-drafts-{model,db,reopen,contact,conflict,unavailable}.mjs`
 cubren cierre real del navegador antes del guardado, recuperación local sin respaldo
 en línea, formularios desde un equipo independiente, aislamiento entre cobradores,
 cambio de día, conflictos con nuevas teclas durante un guardado y recuperación

@@ -5,7 +5,7 @@ import type { ManagementGeneration } from "./managementActivityData";
 export function createManagementDraftStore(identity: DraftIdentity, changed: () => void, upload: (row: ManagementDraft) => void) {
   let id = newDraftId(), sequence = 0, enabled = false, restored: ManagementDraft | null = null;
   let sections: Record<string, DraftSection> = {}, sources: ManagementDraft["data"]["sources"] = [], generation: ManagementGeneration | null = null;
-  let latest: ManagementDraft | null = null, storageError = "", revision = 0;
+  let latest: ManagementDraft | null = null, storageError = "", recoveryError = "", revision = 0;
   const applied = new Set<string>(), listeners = new Set<() => void>();
   const notify = () => { revision++; changed(); for (const listener of listeners) listener(); };
   const pending = () => Object.values(sections).some(v => v.pending);
@@ -23,6 +23,13 @@ export function createManagementDraftStore(identity: DraftIdentity, changed: () 
     enable: () => { enabled = true; notify(); },
     get pending() { return pending(); }, get error() { return storageError; }, get recovery() { return restored; },
     get latest() { return latest; }, get sections() { return sections; },
+    get recoveryError() { return recoveryError; },
+    rejectRecovery(message: string) { if (recoveryError !== message) { recoveryError = message; notify(); } },
+    deferRecovery() {
+      // Leave the pending writer and its source versions intact for later review.
+      id = newDraftId(); sequence = 0; restored = null; latest = null; sections = {}; sources = [];
+      applied.clear(); recoveryError = ""; enabled = true; notify();
+    },
     setGeneration: (value: ManagementGeneration | null) => { generation = value; },
     update(key: string, section: DraftSection) {
       if (!enabled || restored && !applied.has("workspace") && key !== "workspace") return;
@@ -35,7 +42,7 @@ export function createManagementDraftStore(identity: DraftIdentity, changed: () 
       persist();
     },
     recover(value: ManagementDraft, currentGeneration: ManagementGeneration | null) {
-      id = newDraftId(); sequence = 0; restored = value; applied.clear();
+      id = newDraftId(); sequence = 0; restored = value; applied.clear(); recoveryError = "";
       sections = JSON.parse(JSON.stringify(value.data.sections)); generation = currentGeneration;
       sources = [...new Map([...value.data.sources, { id: value.id, sequence: value.sequence }].map(v => [v.id, v])).values()].slice(-100);
       enabled = true; persist();

@@ -2158,6 +2158,17 @@ function PortfolioReceivablesV21Page({
     pending:workspaceDataPending || Boolean(managementActivity && localCompletion) },
     !readOnly && managementReadReady && contactsReady && fleetUnitsLoaded && paymentsToday.ready && !managementWriteConflict, raw => {
       const saved=raw as ReceivablesWorkspaceDraft; if (!saved?.navigation || !saved.forms || !saved.changes) return;
+      const referenced = [saved.navigation.rowId, ...Object.keys(saved.changes), ...(saved.conflicts ?? []).map(v=>v.clientId),
+        ...(saved.contacts ?? []).map(v=>v.clientId), saved.forms.managementRouteDraft?.clientId,
+        saved.forms.fieldManagementModalClientId, saved.forms.unitStatusRowId,
+        ...(saved.forms.isAddPublishedRouteOpen ? [saved.forms.publishedRouteDraft?.clientId] : []),
+        ...Object.keys(saved.forms.recoveredRoutes ?? {}), ...Object.keys(saved.forms.fieldManagementDraftByClient ?? {}),
+        ...Object.keys(saved.forms.publishedRouteAmountDraftByClient ?? {}), ...Object.keys(saved.forms.publishedRouteCommentDraftByClient ?? {}),
+        ...Object.values(managementDraft?.recovery?.data.sections ?? {}).filter(v=>v.pending).map(v=>v.rowId)];
+      if (referenced.some(id=>id && !portfolioClientIds.has(id))) {
+        managementDraft?.rejectRecovery("La unidad cambió de cliente o de cartera. El borrador sigue guardado: puedes revisar y copiar sus datos sin aplicarlos al cliente actual.");
+        return false;
+      }
       const changes={...saved.changes};for(const conflict of saved.conflicts ?? [])changes[conflict.clientId]=[...(changes[conflict.clientId] ?? []),conflict.operation];
       const restored=recoverReceivablesRecords(confirmedManagementRef.current,changes,draftUnitRowsRef.current);
       setDraftFieldConflicts(restored.conflicts);
