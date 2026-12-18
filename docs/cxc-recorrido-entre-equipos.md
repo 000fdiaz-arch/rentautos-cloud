@@ -51,6 +51,18 @@ un identificador y una secuencia propios; un reintento antiguo no sobrescribe un
 versión reciente ni vuelve a abrir una copia terminada. Los borradores están
 separados por propietario, cobrador y cartera, y no caducan al cambiar de día.
 
+Al abrir la aplicación con una sesión autorizada para editar Cuentas por cobrar,
+las copias locales de ese propietario y cobrador, de todas sus carteras, entran
+automáticamente en una cola compartida de respaldo. Esto funciona aunque se abra
+otra pantalla, con el selector de recuperación abierto o al continuar sin retomar
+la gestión. También se revisan al recuperar conexión, volver a la pantalla y en
+los reintentos periódicos. Se conserva el identificador y la secuencia original;
+el respaldo no abre formularios, no adquiere una reserva de gestión ni modifica
+los datos confirmados. Una copia de otro equipo permanece separada. Las versiones
+ya confirmadas no se reenvían en cada intervalo y las respuestas antiguas no
+reemplazan una versión local más reciente. Los cierres pendientes se sincronizan
+para resolver únicamente las versiones de origen que habían recuperado.
+
 Al volver a entrar aparece «Retomar gestión», con la unidad, fecha y los cambios
 guardados. Se recuperan notas, horas incluso incompletas, checks pendientes y
 formularios de ruta, importes, comentarios y estado de unidad. Primero se lee
@@ -91,7 +103,7 @@ Si el cliente salió de la cartera o la unidad tiene otro cliente, la recuperaci
 se detiene antes de aplicar cambios. El borrador permanece guardado y consultable,
 incluso al continuar sin retomarlo; no se asigna al nuevo cliente de esa unidad.
 
-Las pruebas `receivables-v21-management-drafts-{model,db,reopen,contact,conflict,unavailable}.mjs`
+Las pruebas `receivables-v21-management-drafts-{model,db,reopen,contact,conflict,unavailable,autobackup}.mjs`
 cubren cierre real del navegador antes del guardado, recuperación local sin respaldo
 en línea, formularios desde un equipo independiente, aislamiento entre cobradores,
 cambio de día, conflictos con nuevas teclas durante un guardado y recuperación

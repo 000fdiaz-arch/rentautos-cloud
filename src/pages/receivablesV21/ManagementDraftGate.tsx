@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useManagementActivity } from "./ManagementActivityGuard";
 import { createManagementDraftStore, type ManagementDraftStore } from "./managementDraftStore";
-import { draftUnloadBackup, readManagementDrafts, saveManagementDraft } from "./managementDraftData";
+import { readManagementDrafts } from "./managementDraftData";
+import { useManagementDraftBackup } from "./managementDraftBackup";
 import { describeManagementDraft, mergeDraftCopies, readLocalDrafts, writeLocalDraft, type DraftIdentity, type DraftSection, type ManagementDraft } from "./managementDraftModel";
 import "./managementDraft.css";
 
@@ -31,25 +32,12 @@ const errorMessage = (e: unknown) => (e as { message?: string })?.message ?? "No
 export function ManagementDraftGate({ owner, actor, portfolio, children }: DraftIdentity & { children: ReactNode }) {
   const identity = useMemo(() => ({ owner, actor, portfolio }), [owner, actor, portfolio]), activity = useManagementActivity();
   const [revision, setRevision] = useState(0), [phase, setPhase] = useState<"loading" | "choose" | "active">("loading");
-  const [choices, setChoices] = useState<ManagementDraft[]>([]), [readError, setReadError] = useState(""), [backupError, setBackupError] = useState(false);
+  const [choices, setChoices] = useState<ManagementDraft[]>([]), [readError, setReadError] = useState("");
   const [attempt, setAttempt] = useState(0), [resuming, setResuming] = useState(false), [clearedChoice, setClearedChoice] = useState<string | null>(null);
   const phaseRef = useRef(phase); phaseRef.current = phase;
-  const pending = useRef(new Map<string, ManagementDraft>()), uploading = useRef(false), stopped = useRef(false), timer = useRef(0);
-  const pumpRef = useRef<() => void>(() => {}), activityRef = useRef(activity); activityRef.current = activity;
-  const store = useMemo(() => createManagementDraftStore(identity, () => setRevision(v => v + 1), row => {
-    pending.current.set(row.id, row); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => pumpRef.current(), 500);
-  }), [identity]);
-  pumpRef.current = () => {
-    if (uploading.current || stopped.current || !pending.current.size) return;
-    uploading.current = true;
-    void (async () => {
-      try { while (!stopped.current && pending.current.size) {
-        const row = pending.current.values().next().value!; pending.current.delete(row.id);
-        try { const saved = await saveManagementDraft(row); writeLocalDraft(saved); if (!stopped.current) setBackupError(false); }
-        catch { if (!pending.current.has(row.id)) pending.current.set(row.id, row); if (!stopped.current) setBackupError(true); break; }
-      } } finally { uploading.current = false; }
-    })();
-  };
+  const backup = useManagementDraftBackup(owner, actor), backupError = backup?.error ?? false, backupRevision = backup?.revision() ?? 0;
+  const activityRef = useRef(activity); activityRef.current = activity;
+  const store = useMemo(() => createManagementDraftStore(identity, () => setRevision(v => v + 1), row => backup?.enqueue(row)), [identity, backup]);
   useEffect(() => {
     let closed = false; const controller = new AbortController();
     let local: ManagementDraft[] = [];
@@ -57,25 +45,17 @@ export function ManagementDraftGate({ owner, actor, portfolio, children }: Draft
     catch { setReadError("No se pudo leer el respaldo de este equipo."); }
     void readManagementDrafts(identity, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])).then(remote => {
       if (closed) return;
-      for (const row of remote) { try { writeLocalDraft(row); } catch { /* Keep the cloud recovery available. */ } }
-      const found = mergeDraftCopies([...local, ...remote]); setChoices(found); setReadError("");
+      for (const row of remote) { backup?.acknowledge(row); try { writeLocalDraft(row); } catch { /* Keep the cloud recovery available. */ } }
+      let currentLocal = local; try { currentLocal = readLocalDrafts(identity); } catch { /* Retain the first local read. */ }
+      const found = mergeDraftCopies([...local, ...currentLocal, ...remote]); setChoices(found); setReadError("");
       if (phaseRef.current !== "active") { if (found.length) setPhase("choose"); else { store.enable(); setPhase("active"); } }
     }).catch(e => { if (!closed) { setReadError(errorMessage(e)); if (phaseRef.current !== "active") setPhase("choose"); } });
     return () => { closed = true; controller.abort(); };
-  }, [identity, store, attempt]);
-  useEffect(() => {
-    stopped.current = false; const unload = draftUnloadBackup();
-    const flush = () => { store.flush(); pumpRef.current(); for (const row of pending.current.values()) unload.send(row); if (store.latest) unload.send(store.latest); };
-    const wake = () => pumpRef.current();
-    const visibility = () => { if (document.visibilityState === "hidden") flush(); };
-    const retry = window.setInterval(wake, 15_000);
-    window.addEventListener("pagehide", flush); window.addEventListener("online", wake); window.addEventListener("focus", wake); document.addEventListener("visibilitychange", visibility);
-    return () => { flush(); stopped.current = true; window.clearInterval(retry); window.clearTimeout(timer.current); unload.dispose();
-      window.removeEventListener("pagehide", flush);window.removeEventListener("online", wake);window.removeEventListener("focus", wake);document.removeEventListener("visibilitychange", visibility); };
-  }, [store]);
+  }, [identity, store, attempt, backup]);
+  useEffect(() => () => { store.flush(); backup?.flush(); }, [store, backup]);
   useEffect(()=>{
     try{const available=store.list(choices);if(available.map(v=>`${v.id}:${v.sequence}`).join()!==choices.map(v=>`${v.id}:${v.sequence}`).join())setChoices(available);}catch{/* A storage failure must not erase the visible recovery choices. */}
-  },[revision,store]);
+  },[revision,store,backupRevision]);
   const resume = async (row: ManagementDraft) => {
     setResuming(true);
     try {
@@ -95,6 +75,8 @@ export function ManagementDraftGate({ owner, actor, portfolio, children }: Draft
     {phase !== "active" || store.recoveryError ? <div className="cxc-draft-overlay"><section className="cxc-draft-dialog" role="dialog" aria-modal="true" aria-label="Retomar gestión pendiente" data-cxc-draft-recovery>
       <h2>{phase === "loading" ? "Comprobando gestiones pendientes…" : "Gestiones pendientes guardadas"}</h2>
       {phase === "choose" ? <p>Puedes retomar los cambios y formularios que dejaste abiertos. Las rutas pendientes se recuperan para revisarlas antes de enviarlas.</p> : null}
+      {phase === "choose" ? <p>Los borradores de este equipo se respaldan automáticamente al tener conexión, aunque no los retomes.</p> : null}
+      {backupError ? <p role="status">Respaldo pendiente. Los cambios siguen guardados en este equipo y se reintentará automáticamente.</p> : null}
       {readError ? <p role="alert">{readError}</p> : null}
       {store.recoveryError ? <p role="alert">{store.recoveryError}</p> : null}
       {(store.recoveryError && store.latest ? [store.latest] : choices).map(row => <article key={row.id} className="cxc-draft-choice"><strong>{preview(row)}</strong><small>{new Date(row.updatedAt).toLocaleString("es-PA")}</small>

@@ -51,6 +51,7 @@ import {
 } from "./cloudData";
 import { flushCloudMirror } from "./cloudMirror";
 import { isSupabaseOnlyMode } from "./persistenceMode";
+import { useAccountManagementDraftBackup } from "./pages/receivablesV21/managementDraftBackup";
 import { analyzeBackupFileContent, type BackupImportReport } from "./backupImport";
 import type { BackupExtraData } from "./autobackup";
 import { canEditScreen, canViewScreen, type AppPermissions } from "./auth/permissions";
@@ -233,6 +234,7 @@ export default function AppShell({
   }, [canViewClients, canViewControlUnits, canViewPayments, canViewReceivables, canViewRouteSearch, canViewSettingsPage]);
   // Shared dataset mode: when a data owner is configured, all roles work on that same owner dataset.
   const cloudDataUserId = effectiveOwnerUserId ?? dataOwnerUserId ?? userId;
+  useAccountManagementDraftBackup(cloudDataUserId, userId, isSupabaseOnlyMode && !isReadOnlyReceivables);
   const operatorRouteFilter = routeFilterForOperatorEmail(userEmail);
   const [page, setPage] = useState<AppPage>(() => {
     const requestedPage = appPageFromPathname(window.location.pathname);
