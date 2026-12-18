@@ -15,10 +15,13 @@ export function useRouteMenuAlerts(owner: string | null | undefined, enabled: bo
     if (!activeOwner) return;
     const version = generation.current;
     try {
-      const [items, reports] = await Promise.all([
-        loadCloudActiveRouteItems(activeOwner),
-        loadRoutePaymentReports(activeOwner, { reviewRelevantOnly: true })
-      ]);
+      const items = await loadCloudActiveRouteItems(activeOwner);
+      // A reviewed transfer can receive its receipt on a later day. Keep its
+      // identity for as long as the corresponding publication remains active.
+      const reviewRelevantSince = items.reduce((since, item) => !item.removedAt
+        && Date.parse(item.publishedAt) < Date.parse(since) ? item.publishedAt : since,
+      `${getBusinessDateKey()}T00:00:00-05:00`);
+      const reports = await loadRoutePaymentReports(activeOwner, { reviewRelevantOnly: true, reviewRelevantSince });
       if (version === generation.current) setSnapshot({ owner: activeOwner, items, reports });
     } catch (error) { console.warn("No se pudo actualizar la notificacion de Ruta en calle.", error); }
   });

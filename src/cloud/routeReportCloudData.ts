@@ -119,6 +119,7 @@ export type RoutePaymentReportLoadOptions = {
   pendingCashOnly?: boolean;
   reviewOnly?: boolean;
   reviewRelevantOnly?: boolean;
+  reviewRelevantSince?: string;
 };
 
 export type RoutePaymentReportPage = {
@@ -133,9 +134,10 @@ export async function loadRoutePaymentReports(
   const pendingCashOnly = typeof options === "boolean" ? options : options.pendingCashOnly === true;
   const reviewOnly = typeof options === "boolean" ? false : options.reviewOnly === true;
   const reviewRelevantOnly = typeof options === "boolean" ? false : options.reviewRelevantOnly === true;
+  const reviewRelevantSince = typeof options === "boolean" ? undefined : options.reviewRelevantSince;
   return dedupeLoad(
-    `route-payment-reports:${ownerId}:${pendingCashOnly ? "pending-cash" : reviewOnly ? "review" : reviewRelevantOnly ? "review-relevant" : "all"}`,
-    () => loadRoutePaymentReportsUncached(ownerId, { pendingCashOnly, reviewOnly, reviewRelevantOnly })
+    `route-payment-reports:${ownerId}:${pendingCashOnly ? "pending-cash" : reviewOnly ? "review" : reviewRelevantOnly ? `review-relevant:${reviewRelevantSince ?? getBusinessDateKey()}` : "all"}`,
+    () => loadRoutePaymentReportsUncached(ownerId, { pendingCashOnly, reviewOnly, reviewRelevantOnly, reviewRelevantSince })
   );
 }
 
@@ -146,10 +148,10 @@ async function loadRoutePaymentReportsUncached(ownerId: string, options: RoutePa
       .eq("user_id", ownerId).neq("status", "cancelled").order("reported_at", { ascending: false })
       .order("id").range(offset, offset + PAGE_SIZE - 1);
     if (options.reviewRelevantOnly) {
-      // Today's settled visual reports still identify payments already reviewed
-      // by CxC. The navigation needs that identity just like the Route screen.
-      const businessDayStart = `${getBusinessDateKey()}T00:00:00-05:00`;
-      query = query.or(`status.eq.review,and(bank_confirmed_visually_at.not.is.null,bank_settled_payment_id.is.null),bank_confirmed_visually_at.gte.${businessDayStart}`);
+      // Retain settled visual confirmations throughout active publications,
+      // including decisions and linked receipts from earlier business days.
+      const since = options.reviewRelevantSince ?? `${getBusinessDateKey()}T00:00:00-05:00`;
+      query = query.or(`status.eq.review,and(bank_confirmed_visually_at.not.is.null,bank_settled_payment_id.is.null),bank_confirmed_visually_at.gte.${since}`);
     }
     else if (options.reviewOnly || options.pendingCashOnly) query = query.eq("status", "review");
     if (options.pendingCashOnly) query = query.gt("cash_amount", 0).eq("confirmed_cash_amount", 0);

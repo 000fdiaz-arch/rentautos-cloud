@@ -11,7 +11,7 @@ const styles = fs.readFileSync(path.join(root, "src/styles.css"), "utf8");
 
 assert(shell.includes("useRouteMenuAlerts"), "AppShell debe calcular pagos y custodias aunque Ruta en calle no este abierta.");
 assert(alerts.includes("getRouteMenuAlertCounts"), "El menú comparte las reglas de la pantalla de ruta.");
-assert(alerts.includes('loadRoutePaymentReports(activeOwner, { reviewRelevantOnly: true })'), "El menú necesita también transferencias confirmadas visualmente para coincidir con la revisión de Ruta.");
+assert(alerts.includes('loadRoutePaymentReports(activeOwner, { reviewRelevantOnly: true, reviewRelevantSince })'), "El menú conserva las transferencias revisadas durante toda la publicación activa.");
 assert(alerts.includes('"active_route_items_cloud"'), "La notificacion debe actualizarse con cambios de la ruta.");
 assert(alerts.includes("useRouteDecisionSync"), "El contador se recupera de avisos perdidos igual que Ruta.");
 assert(shell.includes("routeAlertCount={routeMenuAlertCount}"), "AppShell debe entregar el contador de alertas al menu.");

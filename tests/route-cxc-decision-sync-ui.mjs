@@ -62,7 +62,7 @@ const browser = await chromium.launch();
 const findings = [];
 try {
   for (const mode of ['', '?legacy']) {
-    let rows = structuredClone(originals), reports = structuredClone(originalReports), reads = 0, fail = false, invalidAck = false, holdSave, readGate;
+    let rows = structuredClone(originals), reports = structuredClone(originalReports), reads = 0, fail = false, invalidAck = false, holdSave, readGate, businessDay = day;
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const errors = [], writes = [], external = [];
     await context.route('**/*',async route=>{
@@ -80,7 +80,8 @@ try {
           const filter=url.searchParams.get('or');
           if(filter){
             const cutoff=filter.match(/bank_confirmed_visually_at\.gte\.([^,)]+)/)?.[1];
-            assert.equal(cutoff,day+'T00:00:00-05:00','Navigation retains today\'s settled transfers using Panama business midnight');
+            const expectedCutoff=rows.filter(r=>!r.data.removedAt).reduce((since,r)=>Date.parse(r.data.publishedAt)<Date.parse(since)?r.data.publishedAt:since,businessDay+'T00:00:00-05:00');
+            assert.equal(cutoff,expectedCutoff,'Navigation retains settled transfers throughout active route publications');
             selected=selected.filter(r=>r.status==='review'||r.bank_confirmed_visually_at&&(!r.bank_settled_payment_id
               ||cutoff&&Date.parse(r.bank_confirmed_visually_at)>=Date.parse(cutoff)));
           }
@@ -133,6 +134,22 @@ try {
     await card('C34').getByText('$19.00',{exact:true}).waitFor();
     await page.waitForTimeout(250);await navCount(1);
     assert.equal(await pending(1).count(),1);assert.match(await card('C34').innerText(),/Debe pagar más/);
+    // The receipt is still the same reviewed event after midnight and a fresh
+    // mount. An unrelated new payment must continue to need a decision.
+    businessDay='2026-12-15';
+    await page.clock.setSystemTime(new Date(businessDay+'T16:30:00Z'));
+    await page.reload();
+    await page.evaluate(payment=>window.setPayments([payment]),settledReceipt);
+    await pending(1).waitFor();await work(1).click();await navCount(1);
+    await card('C34').waitFor();
+    const newReceipt={...settledReceipt,id:'new-c34',createdAt:businessDay+'T15:00:00Z',dateApplied:businessDay,amountReceived:1,appliedToRent:1};
+    await page.evaluate(payments=>window.setPayments(payments),[settledReceipt,newReceipt]);
+    await pending(2).waitFor();await navCount(2);
+    await page.evaluate(payment=>window.setPayments([payment]),settledReceipt);
+    await pending(1).waitFor();await navCount(1);
+    businessDay=day;await page.clock.setSystemTime(new Date(day+'T16:30:00Z'));
+    await page.evaluate(()=>window.emit('route_payment_reports'));
+    await work(1).waitFor();
     // Another same-origin tab saves through the real CxC client; storage catches
     // it even though no realtime frame is emitted to the viewer.
     const second=await context.newPage();await second.goto('http://route-sync.test/'+mode);
@@ -182,7 +199,7 @@ try {
     await page.evaluate(()=>window.emit('cxc_v21_route_payment_decisions'));
     assert.equal(reads,afterUnmount);assert.equal(await page.evaluate(()=>window.channels.length),0);
     assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-    findings.push({page:mode?'embedded':'standalone',keep:true,edit:true,remove:true,acknowledgedOnly:true,settledReceiptAllocation:true,navigationBadgeMatches:true,crossTab:true,realtime:true,concurrentReadCatchup:true,missedEventFallback:true,hiddenOfflinePaused:true,cleanup:true,reads});
+    findings.push({page:mode?'embedded':'standalone',keep:true,edit:true,remove:true,acknowledgedOnly:true,settledReceiptAllocation:true,reviewedReceiptAfterMidnight:true,newPaymentAfterReview:true,navigationBadgeMatches:true,crossTab:true,realtime:true,concurrentReadCatchup:true,missedEventFallback:true,hiddenOfflinePaused:true,cleanup:true,reads});
     await context.close();
   }
   await fs.mkdir('artifacts',{recursive:true});
