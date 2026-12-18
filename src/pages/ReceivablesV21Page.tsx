@@ -4,7 +4,8 @@ import "./receivablesV21/receivablesResponsive.css";
 import "./receivablesV21/receivablesSingleUnit.css";
 import { COLLECTION_CONTACT_FILTER_LABELS, collectionContactOverview, paymentsTodayByClient, resolveDailyContactAttempts, type CollectionContactFilter } from "./receivablesV21/collectionContactSummary";
 import { unitAttention } from "./receivablesV21/unitAttention";
-import { readReceivablesSelection, readReceivablesViewValue, writeReceivablesViewValue } from "./receivablesV21/receivablesViewStorage";
+import { readReceivablesSelection, readReceivablesViewValue, receivablesViewKey, writeReceivablesViewValue } from "./receivablesV21/receivablesViewStorage";
+import { ReceivablesNavigationGate } from "./receivablesV21/ReceivablesNavigationGate";
 import { reconcileUnitSelection } from "./receivablesV21/singleUnitNavigation";
 import { routePublicationConfirmation } from "./receivablesV21/routePublicationConfirmation";
 import { clearConfirmedManagement } from "./receivablesV21/clearManagementData";
@@ -516,9 +517,11 @@ export default function ReceivablesV21Page(props: Props) {
     <div className="ar-empty-results" role="status"><strong>No tienes una cartera asignada</strong><span>Solicita al administrador que revise la asignación de tu usuario.</span></div>
   </section>;
   return <RoutePaymentReviewGate owner={props.dataOwnerUserId} identity={identity} scope={scope} config={portfolioConfig} admin={isAdmin} readOnly={props.readOnly} reviewRead={reviewRead}>
+    <ReceivablesNavigationGate owner={props.dataOwnerUserId} actor={routePermissions?.currentUserId} email={routePermissions?.currentUserEmail} portfolio={scope}>
     <PortfolioReceivablesV21Page key={`${identity}:${props.dataOwnerUserId ?? "local"}:${scope}:${portfolios.revision}`} {...props}
     clients={clients} payments={payments} portfolioScope={scope} portfolioConfig={portfolioConfig} portfolioRevision={portfolios.revision} onOrganizePortfolios={canOrganize ? () => setOrganizing({ status: "loading", groups: [], attempt: 0 }) : undefined}
     onPortfolioChange={value => { writeReceivablesViewValue(previewKey, value); setPreview({ key: previewKey, scope: value }); }} />
+    </ReceivablesNavigationGate>
   </RoutePaymentReviewGate>;
 }
 
@@ -543,7 +546,7 @@ function PortfolioReceivablesV21Page({
   onPortfolioChange
 }: Props & { portfolioScope: PortfolioScope; portfolioConfig: CollectorPortfolios; portfolioRevision: number; onPortfolioChange: (scope: PortfolioScope) => void; onOrganizePortfolios?: () => void }) {
   const [now, setNow] = useState<Date>(() => new Date());
-  const viewStorageKey = `cxc.v21.view:${JSON.stringify([dataOwnerUserId ?? "local", routePermissions?.currentUserId ?? "", routePermissions?.currentUserEmail ?? "", portfolioScope, getBusinessDateKey(now)])}`;
+  const viewStorageKey = receivablesViewKey(dataOwnerUserId, routePermissions?.currentUserId, routePermissions?.currentUserEmail, portfolioScope, getBusinessDateKey(now));
   const [savedView, setSavedView] = useState(() => {
     const value = readReceivablesViewValue(viewStorageKey) as { search?: unknown; contactFilter?: unknown } | null;
     return {

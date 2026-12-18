@@ -1,5 +1,10 @@
 import type { UnitSelection } from "./singleUnitNavigation";
 
+export const RECEIVABLES_VIEW_CHANGED = "rentautos:cxc-navigation-changed";
+
+export const receivablesViewKey = (owner: string | null | undefined, actor: string | undefined, email: string | undefined, portfolio: string, date: string) =>
+  `cxc.v21.view:${JSON.stringify([owner ?? "local", actor ?? "", email ?? "", portfolio, date])}`;
+
 // View keys include the business date, owner, collector, portfolio and turn.
 // Persist on this device across app closures, independently of management records.
 export function readReceivablesViewValue(key: string): unknown {
@@ -21,13 +26,14 @@ export function readReceivablesViewValue(key: string): unknown {
   }
 }
 
-export function writeReceivablesViewValue(key: string, value: unknown): void {
+export function writeReceivablesViewValue(key: string, value: unknown, notify = true): void {
   try {
     localStorage.setItem(key, JSON.stringify(value));
     sessionStorage.removeItem(key);
   } catch {
     try { sessionStorage.setItem(key, JSON.stringify(value)); } catch { /* Navigation still works without browser storage. */ }
   }
+  if (notify) window.dispatchEvent(new CustomEvent(RECEIVABLES_VIEW_CHANGED, { detail: { key, value } }));
 }
 
 export function receivablesSelectionKey(key: string, group: string): string {

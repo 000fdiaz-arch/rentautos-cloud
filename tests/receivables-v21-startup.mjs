@@ -17,11 +17,15 @@ function App(){
 const built = await build({ stdin: { contents, resolveDir: process.cwd(), loader: "tsx" }, bundle: true, write: false,
   outdir: "virtual-startup", format: "esm", splitting: true, jsx: "automatic", loader: { ".png": "dataurl", ".svg": "dataurl" },
   define: { "import.meta.env": '{"PROD":true,"DEV":false}' }, plugins: [{ name: "isolated-startup", setup(builder) {
+    builder.onResolve({ filter: /navigationCloudData$/ }, () => ({ path: "navigation", namespace: "fixture" }));
     builder.onResolve({ filter: /routePaymentReviewData$/ }, () => ({ path: "reviews", namespace: "fixture" }));
     builder.onResolve({ filter: /lib\/supabase$/ }, () => ({ path: "supabase", namespace: "fixture" }));
     builder.onResolve({ filter: /cloud\/cloudClient$/ }, () => ({ path: "client", namespace: "fixture" }));
     builder.onResolve({ filter: /cloudData$/ }, () => ({ path: "data", namespace: "fixture" }));
-    builder.onLoad({ filter: /.*/, namespace: "fixture" }, ({ path: file }) => ({ resolveDir: process.cwd(), contents: file === "reviews" ? `
+    builder.onLoad({ filter: /.*/, namespace: "fixture" }, ({ path: file }) => ({ resolveDir: process.cwd(), contents: file === "navigation" ? `
+      export async function readNavigation(){return []}
+      export async function saveNavigation(context,key,value,revision){return {saved:true,row:{key,value,revision:revision+1}}}
+    ` : file === "reviews" ? `
       export function readRoutePaymentReviews(owner,signal){return new Promise((resolve,reject)=>window.reviewReads.push({owner,signal,resolve,reject}))}
       export async function saveRoutePaymentDecision(){window.writes.push('decision');throw Error('Unexpected write')}
     ` : file === "supabase" ? `
