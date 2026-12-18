@@ -86,8 +86,8 @@ try{
    else if(number<101)await next.click();
   }
   assert.equal(await next.isDisabled(),true);assert.equal(await page.locator('.ar-essential-unit').count(),1);
-  await shift('Mañana').click();await wait('A01');
-  await find('A101');await wait('A101');await shift('Mañana').click();await wait('A01');
+  await shift('Mañana').click();await wait('A101');
+  await find('A101');await wait('A101');await shift('Mañana').click();await wait('A101');
   assert.equal(await search.inputValue(),'');
   await shift('Tarde').click();await wait('A09');
   assert.equal(await page.locator('.ar-ledger-pagination-status strong').innerText(),'Unidad 1 de 4');
@@ -110,11 +110,11 @@ try{
   index=await startCheck('Noche','A09');await respond(index);await wait('A101');
   index=await startCheck('Noche','A101');await respond(index);
   await page.getByText('No hay pendientes de Noche',{exact:true}).waitFor();
-  await page.evaluate(()=>window.fixture.remount());await wait('A01');
+  await page.evaluate(()=>window.fixture.remount());await page.getByText('No hay pendientes de Noche',{exact:true}).waitFor();
   await page.waitForFunction(()=>!document.querySelectorAll('.ar-contact-counter')[2].disabled);
   await shift('Noche').click();await page.getByText('No hay pendientes de Noche',{exact:true}).waitFor();
-  await shift('Mañana').click();await wait('A01');
-  assert.equal(await page.locator('.ar-ledger-pagination-status strong').innerText(),'Unidad 1 de 101');
+  await shift('Mañana').click();await wait('A101');
+  assert.equal(await page.locator('.ar-ledger-pagination-status strong').innerText(),'Unidad 101 de 101');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
   await page.close();console.log(`PASS ${width}px: A01→A101 completos en Mañana; Tarde/Noche solo pendientes; Contactado con deuda excluido; pagos, checks guardados, error/reintento, fin vacío, recarga y carteras aisladas.`);

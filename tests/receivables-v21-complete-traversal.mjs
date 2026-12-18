@@ -73,6 +73,8 @@ try {
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     fs.mkdirSync("artifacts", { recursive: true });
     await page.screenshot({ path: "artifacts/cxc-recorrido-completo-" + width + ".png" });
+    // Each viewport starts a fresh traversal; refresh persistence has its own fixture.
+    await page.evaluate(() => sessionStorage.clear());
   }
 
   await page.goto("http://127.0.0.1:5174/complete-traversal"); await waitUnit("C02");

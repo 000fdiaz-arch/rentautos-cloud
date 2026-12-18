@@ -21,6 +21,7 @@ import type { ClientTenureProfile } from "./receivablesPriority";
 import type { ClientPaymentToday } from "./collectionContactSummary";
 import type { WeeklyRentSummary } from "./weeklyRentSummary";
 import { reconcileUnitSelection, type UnitSelection } from "./singleUnitNavigation";
+import { readReceivablesSelection, receivablesSelectionKey, writeReceivablesViewValue } from "./receivablesViewStorage";
 import { normalizeReviewValue, operationalReviewProgress } from "./operationalReview";
 import {
   COLLECTION_CUT_OPTIONS,
@@ -59,6 +60,8 @@ type Props = {
   selectedHistoryRows: ReceivablesHistoryRow[];
   rows: ReceivableRow[];
   navigationGroupKey?: string;
+  navigationStorageKey?: string;
+  navigationReady?: boolean;
   navigationGroupLabel?: string;
   navigationTarget?: { id: string; request: number } | null;
   emptyState?: { title: string; description: string; actionLabel: string };
@@ -184,6 +187,8 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   selectedHistoryRows,
   rows,
   navigationGroupKey = "all",
+  navigationStorageKey,
+  navigationReady = true,
   navigationGroupLabel,
   navigationTarget,
   emptyState,
@@ -243,7 +248,10 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   const [dailyContactAdvance, setDailyContactAdvance] = useState<{ clientId: string; group: string; date: string; shift: DailyContactShift } | null>(null);
   const [reviewAdvance, setReviewAdvance] = useState<{ clientId: string; unitId: string; status: string; group: string } | null>(null);
   const rowIds = useMemo(() => rows.map(row => row.id), [rows]);
-  const [selection, setSelection] = useState<UnitSelection>(() => ({ group: navigationGroupKey, rowId: rowIds[0] ?? null, rowIds }));
+  const [selection, setSelection] = useState<UnitSelection>(() => navigationTarget
+    ? { group: navigationGroupKey, rowId: rowIds.includes(navigationTarget.id) ? navigationTarget.id : rowIds[0] ?? null, rowIds }
+    : readReceivablesSelection(navigationStorageKey, navigationGroupKey)
+      ?? { group: navigationGroupKey, rowId: rowIds[0] ?? null, rowIds });
   const [appliedNavigationTarget, setAppliedNavigationTarget] = useState(navigationTarget);
   const requestedRowId = navigationTarget !== appliedNavigationTarget && navigationTarget && rowIds.includes(navigationTarget.id)
     ? navigationTarget.id : null;
@@ -254,7 +262,7 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
     setReviewAdvance(null);
   }
   const keepCurrent = selection.rowId && unitAttentionByClient?.get(selection.rowId)?.blocked && rowIds.includes(selection.rowId);
-  const currentSelection = requestedRowId
+  const currentSelection = !navigationReady && selection.group === navigationGroupKey ? selection : requestedRowId
     ? { group: navigationGroupKey, rowId: requestedRowId, rowIds }
     : pinnedUnitId && selection.rowId !== pinnedUnitId && rowIds.includes(pinnedUnitId)
     ? { group: navigationGroupKey, rowId: pinnedUnitId, rowIds }
@@ -264,7 +272,14 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   const currentRowIndex = Math.max(0, rows.findIndex(row => row.id === currentSelection.rowId));
   const visibleRows = rows.slice(currentRowIndex, currentRowIndex + 1);
   const attention = visibleRows[0] ? unitAttentionByClient?.get(visibleRows[0].id) : undefined;
-  useEffect(() => { onVisibleUnitChange?.(visibleRows[0]?.id ?? null, visibleRows[0]?.unitId); }, [visibleRows[0]?.id, visibleRows[0]?.unitId, onVisibleUnitChange]);
+  useEffect(() => {
+    if (navigationReady) onVisibleUnitChange?.(visibleRows[0]?.id ?? null, visibleRows[0]?.unitId);
+  }, [navigationReady, visibleRows[0]?.id, visibleRows[0]?.unitId, onVisibleUnitChange]);
+  useEffect(() => {
+    if (navigationReady && navigationStorageKey && rowIds.length && currentSelection.rowId) {
+      writeReceivablesViewValue(receivablesSelectionKey(navigationStorageKey, navigationGroupKey), currentSelection);
+    }
+  }, [navigationReady, navigationStorageKey, navigationGroupKey, rowIds.length, currentSelection]);
   const stableOnSelectDetail = useStableEvent(onSelectDetail);
   const stableOnEditUnitStatus = useStableEvent((row: ReceivableRow) => onEditUnitStatus?.(row));
   const stableOnCollectionCutStatusChange = useStableEvent((cutKey: CollectionCutKey, clientId: string, nextStatus: string) => {
