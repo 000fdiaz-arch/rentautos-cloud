@@ -74,7 +74,9 @@ try {
     fs.mkdirSync("artifacts", { recursive: true });
     await page.screenshot({ path: "artifacts/cxc-recorrido-completo-" + width + ".png" });
     // Each viewport starts a fresh traversal; refresh persistence has its own fixture.
-    await page.evaluate(() => sessionStorage.clear());
+    await page.evaluate(() => {
+      for (const storage of [localStorage, sessionStorage]) for (const key of Object.keys(storage)) if (key.startsWith('cxc.v21.view:')) storage.removeItem(key);
+    });
   }
 
   await page.goto("http://127.0.0.1:5174/complete-traversal"); await waitUnit("C02");

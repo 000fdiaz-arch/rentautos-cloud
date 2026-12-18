@@ -1,9 +1,21 @@
 import type { UnitSelection } from "./singleUnitNavigation";
 
-// Keep each tab's place across refreshes, independently of management records.
+// View keys include the business date, owner, collector, portfolio and turn.
+// Persist on this device across app closures, independently of management records.
 export function readReceivablesViewValue(key: string): unknown {
   try {
-    return JSON.parse(sessionStorage.getItem(key) ?? "null");
+    const raw = localStorage.getItem(key);
+    if (raw !== null) return JSON.parse(raw);
+  } catch {
+    // Fall back to the previous tab-only storage when persistence is unavailable.
+  }
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (raw === null) return null;
+    const value: unknown = JSON.parse(raw);
+    // Keep the current day's place when upgrading from the tab-only version.
+    try { localStorage.setItem(key, raw); sessionStorage.removeItem(key); } catch { /* Use the current session. */ }
+    return value;
   } catch {
     return null;
   }
@@ -11,9 +23,10 @@ export function readReceivablesViewValue(key: string): unknown {
 
 export function writeReceivablesViewValue(key: string, value: unknown): void {
   try {
-    sessionStorage.setItem(key, JSON.stringify(value));
+    localStorage.setItem(key, JSON.stringify(value));
+    sessionStorage.removeItem(key);
   } catch {
-    // Navigation must still work when browser storage is unavailable or full.
+    try { sessionStorage.setItem(key, JSON.stringify(value)); } catch { /* Navigation still works without browser storage. */ }
   }
 }
 

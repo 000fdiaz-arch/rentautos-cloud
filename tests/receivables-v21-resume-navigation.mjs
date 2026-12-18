@@ -42,7 +42,7 @@ try {
     const position = page.locator(".ar-ledger-pagination-status strong");
     const morning = page.getByRole("button", { name: /^Contacto por la mañana:/ });
     const find = async value => { await search.fill(value); await page.getByRole("button", { name: "Buscar", exact: true }).click(); };
-    const storage = () => page.evaluate(() => Object.fromEntries(Object.entries(sessionStorage).filter(([key]) => key.includes(":selection:"))));
+    const storage = () => page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([key]) => key.includes(":selection:"))));
 
     await page.goto("http://127.0.0.1:5174/resume-navigation"); await waitUnit("B01");
     assert.equal(await position.innerText(), "Unidad 1 de 9", "The first daily traversal includes every unit, regardless of its status or previous contact");
@@ -95,7 +95,7 @@ try {
     assert.equal(await position.innerText(), "Unidad 1 de 9");
 
     await page.evaluate(() => {
-      for (const key of Object.keys(sessionStorage)) if (key.includes('cxc.v21.view:')) sessionStorage.setItem(key, '{malformed');
+      for (const key of Object.keys(localStorage)) if (key.includes('cxc.v21.view:')) localStorage.setItem(key, '{malformed');
     });
     await page.reload(); await waitUnit("B01");
     assert.deepEqual(errors, []); assert.deepEqual(external, []);
