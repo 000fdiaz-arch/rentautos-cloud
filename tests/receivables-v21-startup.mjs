@@ -25,6 +25,7 @@ const built = await build({ stdin: { contents, resolveDir: process.cwd(), loader
     builder.onLoad({ filter: /.*/, namespace: "fixture" }, ({ path: file }) => ({ resolveDir: process.cwd(), contents: file === "navigation" ? `
       export async function readNavigation(){return []}
       export async function saveNavigation(context,key,value,revision){return {saved:true,row:{key,value,revision:revision+1}}}
+      export async function completeNavigation(){throw Error('Unexpected local completion')}
     ` : file === "reviews" ? `
       export function readRoutePaymentReviews(owner,signal){return new Promise((resolve,reject)=>window.reviewReads.push({owner,signal,resolve,reject}))}
       export async function saveRoutePaymentDecision(){window.writes.push('decision');throw Error('Unexpected write')}

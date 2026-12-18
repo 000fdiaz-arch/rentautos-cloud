@@ -2,9 +2,9 @@ import { getCloudClient } from "../../cloud/cloudClient";
 
 export async function clearConfirmedManagement(owner: string, date: string, expected: Record<string, unknown>, next: Record<string, unknown>, scope = "all", revision?: number): Promise<Record<string, unknown>> {
   if (scope !== "all" && (!Number.isSafeInteger(revision) || revision! < 1)) throw new Error("Actualiza la distribución antes de limpiar tu cartera.");
-  const { data, error } = await (scope === "all" ? getCloudClient().rpc("clear_cxc_v21_management", {
+  const { data, error } = await (scope === "all" ? getCloudClient().rpc("clear_cxc_v21_management_with_navigation", {
     p_user_id: owner, p_date: date, p_expected: expected, p_next: next
-  }) : getCloudClient().rpc("clear_cxc_v21_portfolio_management", {
+  }) : getCloudClient().rpc("clear_cxc_v21_portfolio_management_with_navigation", {
     p_user_id: owner, p_date: date, p_portfolio: scope, p_revision: revision, p_expected: expected
   }));
   if (error) {

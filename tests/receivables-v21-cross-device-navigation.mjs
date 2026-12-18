@@ -24,6 +24,7 @@ const built=await build({stdin:{contents,resolveDir:process.cwd(),loader:'tsx'},
  async function request(kind,payload,signal){const response=await fetch('/nav/'+kind,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal});if(!response.ok)throw Error('Fixture network failure');return response.json()}
  export const readNavigation=(context,signal)=>request('read',{context},signal);
  export const saveNavigation=(context,key,value,revision)=>request('save',{context,key,value,revision});
+ export const completeNavigation=(context,completion)=>request('complete',{context,completion});
  `:file==='portfolios'?`
  import{DEFAULT_COLLECTOR_PORTFOLIOS}from'./src/pages/receivablesV21/collectorPortfolio';export const useCollectorPortfolios=()=>({status:'ready',data:DEFAULT_COLLECTOR_PORTFOLIOS,revision:1});
  `:`
@@ -33,11 +34,11 @@ const built=await build({stdin:{contents,resolveDir:process.cwd(),loader:'tsx'},
  }}]});
 const js=built.outputFiles.find(f=>f.path.endsWith('.js')).text,css=built.outputFiles.find(f=>f.path.endsWith('.css')).text;
 const body='<meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style><div id="root"></div><script>'+js.replaceAll('</script','<\\/script')+'</script>';
-const browser=await chromium.launch(),records=new Map(),requests=[],errors=[],external=[];
+const browser=await chromium.launch(),records=new Map(),completions=new Set(),requests=[],errors=[],external=[];
 let holdRead=false,heldRead,failRead=false,failSave=false;
 const prefix=c=>JSON.stringify([c.owner,c.actor,c.date,c.portfolio]);
 const id=(c,key)=>prefix(c)+key;
-const rowFor=(actor,turn,date='2026-12-18')=>[...records].find(([key,row])=>key.startsWith(JSON.stringify(['local',actor,date,actor===jose?'jose':'ambar']))&&row.key.endsWith('::'+turn))?.[1];
+const rowFor=(actor,turn,date='1970-01-01')=>[...records].find(([key,row])=>key.startsWith(JSON.stringify(['local',actor,date,actor===jose?'jose':'ambar']))&&row.key.endsWith('::'+turn))?.[1];
 const poll=async predicate=>{const deadline=Date.now()+12000;while(!predicate()){if(Date.now()>deadline)throw Error('Navigation persistence timeout');await new Promise(r=>setTimeout(r,20));}};
 async function open(query='',day='18',width=390){
  const context=await browser.newContext({viewport:{width,height:844},timezoneId:'America/Panama'}),page=await context.newPage();page.setDefaultTimeout(10000);
@@ -53,6 +54,11 @@ async function open(query='',day='18',width=390){
     return route.fulfill({json:rows});
    }
    if(failSave)return route.fulfill({status:503,body:'offline'});
+   if(url.pathname==='/nav/complete'){
+    const finish=payload.completion,token=prefix(c)+finish.id,applied=!completions.has(token);
+    if(applied){completions.add(token);for(const[key,value]of [['view',finish.view],[finish.key,finish.selection]]){const old=records.get(id(c,key));records.set(id(c,key),{key,value,revision:(old?.revision??0)+1});}}
+    return route.fulfill({json:{applied,rows:[...records].filter(([key])=>key.startsWith(prefix(c))).map(([,row])=>row)}});
+   }
    const key=id(c,payload.key),existing=records.get(key);
    if((existing?.revision??0)!==payload.revision)return route.fulfill({json:{saved:false,row:existing}});
    const row={key:payload.key,value:payload.value,revision:payload.revision+1};records.set(key,row);return route.fulfill({json:{saved:true,row}});
@@ -64,7 +70,7 @@ async function open(query='',day='18',width=390){
 const wait=(page,unit)=>page.waitForFunction(unit=>document.querySelector('.ar-essential-unit')?.textContent===unit,unit);
 const next=page=>page.getByRole('button',{name:'Siguiente',exact:true}).click();
 const shift=(page,name)=>page.getByRole('button',{name:new RegExp('^Contacto por la '+name.toLowerCase()+':')});
-const signal=page=>page.evaluate(()=>window.navigationSignals.forEach(callback=>callback({new:{user_id:'local',navigation_date:'2026-12-18',portfolio_id:new URLSearchParams(location.search).has('ambar')?'ambar':'jose'}})));
+const signal=page=>page.evaluate(()=>window.navigationSignals.forEach(callback=>callback({new:{user_id:'local',navigation_date:'1970-01-01',portfolio_id:new URLSearchParams(location.search).has('ambar')?'ambar':'jose'}})));
 try{
  const a=await open('', '18',1366);await wait(a.page,'B01');assert.equal(await a.page.locator('.ar-ledger-pagination-status strong').innerText(),'Unidad 1 de 9');
  for(let n=2;n<=7;n++){await next(a.page);await wait(a.page,'B'+String(n).padStart(2,'0'));}
@@ -84,7 +90,7 @@ try{
  const g=await open('?shifts=1');await wait(g.page,'B06');assert.equal(await shift(g.page,'Tarde').getAttribute('aria-pressed'),'true');await shift(g.page,'Noche').click();await wait(g.page,'B01');await next(g.page);await wait(g.page,'B02');await next(g.page);await wait(g.page,'B03');await poll(()=>rowFor(jose,'night')?.value.rowId==='B03');
  const h=await open('?shifts=1');await wait(h.page,'B03');await shift(h.page,'Mañana').click();await wait(h.page,'B09');
  failRead=true;const failed=await open();await failed.page.getByText('No se pudo recuperar tu posición del recorrido.',{exact:true}).waitFor();assert.equal(await failed.page.locator('.ar-essential-unit').count(),0);failRead=false;await failed.page.getByRole('button',{name:'Reintentar',exact:true}).click();await wait(failed.page,'B09');
- for(const query of ['', '?ambar']){const tomorrow=await open(query,'19');await wait(tomorrow.page,query?'A01':'B01');assert.equal(await tomorrow.page.locator('.ar-ledger-pagination-status strong').innerText(),'Unidad 1 de 9');}
+ for(const query of ['', '?ambar']){const tomorrow=await open(query,'19');await wait(tomorrow.page,query?'A04':'B09');assert.equal(await tomorrow.page.locator('.ar-ledger-pagination-status strong').innerText(),query?'Unidad 4 de 9':'Unidad 9 de 9');}
  assert.equal(rowFor(jose,'morning').value.rowId,'B09');assert.equal(rowFor(ambar,'morning').value.rowId,'A04');
  // Already-open screens follow automatically, with no reload or navigation write-back.
  const sender=await open('', '18',1366),receiver=await open();await wait(sender.page,'B09');await wait(receiver.page,'B09');
@@ -106,23 +112,33 @@ try{
  await receiver.page.evaluate(()=>window.managementRequests[1].resolve(true));
  await receiver.page.waitForFunction(()=>!document.querySelector('.ar-unit-attention'));
  assert.equal(await receiver.page.locator('.ar-essential-unit').innerText(),'B08','An explicitly open contact form remains open after saving');
- await receiver.page.getByText('Registrar contacto opcional',{exact:true}).click();await wait(receiver.page,'B06');
+ await receiver.page.getByText('Registrar contacto opcional',{exact:true}).click();await poll(()=>rowFor(jose,'morning').value.rowId==='B08');await wait(receiver.page,'B08');
  assert.equal(await receiver.page.evaluate(()=>window.managementRequests[1].value.B08.supportNote),'Seguimiento de B08 en curso');
- await next(sender.page);await wait(sender.page,'B07');await poll(()=>rowFor(jose,'morning').value.rowId==='B07');
- await receiver.page.clock.runFor(60000);await wait(receiver.page,'B07');
+ await signal(sender.page);await wait(sender.page,'B08');await next(sender.page);await wait(sender.page,'B09');await poll(()=>rowFor(jose,'morning').value.rowId==='B09');
+ await receiver.page.clock.runFor(60000);await wait(receiver.page,'B09');
  // Changes of search and turn follow too, once the receiving screen is free.
  await sender.page.getByRole('searchbox',{name:'Buscar unidad o cliente',exact:true}).fill('B03');await sender.page.getByRole('button',{name:'Buscar',exact:true}).click();await wait(sender.page,'B03');
  await poll(()=>[...records.values()].some(row=>row.key==='view'&&row.value.search==='B03'));await signal(receiver.page);await wait(receiver.page,'B03');
  assert.equal(await receiver.page.getByRole('searchbox',{name:'Buscar unidad o cliente',exact:true}).inputValue(),'B03');
- await shift(sender.page,'Mañana').click();await wait(sender.page,'B07');await poll(()=>[...records.values()].some(row=>row.key==='view'&&row.value.search===''));await signal(receiver.page);await wait(receiver.page,'B07');
- const turnSender=await open('?shifts=1'),turnReceiver=await open('?shifts=1');await wait(turnSender.page,'B07');await wait(turnReceiver.page,'B07');
+ await shift(sender.page,'Mañana').click();await wait(sender.page,'B09');await poll(()=>[...records.values()].some(row=>row.key==='view'&&row.value.search===''));await signal(receiver.page);await wait(receiver.page,'B09');
+ const turnSender=await open('?shifts=1'),turnReceiver=await open('?shifts=1');await wait(turnSender.page,'B09');await wait(turnReceiver.page,'B09');
  await shift(turnSender.page,'Tarde').click();await wait(turnSender.page,'B01');for(let n=2;n<=4;n++){await next(turnSender.page);await wait(turnSender.page,'B0'+n);}await poll(()=>rowFor(jose,'afternoon').value.rowId==='B04');
  await signal(turnReceiver.page);await wait(turnReceiver.page,'B04');assert.equal(await shift(turnReceiver.page,'Tarde').getAttribute('aria-pressed'),'true');
  await shift(turnSender.page,'Noche').click();await wait(turnSender.page,'B01');await next(turnSender.page);await wait(turnSender.page,'B02');await poll(()=>rowFor(jose,'night').value.rowId==='B02');
  await signal(turnReceiver.page);await wait(turnReceiver.page,'B02');assert.equal(await shift(turnReceiver.page,'Noche').getAttribute('aria-pressed'),'true');
  assert.equal(await e.page.locator('.ar-essential-unit').innerText(),'A04','Other collectors keep their own cursor');
+ await shift(turnSender.page,'Mañana').click();await wait(turnSender.page,'B09');await poll(()=>[...records.values()].some(row=>row.key==='view'&&row.value.contactFilter==='morning'));
+ const finishingA=await open('', '18',1366),finishingB=await open();await wait(finishingA.page,'B09');await wait(finishingB.page,'B09');
+ await finishingA.page.getByRole('searchbox',{name:'Buscar unidad o cliente',exact:true}).fill('B07');await finishingA.page.getByRole('button',{name:'Buscar',exact:true}).click();await wait(finishingA.page,'B07');
+ for(const [page,unit]of [[finishingA.page,'B07'],[finishingB.page,'B09']]){await page.evaluate(()=>{window.holdManagement=true});await page.getByText('Registrar contacto opcional',{exact:true}).click();await page.getByRole('textbox',{name:'Notas de '+unit,exact:true}).fill('Gestión propia de '+unit);await page.locator('.ar-essential-client-name').click();await page.waitForFunction(()=>window.managementRequests.length===1);}
+ const priorFinishes=completions.size;
+ await finishingA.page.evaluate(()=>window.managementRequests[0].resolve(true));await finishingA.page.waitForFunction(()=>!document.querySelector('.ar-unit-attention'));await finishingA.page.getByText('Registrar contacto opcional',{exact:true}).click();await poll(()=>completions.size===priorFinishes+1);
+ await signal(finishingB.page);assert.equal(await finishingB.page.locator('.ar-essential-unit').innerText(),'B09');assert.equal(await finishingB.page.getByRole('textbox',{name:'Notas de B09',exact:true}).inputValue(),'Gestión propia de B09');
+ await finishingB.page.evaluate(()=>window.managementRequests[0].resolve(true));await finishingB.page.waitForFunction(()=>!document.querySelector('.ar-unit-attention'));await finishingB.page.getByText('Registrar contacto opcional',{exact:true}).click();await poll(()=>completions.size===priorFinishes+2);
+ await poll(()=>rowFor(jose,'morning').value.rowId==='B09');await signal(finishingA.page);await wait(finishingA.page,'B09');
+ assert.equal(await finishingA.page.evaluate(()=>window.managementRequests[0].value.B07.supportNote),'Gestión propia de B07');assert.equal(await finishingB.page.evaluate(()=>window.managementRequests[0].value.B09.supportNote),'Gestión propia de B09');
  // The local fixture may flush an empty snapshot while unmounting; navigation must never change a management record.
- for(const context of browser.contexts())for(const page of context.pages())if(page!==receiver.page)assert.equal(await page.evaluate(()=>window.writes.filter(value=>Object.keys(value).length).length),0,JSON.stringify(await page.evaluate(()=>({url:location.search,writes:window.writes}))));
+ for(const context of browser.contexts())for(const page of context.pages())if(![receiver.page,finishingA.page,finishingB.page].includes(page))assert.equal(await page.evaluate(()=>window.writes.filter(value=>Object.keys(value).length).length),0,JSON.stringify(await page.evaluate(()=>({url:location.search,writes:window.writes}))));
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- console.log('PASS actual desktop/mobile workspaces: live cursor/search/turn updates without reload or echo; typing, pending save and failed save retain B08 and its note; newest deferred position applied only after retry succeeds; polling fallback, account isolation and daily reset; fixture management saves only.');
+ console.log('PASS actual desktop/mobile workspaces: live cursor/search/turn updates without reload or echo; typing, pending save and failed save retain work; last confirmed local finish wins; simultaneous independent notes preserved; polling fallback, account isolation and continuity across days; fixture management saves only.');
 }finally{await browser.close();}

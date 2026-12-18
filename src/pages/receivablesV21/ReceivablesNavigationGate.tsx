@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { getBusinessDateKey } from "../../billing";
 import { supabase } from "../../lib/supabase";
 import { isLocalContactCopy } from "./contactCopyMode";
-import { readNavigation, saveNavigation } from "./navigationCloudData";
+import { completeNavigation, readNavigation, saveNavigation } from "./navigationCloudData";
 import { createNavigationSync, type NavigationSyncStatus } from "./navigationSync";
-import { RECEIVABLES_VIEW_CHANGED, receivablesViewKey } from "./receivablesViewStorage";
+import { NAVIGATION_EPOCH, RECEIVABLES_VIEW_CHANGED, receivablesViewKey } from "./receivablesViewStorage";
 import { NavigationLiveContext, type NavigationConsumer } from "./navigationLiveContext";
 
 export function ReceivablesNavigationGate({ owner, actor, email, portfolio, children }: {
   owner?: string | null; actor?: string; email?: string; portfolio: string; children: ReactNode;
 }) {
-  const [date, setDate] = useState(() => getBusinessDateKey());
+  const date = NAVIGATION_EPOCH;
   const key = receivablesViewKey(owner, actor, email, portfolio, date);
   const enabled = Boolean(owner && actor && supabase && !isLocalContactCopy());
   const [read, setRead] = useState({ key: "", status: "loading" });
@@ -28,24 +27,19 @@ export function ReceivablesNavigationGate({ owner, actor, email, portfolio, chil
     resume: () => resume.current()
   }), [key]);
   useEffect(() => {
-    if (!enabled) return;
-    const updateDate = () => setDate(getBusinessDateKey());
-    const timer = window.setInterval(updateDate, 30_000);
-    window.addEventListener("focus", updateDate);
-    return () => { window.clearInterval(timer); window.removeEventListener("focus", updateDate); };
-  }, [enabled]);
-  useEffect(() => {
     if (!enabled || !owner || !actor) return;
     let stopped = false;
     const controller = new AbortController();
     setRead({ key, status: "loading" }); setSyncStatus("saved");
-    const sync = createNavigationSync({ owner, actor, portfolio, date }, key, { read: readNavigation, save: saveNavigation }, setSyncStatus, {
+    const sync = createNavigationSync({ owner, actor, portfolio, date }, key, { read: readNavigation, save: saveNavigation, complete: completeNavigation }, setSyncStatus, {
       canApply: rows => {
         const editing = document.activeElement?.matches("input,textarea,select,[contenteditable='true']")
           || document.querySelector("[role='dialog'],dialog[open],details.ar-optional-collection.is-optional[open]");
         return !editing && Boolean(consumer.current?.canApply(rows));
       },
-      apply: rows => consumer.current?.apply(rows)
+      apply: rows => consumer.current?.apply(rows),
+      completion: () => consumer.current?.completion?.() ?? null,
+      completed: id => consumer.current?.completed?.(id)
     });
     resume.current = sync.resume;
     setRetrySave(() => sync.retry);

@@ -64,7 +64,7 @@ for (const width of [1366, 390]) {
     }
     // Upgrade existing tab-only positions without losing today's work.
     let page = await open(); await wait(page, "B07");
-    await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('cxc.v21.view:')) { sessionStorage.setItem(key, localStorage.getItem(key)); localStorage.removeItem(key); } });
+    await page.evaluate(actor => { for (const key of Object.keys(localStorage)) if (key.startsWith('cxc.v21.view.v2:') && key.includes(actor)) { sessionStorage.setItem(key, localStorage.getItem(key)); localStorage.removeItem(key); } }, actors.jose.id);
     await page.reload(); await wait(page, "B07"); await close(page);
     page = await open(); await wait(page, "B07"); await close(page);
 
@@ -81,13 +81,13 @@ for (const width of [1366, 390]) {
     await page.getByRole("button", { name: /^Contacto por la mañana:/ }).click(); await wait(page, "B07"); await close(page);
 
     for (const [name, actor] of Object.entries(actors)) {
-      page = await open(name, "19"); await wait(page, actor.group + "01");
-      assert.equal(await page.locator(".ar-ledger-pagination-status strong").innerText(), "Unidad 1 de 9");
+      page = await open(name, "19"); await wait(page, actor.group + String(actor.position).padStart(2,"0"));
+      assert.equal(await page.locator(".ar-ledger-pagination-status strong").innerText(), `Unidad ${actor.position} de 9`);
       assert.equal(await page.getByRole("button", { name: /^Contacto por la mañana:/ }).getAttribute("aria-pressed"), "true");
       await close(page);
     }
     assert.deepEqual(errors, []); assert.deepEqual(external, []);
-    console.log(`PASS ${width}px: browser closed/reopened; three collectors isolated; morning/afternoon/night positions; upgrade from session storage; next day restarts each full nine-unit portfolio; no remote writes.`);
+    console.log(`PASS ${width}px: browser closed/reopened; three collectors isolated; morning/afternoon/night positions; session upgrade; calendar changes preserve each position; no remote writes.`);
   } finally {
     await context?.close();
     assert.equal(path.dirname(path.resolve(profile)), path.resolve(os.tmpdir()));

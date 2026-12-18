@@ -1,11 +1,14 @@
 import type { UnitSelection } from "./singleUnitNavigation";
 
 export const RECEIVABLES_VIEW_CHANGED = "rentautos:cxc-navigation-changed";
+export const NAVIGATION_EPOCH = "1970-01-01";
 
-export const receivablesViewKey = (owner: string | null | undefined, actor: string | undefined, email: string | undefined, portfolio: string, date: string) =>
-  `cxc.v21.view:${JSON.stringify([owner ?? "local", actor ?? "", email ?? "", portfolio, date])}`;
+export const receivablesViewKey = (owner: string | null | undefined, actor: string | undefined, email: string | undefined, portfolio: string, _date?: string) =>
+  `cxc.v21.view.v2:${JSON.stringify([owner ?? "local", actor ?? "", email ?? "", portfolio])}`;
+export const receivablesNavigationGroup = (owner: string | null | undefined, portfolio: string, search: string, filter: string) =>
+  `${owner ?? "local"}:${portfolio}:${search}:${filter}`;
 
-// View keys include the business date, owner, collector, portfolio and turn.
+// Navigation survives calendar changes; clearing management explicitly resets it.
 // Persist on this device across app closures, independently of management records.
 export function readReceivablesViewValue(key: string): unknown {
   try {

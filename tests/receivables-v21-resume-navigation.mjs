@@ -77,29 +77,28 @@ try {
     assert(Object.keys(await storage()).length > 0);
     assert.equal(await page.evaluate(() => window.writes.length), 0, "Remembering position must never write management records");
 
-    // Yesterday's position and consultation must never constrain today's first pass.
+    // Calendar changes preserve the current consultation and every traversal cursor.
     await find("B03"); await waitUnit("B03");
     await page.clock.setFixedTime(new Date("2026-12-19T16:00:00Z"));
-    await page.reload(); await waitUnit("B01");
-    assert.equal(await search.inputValue(), "");
-    assert.equal(await position.innerText(), "Unidad 1 de 9");
+    await page.reload(); await waitUnit("B03");
+    assert.equal(await search.inputValue(), "B03");
+    assert.equal(await position.innerText(), "Unidad 1 de 1");
 
-    // The same daily reset applies if the app stays open overnight.
+    // Keeping the app open overnight also preserves the position.
     await find("B07"); await waitUnit("B07");
-    await morning.click(); await waitUnit("B01");
-    for (const id of ['B02','B03','B04','B05','B06','B07']) { await next.click(); await waitUnit(id); }
+    await morning.click(); await waitUnit("B09");
     await find("B03"); await waitUnit("B03");
     await page.clock.setFixedTime(new Date("2026-12-20T16:00:00Z"));
-    await page.clock.runFor(60000); await waitUnit("B01");
-    assert.equal(await search.inputValue(), "");
-    assert.equal(await position.innerText(), "Unidad 1 de 9");
+    await page.clock.runFor(60000); await waitUnit("B03");
+    assert.equal(await search.inputValue(), "B03");
+    assert.equal(await position.innerText(), "Unidad 1 de 1");
 
     await page.evaluate(() => {
-      for (const key of Object.keys(localStorage)) if (key.includes('cxc.v21.view:')) localStorage.setItem(key, '{malformed');
+      for (const key of Object.keys(localStorage)) if (key.includes('cxc.v21.view.v2:')) localStorage.setItem(key, '{malformed');
     });
     await page.reload(); await waitUnit("B01");
     assert.deepEqual(errors, []); assert.deepEqual(external, []);
     await page.close();
   }
-  console.log("PASS José resumes B07 after refresh and when returning to Mañana; first daily traversal includes all units from B01; searches, accounts and days stay isolated; desktop/mobile; no real requests or management writes.");
+  console.log("PASS José resumes B07 after refresh and when returning to Mañana; initial traversal includes every unit from B01; searches/accounts isolated; calendar changes retain the position; desktop/mobile; no real requests or management writes.");
 } finally { await browser.close(); }

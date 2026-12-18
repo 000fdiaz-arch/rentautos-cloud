@@ -1,9 +1,9 @@
 # Recorrido de cobranza entre equipos
 
-La posición se sincroniza con la cuenta autenticada, por propietario, cartera,
-fecha de Panamá y grupo/turno. Se conserva la búsqueda activa y cada recorrido
-de Mañana, Tarde y Noche. La copia del navegador permite actualizar desde la
-versión anterior sin perder el punto del día.
+La posición se sincroniza con la cuenta autenticada, por propietario, cartera y
+grupo/turno. Se conserva la búsqueda activa y cada recorrido de Mañana, Tarde y
+Noche, también al cerrar la aplicación, cambiar de equipo o cambiar de día.
+La migración recupera la última posición guardada por la versión anterior.
 
 Antes de montar la cartera se lee la posición compartida. La lectura manda
 sobre una copia antigua del dispositivo. Las escrituras incluyen la revisión
@@ -18,20 +18,32 @@ del canal. Las revisiones impiden que una respuesta antigua haga retroceder el
 recorrido o que aplicar un cambio remoto vuelva a enviarlo a la nube.
 
 Mientras se escribe, hay un formulario abierto, un guardado o error pendiente,
-o la unidad exige completar una gestión, se conserva la unidad actual. Se guarda
-el avance remoto más reciente y se aplica automáticamente al quedar libre la
-pantalla. Esto incluye búsquedas y turnos, sin recargar ni remontar toda la cartera.
+o la unidad exige completar una gestión, se conserva la unidad actual y sus datos.
+Si el equipo termina una gestión local, confirma su guardado y queda libre, publica
+su posición con prioridad sobre la navegación anterior. Así, cuando ambos equipos
+trabajan, prevalece el que confirma y termina de último. Cada finalización tiene
+un identificador único: repetir una petición cuya respuesta se perdió no permite
+recuperar la prioridad sobre otra gestión posterior. Aplicar una posición remota
+no cuenta como una nueva gestión. Sin una gestión local nueva, al quedar libre se
+aplica el avance remoto más reciente, incluidas búsqueda y turno.
 
-El día siguiente comienza sin los filtros ni posiciones del día anterior y muestra
-toda la cartera desde su primera unidad. Los turnos posteriores mantienen las
-reglas de pendientes y los bloqueos de gestión existentes.
+El recorrido no se reinicia por calendario. Solamente «Limpiar gestión» reinicia
+la cartera correspondiente: Mañana, sin búsqueda ni filtros y desde la primera
+unidad, mostrando todas las unidades. El reinicio se confirma en la misma
+transacción que la limpieza y se sincroniza con los demás equipos cuando quedan
+libres. La limpieza de una cartera no reinicia las otras. Las fechas reales de
+facturación, contacto y pagos conservan sus reglas habituales.
 
 Migraciones: `20261218000100_cxc_navigation_cloud.sql` y
-`20261218000200_cxc_navigation_realtime.sql`. Tabla y funciones separadas
+`20261218000200_cxc_navigation_realtime.sql` y
+`20261218000300_cxc_navigation_completion_and_manual_reset.sql`. Preferencias separadas
 de gestiones, pagos, saldos y rutas. RLS y las RPC limitan lectura/escritura a la
 cuenta autenticada con acceso al propietario; no hay acceso anónimo.
 
 Pruebas: `receivables-v21-navigation-cloud-db.mjs` (SQL aislado) y
 `receivables-v21-cross-device-navigation.mjs` (pantalla real en contextos de
 escritorio y móvil separados, backend de preferencias simulado). Incluyen
-aislamiento, revisiones, lecturas lentas/fallidas, reintentos y reinicio diario.
+aislamiento, revisiones, lecturas lentas/fallidas y reintentos. Las pruebas
+`receivables-v21-navigation-completion-db.mjs` y
+`receivables-v21-navigation-live-state.mjs` verifican la prioridad al terminar,
+la idempotencia, continuidad entre días y el reinicio manual atómico.

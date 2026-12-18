@@ -1,25 +1,29 @@
-import type { NavigationContext, NavigationEntry, NavigationSave } from "./navigationCloudData";
+import type { NavigationCompletion, NavigationCompleted, NavigationContext, NavigationEntry, NavigationSave } from "./navigationCloudData";
 import { writeReceivablesViewValue } from "./receivablesViewStorage";
+import { stableSerialize } from "../../stableSerialize";
 
 export type NavigationSyncStatus = "saved" | "saving" | "error" | "conflict" | "deferred";
 export type NavigationAdapter = {
   read: (context: NavigationContext, signal: AbortSignal) => Promise<NavigationEntry[]>;
   save: (context: NavigationContext, key: string, value: unknown, revision: number) => Promise<NavigationSave>;
+  complete?: (context: NavigationContext, completion: NavigationCompletion) => Promise<NavigationCompleted>;
 };
 
 // Row membership may change when payments load. Only a changed cursor is a move.
 function signature(value: unknown): string {
   const selection = value as { group?: unknown; rowId?: unknown; rowIds?: unknown } | null;
   return selection && Array.isArray(selection.rowIds)
-    ? JSON.stringify([selection.group, selection.rowId]) : JSON.stringify(value);
+    ? JSON.stringify([selection.group, selection.rowId]) : stableSerialize(value);
 }
 
 export function createNavigationSync(context: NavigationContext, storageKey: string, adapter: NavigationAdapter,
   status: (value: NavigationSyncStatus) => void,
-  live?: { canApply: (rows: NavigationEntry[]) => boolean; apply: (rows: NavigationEntry[]) => void }) {
+  live?: { canApply: (rows: NavigationEntry[]) => boolean; apply: (rows: NavigationEntry[]) => void; completion?: () => NavigationCompletion | null; completed?: (id: string) => void }) {
   const known = new Map<string, NavigationEntry>(), pending = new Map<string, unknown>();
   const remote = new Map<string, NavigationEntry>();
   let ready = false, stopped = false, running = false, conflicted = false, refreshing = false, refreshQueued = false;
+  let completion: NavigationCompletion | null = null, completionFailed = false;
+  const completed = new Set<string>();
   const localKey = (key: string) => key === "view" ? storageKey : `${storageKey}:${key}`;
   const receive = (rows: NavigationEntry[]) => {
     for (const row of rows) {
@@ -27,7 +31,14 @@ export function createNavigationSync(context: NavigationContext, storageKey: str
     }
   };
   const resume = () => {
-    if (!ready || stopped || running || pending.size || !live) return;
+    if (!ready || stopped || running || !live) return;
+    const finish = live.completion?.();
+    if (finish && !completed.has(finish.id) && adapter.complete && live.canApply([])) {
+      if (completion?.id !== finish.id) { completion = finish; completionFailed = false; }
+      if (!completionFailed) void pump();
+      return;
+    }
+    if (pending.size || completion) return;
     for (const [key, row] of remote) if (row.revision <= (known.get(key)?.revision ?? 0)) remote.delete(key);
     if (!remote.size) return;
     const rows = [...remote.values()];
@@ -41,10 +52,24 @@ export function createNavigationSync(context: NavigationContext, storageKey: str
     status("saved");
   };
   const pump = async () => {
-    if (!ready || stopped || running) return;
+    if (!ready || stopped || running || completionFailed) return;
     running = true;
     try {
-      while (!stopped && pending.size) {
+      while (!stopped && (completion || pending.size)) {
+        if (completion && adapter.complete) {
+          const finish = completion; status("saving");
+          try {
+            const result = await adapter.complete(context, finish);
+            if (stopped) return;
+            completed.add(finish.id); completion = null;
+            live?.completed?.(finish.id);
+            if (result.applied) {
+              for (const row of result.rows) { known.set(row.key, row); writeReceivablesViewValue(localKey(row.key), row.value, false); }
+              conflicted = false;
+            } else receive(result.rows);
+          } catch { if (!stopped) { completionFailed = true; status("error"); } return; }
+          continue;
+        }
         const [key, value] = pending.entries().next().value!;
         pending.delete(key);
         const previous = known.get(key);
@@ -98,7 +123,7 @@ export function createNavigationSync(context: NavigationContext, storageKey: str
       if (known.has(slot) && signature(known.get(slot)!.value) === signature(value) && !pending.has(slot)) return;
       pending.set(slot, value); void pump();
     },
-    retry: () => { void pump(); },
-    stop: () => { stopped = true; pending.clear(); }
+    retry: () => { completionFailed = false; void pump(); },
+    stop: () => { stopped = true; pending.clear(); completion = null; }
   };
 }

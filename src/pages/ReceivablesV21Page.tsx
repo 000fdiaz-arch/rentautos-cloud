@@ -4,7 +4,7 @@ import "./receivablesV21/receivablesResponsive.css";
 import "./receivablesV21/receivablesSingleUnit.css";
 import { COLLECTION_CONTACT_FILTER_LABELS, collectionContactOverview, paymentsTodayByClient, resolveDailyContactAttempts, type CollectionContactFilter } from "./receivablesV21/collectionContactSummary";
 import { unitAttention } from "./receivablesV21/unitAttention";
-import { readReceivablesSelection, readReceivablesViewValue, receivablesViewKey, writeReceivablesViewValue } from "./receivablesV21/receivablesViewStorage";
+import { readReceivablesSelection, readReceivablesViewValue, receivablesViewKey, receivablesNavigationGroup, writeReceivablesViewValue } from "./receivablesV21/receivablesViewStorage";
 import { ReceivablesNavigationGate } from "./receivablesV21/ReceivablesNavigationGate";
 import { useLiveNavigation } from "./receivablesV21/navigationLiveContext";
 import { reconcileUnitSelection } from "./receivablesV21/singleUnitNavigation";
@@ -548,7 +548,12 @@ function PortfolioReceivablesV21Page({
 }: Props & { portfolioScope: PortfolioScope; portfolioConfig: CollectorPortfolios; portfolioRevision: number; onPortfolioChange: (scope: PortfolioScope) => void; onOrganizePortfolios?: () => void }) {
   const [now, setNow] = useState<Date>(() => new Date());
   const viewStorageKey = receivablesViewKey(dataOwnerUserId, routePermissions?.currentUserId, routePermissions?.currentUserEmail, portfolioScope, getBusinessDateKey(now));
-  const [savedView, setSavedView] = useState(() => {
+  const completionScopeRef = useRef(viewStorageKey); completionScopeRef.current = viewStorageKey;
+  const [localCompletion, setLocalCompletion] = useState<{ id: string; key: string } | null>(null);
+  const completedManagementTokensRef = useRef<Record<string, number>>({});
+  const completionIntentTokensRef = useRef<Record<string, number>>({});
+  const appliedResetRef = useRef((readReceivablesViewValue(viewStorageKey) as { resetId?: string } | null)?.resetId);
+  const [savedView] = useState(() => {
     const value = readReceivablesViewValue(viewStorageKey) as { search?: unknown; contactFilter?: unknown } | null;
     return {
       key: viewStorageKey,
@@ -576,7 +581,8 @@ function PortfolioReceivablesV21Page({
   const [essentialSearch, setEssentialSearch] = useState(savedView.search);
   const [essentialSearchDraft, setEssentialSearchDraft] = useState(savedView.search);
   useEffect(() => {
-    writeReceivablesViewValue(viewStorageKey, { search: essentialSearch, contactFilter: requestedContactFilter });
+    const resetId = (readReceivablesViewValue(viewStorageKey) as { resetId?: string } | null)?.resetId;
+    writeReceivablesViewValue(viewStorageKey, { search: essentialSearch, contactFilter: requestedContactFilter, ...(resetId ? { resetId } : {}) });
   }, [viewStorageKey, essentialSearch, requestedContactFilter]);
   const [essentialPortfolioFilter, setEssentialPortfolioFilter] = useState<EssentialPortfolioFilter>("all");
   const [essentialOperationalFilter, setEssentialOperationalFilter] = useState("all");
@@ -629,16 +635,6 @@ function PortfolioReceivablesV21Page({
   const handleVisibleUnitChange = useCallback((clientId: string | null, unitId?: string) => {
     setVisibleUnitId(clientId); setVisibleUnitCode(unitId ?? null);
   }, []);
-  if (savedView.key !== viewStorageKey) {
-    // A new business day always begins with the complete portfolio from zero.
-    setSavedView({ key: viewStorageKey, search: "", contactFilter: "morning" });
-    setEssentialSearch("");
-    setEssentialSearchDraft("");
-    setContactCounterFilter("morning");
-    setContactNavigationTarget(null);
-    setVisibleUnitId(null);
-    setVisibleUnitCode(null);
-  }
   const [fleetUnits, setFleetUnits] = useState<ControlUnitRow[]>([]);
   const [fleetUnitsLoaded, setFleetUnitsLoaded] = useState(!dataOwnerUserId);
   const [unitStatusTarget, setUnitStatusTarget] = useState<ReceivableRow | null>(null);
@@ -929,6 +925,7 @@ function PortfolioReceivablesV21Page({
     lastQueuedStreetSnapshotRef.current = queueKey;
     streetPersistPendingRef.current = true;
     const saveTokenSnapshot = { ...saveTokenByClientRef.current };
+    const completionScope = completionScopeRef.current;
     const run = async (): Promise<void> => {
       let persisted = false;
       const previousSnapshot = confirmedManagementRef.current;
@@ -954,6 +951,14 @@ function PortfolioReceivablesV21Page({
         }
         confirmedManagementRef.current = confirmed;
         setConfirmedManagement(confirmed);
+        const finishedTokens = Object.keys(saveTokenSnapshot).filter(id => completionIntentTokensRef.current[id] === saveTokenSnapshot[id]
+          && saveTokenByClientRef.current[id] === saveTokenSnapshot[id]
+          && saveTokenSnapshot[id] > (completedManagementTokensRef.current[id] ?? 0)
+          && JSON.stringify(previousSnapshot[id]) !== JSON.stringify(nextSnapshot[id]));
+        for (const id of finishedTokens) completedManagementTokensRef.current[id] = saveTokenSnapshot[id];
+        if (completionScope === completionScopeRef.current && finishedTokens.length) {
+          setLocalCompletion({ id: crypto.randomUUID(), key: completionScope });
+        }
         setManagementSaveErrors(current => {
           const next = { ...current };
           for (const [id, token] of Object.entries(saveTokenSnapshot)) if (saveTokenByClientRef.current[id] === token) delete next[id];
@@ -1661,7 +1666,7 @@ function PortfolioReceivablesV21Page({
           const updatedRecord = buildPendingRouteRecord(previous, removedAt);
           next[clientId] = updatedRecord;
           optimisticStatusByClientRef.current[clientId] = updatedRecord;
-          markClientStatusAsSaving(clientId);
+          markClientStatusAsSaving(clientId, false);
           changedStatus = true;
         }
         return changedStatus ? next : current;
@@ -1688,7 +1693,7 @@ function PortfolioReceivablesV21Page({
         const updatedRecord = buildPendingRouteRecord(previous, nowIso);
         next[clientId] = updatedRecord;
         optimisticStatusByClientRef.current[clientId] = updatedRecord;
-        markClientStatusAsSaving(clientId);
+        markClientStatusAsSaving(clientId, false);
         changedStatus = true;
       }
       return changedStatus ? next : current;
@@ -2063,16 +2068,19 @@ function PortfolioReceivablesV21Page({
     return [...shiftRows, currentPhysicalRow].sort((a,b) => a.unitId.localeCompare(b.unitId, undefined, { numeric: true }));
   }, [essentialRows, contactGroups, pendingContactShift, currentPhysicalRow, currentUnitAttention?.blocked]);
 
-  const navigationBusy = !fleetUnitsLoaded || !collectionsReady || !contactsReady || !paymentsToday.ready
-    || Boolean(currentUnitAttention?.blocked) || workflowTab !== "management"
+  const editingNavigation = !fleetUnitsLoaded || !collectionsReady || !contactsReady || !paymentsToday.ready
+    || workflowTab !== "management"
     || essentialSearchDraft !== essentialSearch || Boolean(selectedDetailRow || unitStatusTarget || fieldManagementModalClientId || managementRouteDraft)
     || isAddPublishedRouteOpen || isClearManagementConfirmOpen || Boolean(isSavingCollectionCut) || isClearingCollectionManagement || isExporting || isExportConfigOpen
     || Object.values(statusSavingByClient).some(Boolean) || Object.values(managementSaveErrors).some(Boolean)
     || Object.values(dailyContactSaveStatesByClient).some(states => Object.values(states).some(state => state === "saving" || state === "error"))
     || JSON.stringify(collectionStatusByClient) !== JSON.stringify(confirmedManagement);
+  const navigationBusy = editingNavigation || Boolean(currentUnitAttention?.blocked);
   useLiveNavigation(viewStorageKey, {
     canApply: rows => {
       const view = rows.find(row => row.key === "view")?.value as { contactFilter?: CollectionContactFilter } | undefined;
+      const reset = (rows.find(row => row.key === "view")?.value as { resetId?: string } | undefined)?.resetId;
+      if (reset && reset !== appliedResetRef.current) return !editingNavigation && !localCompletion;
       return !navigationBusy && (!view?.contactFilter || !filterIsBlocked(view.contactFilter));
     },
     apply: rows => {
@@ -2080,12 +2088,30 @@ function PortfolioReceivablesV21Page({
       const search = typeof view?.search === "string" ? view.search : essentialSearch;
       const filter = view?.contactFilter && (view.contactFilter === "all" || Object.prototype.hasOwnProperty.call(COLLECTION_CONTACT_FILTER_LABELS, view.contactFilter))
         ? view.contactFilter : requestedContactFilter;
-      const group = `${dataOwnerUserId ?? "local"}:${todayDateKey}:${portfolioScope}:${normalizeEssentialFilterValue(search)}:${filter}`;
-      if (search === essentialSearch && filter === requestedContactFilter && !rows.some(row => row.key === `selection:${group}`)) return;
+      const resetId = (view as { resetId?: string } | null)?.resetId;
+      const reset = Boolean(resetId && resetId !== appliedResetRef.current);
+      if (resetId) appliedResetRef.current = resetId;
+      if (reset) {
+        setEssentialPortfolioFilter("all"); setEssentialOperationalFilter("all"); setEssentialManagementFilter("all");
+        setEssentialPriorityLevelFilter("all"); setEssentialPlanFilter("all"); setEssentialInstallmentFilter("all");
+        setEssentialPaymentDaysFilter("all"); setEssentialTenureFilter("all"); setEssentialContactChecklistFilter("all");
+        setExpectedPaymentAlertFilter("none"); setRiskSignalFilter("none"); setCollectionStatusFilter("all"); setWhatsAppContactFilter("all");
+      }
+      const group = receivablesNavigationGroup(dataOwnerUserId, portfolioScope, normalizeEssentialFilterValue(search), filter);
+      if (!reset && search === essentialSearch && filter === requestedContactFilter && !rows.some(row => row.key === `selection:${group}`)) return;
       const saved = readReceivablesSelection(viewStorageKey, group);
       setVisibleUnitId(null); setVisibleUnitCode(null);
       setEssentialSearch(search); setEssentialSearchDraft(search); setContactCounterFilter(filter);
-      setContactNavigationTarget(current => ({ id: saved?.rowId ?? "", request: (current?.request ?? 0) + 1 }));
+      setContactNavigationTarget(current => ({ id: saved?.rowId ?? (reset ? baseRows[0]?.id ?? "" : ""), request: (current?.request ?? 0) + 1 }));
+    },
+    completed: id => setLocalCompletion(current => current?.id === id ? null : current),
+    completion: () => {
+      if (!localCompletion || localCompletion.key !== viewStorageKey || navigationBusy || !currentPhysicalRow) return null;
+      const group = receivablesNavigationGroup(dataOwnerUserId, portfolioScope, normalizeEssentialFilterValue(essentialSearch), contactCounterFilter);
+      const rowIds = contactCounterRows.map(row => row.id);
+      if (!rowIds.includes(currentPhysicalRow.id)) return null;
+      return { id: localCompletion.id, key: `selection:${group}`, view: { search: essentialSearch, contactFilter: contactCounterFilter },
+        selection: { group, rowId: currentPhysicalRow.id, rowIds } };
     }
   });
 
@@ -2098,7 +2124,7 @@ function PortfolioReceivablesV21Page({
       clearFilters();
       setCollectionCutMessage("");
       setContactCounterFilter("morning");
-      const group = `${dataOwnerUserId ?? "local"}:${todayDateKey}:${portfolioScope}::morning`;
+      const group = receivablesNavigationGroup(dataOwnerUserId, portfolioScope, "", "morning");
       const saved = readReceivablesSelection(viewStorageKey, group);
       const rowIds = baseRows.map(row => row.id);
       const id = saved ? reconcileUnitSelection(saved, group, rowIds).rowId : rowIds[0];
@@ -2525,6 +2551,7 @@ function PortfolioReceivablesV21Page({
     if (!row || !hasActiveOperationalClient(row)) return;
     const saveKey = `${clientId}:${todayDateKey}:${shift}`;
     const saveToken = (dailyContactSaveTokenRef.current[saveKey] ?? 0) + 1;
+    const completionScope = completionScopeRef.current;
     dailyContactSaveTokenRef.current[saveKey] = saveToken;
     const previousTimer = dailyContactSavedTimerRef.current[saveKey];
     if (previousTimer) window.clearTimeout(previousTimer);
@@ -2541,6 +2568,7 @@ function PortfolioReceivablesV21Page({
       const saved = await saveCloudDailyContactAttempt(dataOwnerUserId, clientId, todayDateKey, shift, result);
       if (dailyContactSaveTokenRef.current[saveKey] !== saveToken) return;
       applyDailyContactCloudAttempt(saved);
+      if (completionScope === completionScopeRef.current) setLocalCompletion({ id: crypto.randomUUID(), key: completionScope });
       setDailyContactSaveState(clientId, shift, "saved");
       dailyContactSavedTimerRef.current[saveKey] = window.setTimeout(() => {
         if (dailyContactSaveTokenRef.current[saveKey] !== saveToken) return;
@@ -2662,6 +2690,7 @@ function PortfolioReceivablesV21Page({
     dailyContactLoadIdRef.current += 1;
     optimisticStatusByClientRef.current = {};
     saveTokenByClientRef.current = {};
+    completedManagementTokensRef.current = {}; completionIntentTokensRef.current = {};
     latestCollectionStatusByClientRef.current = savedStatus;
     lastStreetSnapshotRef.current = JSON.stringify(savedStatus);
     confirmedManagementRef.current = savedStatus;
@@ -2682,6 +2711,14 @@ function PortfolioReceivablesV21Page({
     setIsClearingCollectionManagement(true);
     try {
       await clearLiveCollectionStatusAfterClosure();
+      setLocalCompletion(null);
+      setEssentialSearch(""); setEssentialSearchDraft(""); setContactCounterFilter("morning");
+      setEssentialPortfolioFilter("all"); setEssentialOperationalFilter("all"); setEssentialManagementFilter("all");
+      setEssentialPriorityLevelFilter("all"); setEssentialPlanFilter("all"); setEssentialInstallmentFilter("all");
+      setEssentialPaymentDaysFilter("all"); setEssentialTenureFilter("all"); setEssentialContactChecklistFilter("all");
+      setExpectedPaymentAlertFilter("none"); setRiskSignalFilter("none");
+      setVisibleUnitId(null); setVisibleUnitCode(null);
+      setContactNavigationTarget(current => ({ id: baseRows[0]?.id ?? "", request: (current?.request ?? 0) + 1 }));
       setCollectionStatusFilter("all");
       setWhatsAppContactFilter("all");
       setFieldManagementModalClientId(null);
@@ -3474,8 +3511,9 @@ function PortfolioReceivablesV21Page({
     handleSupportNoteChange(clientId, value);
   }
 
-  function markClientStatusAsSaving(clientId: string): void {
+  function markClientStatusAsSaving(clientId: string, completionIntent = true): void {
     saveTokenByClientRef.current[clientId] = (saveTokenByClientRef.current[clientId] ?? 0) + 1;
+    if (completionIntent) completionIntentTokensRef.current[clientId] = saveTokenByClientRef.current[clientId];
     setStatusSavingByClient((current) => ({ ...current, [clientId]: true }));
   }
 
@@ -4111,7 +4149,7 @@ function PortfolioReceivablesV21Page({
           />
         ) : (
           <ReceivablesLedgerTable
-            key={`${todayDateKey}:${normalizeEssentialFilterValue(essentialSearch)}`}
+            key={normalizeEssentialFilterValue(essentialSearch)}
             otherChargesRetentionByClient={otherChargesRetentionByClient}
             dataOwnerUserId={dataOwnerUserId}
             historyPayments={receivablePayments}
@@ -4121,7 +4159,7 @@ function PortfolioReceivablesV21Page({
             selectedHistoryDate={selectedHistoryDate}
             selectedHistoryRows={selectedHistoryRows}
             rows={contactCounterRows}
-            navigationGroupKey={`${dataOwnerUserId ?? "local"}:${todayDateKey}:${portfolioScope}:${normalizeEssentialFilterValue(essentialSearch)}:${contactCounterFilter}`}
+            navigationGroupKey={receivablesNavigationGroup(dataOwnerUserId, portfolioScope, normalizeEssentialFilterValue(essentialSearch), contactCounterFilter)}
             navigationStorageKey={viewStorageKey}
             navigationReady={fleetUnitsLoaded && contactsReady && collectionsReady && paymentsToday.ready}
             navigationGroupLabel={pendingContactShift === "afternoon" ? "Pendientes de Tarde" : pendingContactShift === "night" ? "Pendientes de Noche" : undefined}

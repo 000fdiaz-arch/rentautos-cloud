@@ -75,7 +75,7 @@ try {
     await page.screenshot({ path: "artifacts/cxc-recorrido-completo-" + width + ".png" });
     // Each viewport starts a fresh traversal; refresh persistence has its own fixture.
     await page.evaluate(() => {
-      for (const storage of [localStorage, sessionStorage]) for (const key of Object.keys(storage)) if (key.startsWith('cxc.v21.view:')) storage.removeItem(key);
+      for (const storage of [localStorage, sessionStorage]) for (const key of Object.keys(storage)) if (key.startsWith('cxc.v21.view')) storage.removeItem(key);
     });
   }
 
