@@ -4,6 +4,7 @@ import { OTHER_MANAGEMENT, updateManagementActivity, type ManagementGeneration, 
 
 type Consumer = { busy: boolean; editable: boolean; refresh: (force?: boolean) => Promise<void> };
 type Activity = { sessionId: string; clearBlocked: boolean; clearReason: string; ensure: () => Promise<ManagementSession>;
+  renew: () => Promise<ManagementSession>;
   recoverDraft: () => Promise<ManagementSession>; generation: () => ManagementGeneration | null;
   isProtected: () => boolean; register: (consumer: Consumer) => void };
 const Context = createContext<Activity | null>(null);
@@ -43,9 +44,9 @@ export function ManagementActivityGuard({ owner, actor, portfolio, children }: {
     if (mounted.current) setState(v => ({ ...v, ready: true, blocked: result.blocked, message: "" }));
     return result;
   });
-  const ensure = (recoverDraft = false): Promise<ManagementSession> => {
+  const ensure = (recoverDraft = false, force = false): Promise<ManagementSession> => {
     if (acquisition.current) return acquisition.current;
-    if (!recoverDraft && !releasing.current && until.current > performance.now()) return Promise.resolve({ owner, portfolio, session, generation: generation.current! });
+    if (!force && !recoverDraft && !releasing.current && until.current > performance.now()) return Promise.resolve({ owner, portfolio, session, generation: generation.current! });
     const wasProtected = protectedNow(); starting.current = true;
     setState(v => ({ ...v, starting: true }));
     const task = (async () => {
@@ -82,6 +83,7 @@ export function ManagementActivityGuard({ owner, actor, portfolio, children }: {
     clearBlocked: !state.ready || state.blocked || Boolean(state.message),
     clearReason: state.blocked ? OTHER_MANAGEMENT : state.message || (!state.ready ? "Comprobando si hay gestiones en otros equipos…" : ""),
     ensure: () => controls.current.ensure(), isProtected: () => controls.current.protectedNow(),
+    renew: () => controls.current.ensure(false, true),
     recoverDraft: () => controls.current.ensure(true), generation: () => generation.current,
     register: value => { consumer.current = value; controls.current.scheduleRelease(); }
   }), [session, state.ready, state.blocked, state.message]);

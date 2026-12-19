@@ -2716,6 +2716,10 @@ function PortfolioReceivablesV21Page({
     const row = baseRows.find((item) => item.id === clientId);
     if (!row || !hasActiveOperationalClient(row)) return;
     const saveKey = `${clientId}:${contactDate}:${shift}`;
+    const contactSaveError = `No se pudo guardar el contacto de ${contactClientLabel(clientId)} en la nube. El cambio sigue pendiente; pulsa «Reintentar guardado».`;
+    const contactSessionError = `El contacto de ${contactClientLabel(clientId)} sigue pendiente: se necesita una sesión con acceso a la nube para guardarlo.`;
+    const clearContactError = () => setCollectionCutMessage(current => current === contactSaveError || current === contactSessionError ? null : current);
+    clearContactError();
     setPendingContactDrafts(current=>({...current,[saveKey]:{clientId,date:contactDate,shift,result}}));
     const saveToken = (dailyContactSaveTokenRef.current[saveKey] ?? 0) + 1;
     const completionScope = completionScopeRef.current;
@@ -2727,19 +2731,28 @@ function PortfolioReceivablesV21Page({
 
     if (!dataOwnerUserId) {
       setDailyContactSaveState(clientId, shift, "error");
-      setCollectionCutMessage(`El contacto de ${contactClientLabel(clientId)} sigue pendiente: se necesita una sesión con acceso a la nube para guardarlo.`);
+      setCollectionCutMessage(contactSessionError);
       return;
     }
 
     try {
       const activity = managementActivityRef.current;
-      const saved = activity ? await saveProtectedContact(await activity.ensure(), clientId, contactDate, shift, result)
-        : await saveCloudDailyContactAttempt(dataOwnerUserId, clientId, contactDate, shift, result);
+      const save = async () => {
+        if (!activity) return saveCloudDailyContactAttempt(dataOwnerUserId, clientId, contactDate, shift, result);
+        try {
+          return await saveProtectedContact(await activity.ensure(), clientId, contactDate, shift, result);
+        } catch (error) {
+          if ((error as { code?: string })?.code !== "55000") throw error;
+          return saveProtectedContact(await activity.renew(), clientId, contactDate, shift, result);
+        }
+      };
+      const saved = await save();
       if (dailyContactSaveTokenRef.current[saveKey] !== saveToken) return;
       if(contactDate===todayDateKey)applyDailyContactCloudAttempt(saved);
       setPendingContactDrafts(current=>{const next={...current};delete next[saveKey];return next;});
       if (completionScope === completionScopeRef.current) setLocalCompletion({ id: crypto.randomUUID(), key: completionScope });
       setDailyContactSaveState(clientId, shift, "saved");
+      clearContactError();
       dailyContactSavedTimerRef.current[saveKey] = window.setTimeout(() => {
         if (dailyContactSaveTokenRef.current[saveKey] !== saveToken) return;
         setDailyContactSaveState(clientId, shift, undefined);
@@ -2749,7 +2762,7 @@ function PortfolioReceivablesV21Page({
       if (dailyContactSaveTokenRef.current[saveKey] !== saveToken) return;
       console.error("No se pudo guardar el checklist de contacto en la nube.", error);
       setDailyContactSaveState(clientId, shift, "error");
-      setCollectionCutMessage(`No se pudo guardar el contacto de ${contactClientLabel(clientId)} en la nube. El cambio sigue pendiente; pulsa «Reintentar guardado».`);
+      setCollectionCutMessage(contactSaveError);
     }
   }
 

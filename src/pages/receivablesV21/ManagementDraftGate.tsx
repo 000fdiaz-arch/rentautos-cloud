@@ -62,7 +62,11 @@ export function ManagementDraftGate({ owner, actor, portfolio, children }: Draft
       const session = await activityRef.current?.recoverDraft();
       const old = row.data.generation, current = session?.generation ?? null;
       if (old && current && (old.all !== current.all || old.scope !== current.scope) && clearedChoice !== row.id) { setClearedChoice(row.id); return; }
-      store.recover(row, current); setPhase("active"); setReadError("");
+      store.recover(row, current);
+      // Back up the recovered writer and its reset generation immediately, rather
+      // than leaving another device to see only the pre-recovery source copy.
+      backup?.flush();
+      setPhase("active"); setReadError("");
     } catch (e) { setReadError(errorMessage(e)); } finally { setResuming(false); }
   };
   const preview = (row: ManagementDraft) => {

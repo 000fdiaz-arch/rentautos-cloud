@@ -72,10 +72,35 @@ export async function saveProtectedManagement(session: ManagementSession, previo
   }
   return {};
 }
+function uncertainContactWrite(error: unknown): boolean {
+  const value = record(error), code = String(value.code ?? "");
+  if (code === "CXC_CONTACT_UNCONFIRMED" || code === "57014" || code.startsWith("08")) return true;
+  if (["20", "23", "ABORT_ERR", "ECONNRESET", "ETIMEDOUT"].includes(code)) return true;
+  if (code) return false;
+  return /abort|timeout|timed out|network|fetch|failed to load|connection|service unavailable|bad gateway/i.test(`${value.name ?? ""} ${value.message ?? ""} ${value.details ?? ""}`);
+}
 export async function saveProtectedContact(session: ManagementSession, client: string, date: string, shift: CloudDailyContactAttempt["shift"], result: CloudDailyContactAttempt["result"]) {
-  const { data, error } = await getCloudClient().rpc("save_cxc_v21_contact_protected", { ...args(session), p_client_id: client, p_date: date, p_shift: shift, p_result: result }).abortSignal(AbortSignal.timeout(25_000));
-  if (error) throw error;
-  const row = cloudDailyContactAttemptFromRow(data);
-  if (!row) throw new Error("No se confirmó el guardado del contacto.");
-  return row;
+  const matches = (row: CloudDailyContactAttempt | null): row is CloudDailyContactAttempt => Boolean(row && row.userId === session.owner && row.clientId === client
+    && row.contactDate === date && row.shift === shift && row.result === result);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const { data, error } = await getCloudClient().rpc("save_cxc_v21_contact_protected", { ...args(session), p_client_id: client, p_date: date, p_shift: shift, p_result: result }).abortSignal(AbortSignal.timeout(25_000));
+      if (error) throw error;
+      const row = cloudDailyContactAttemptFromRow(data);
+      if (!matches(row)) throw Object.assign(new Error("No se confirmó el guardado del contacto."), { code: "CXC_CONTACT_UNCONFIRMED" });
+      return row;
+    } catch (error) {
+      // A lost response can follow a committed write. Read the exact contact before
+      // retrying; authorization and reset rejections must never use this recovery.
+      if (!uncertainContactWrite(error)) throw error;
+      try {
+        const { data, error: readError } = await getCloudClient().from("daily_contact_attempts_cloud")
+          .select("user_id,client_id,contact_date,shift,result,updated_at").eq("user_id", session.owner).eq("client_id", client)
+          .eq("contact_date", date).eq("shift", shift).abortSignal(AbortSignal.timeout(10_000)).maybeSingle();
+        const row = readError ? null : cloudDailyContactAttemptFromRow(data);
+        if (matches(row)) return row;
+      } catch { /* Keep the write failure when confirmation is also unavailable. */ }
+      if (attempt >= 1) throw error;
+    }
+  }
 }
