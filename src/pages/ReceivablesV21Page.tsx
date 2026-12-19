@@ -25,6 +25,7 @@ import { useCollectorPortfolios } from "./receivablesV21/useCollectorPortfolios"
 import { CollectorPortfolioManager } from "./receivablesV21/CollectorPortfolioManager";
 import { CollectorPortfolioInventory, type PortfolioEditorState } from "./receivablesV21/CollectorPortfolioInventory";
 import { CollectorPortfolioHeader } from "./receivablesV21/CollectorPortfolioHeader";
+import { isSundayDate, useCollectionBusinessDate } from "./receivablesV21/sundayAccess";
 import { RoutePaymentReviewGate } from "./receivablesV21/RoutePaymentReviewGate";
 import { useRoutePaymentReviews } from "./receivablesV21/useRoutePaymentReviews";
 import { DailyContactCopyNotice } from "./receivablesV21/DailyContactCopyNotice";
@@ -492,15 +493,26 @@ export default function ReceivablesV21Page(props: Props) {
   const identity = `${routePermissions?.currentUserId ?? ""}:${routePermissions?.currentUserEmail ?? ""}`;
   const canOrganize = isAdmin && !props.readOnly;
   const portfolios = useCollectorPortfolios(props.dataOwnerUserId, identity, canOrganize);
-  const reviewRead = useRoutePaymentReviews(props.dataOwnerUserId, identity);
+  const businessDate = useCollectionBusinessDate();
+  const reviewIdentity = `${identity}:${businessDate}`;
+  const reviewRead = useRoutePaymentReviews(props.dataOwnerUserId, reviewIdentity);
   const portfolioConfig = portfolios.data;
   const [organizing, setOrganizing] = useState<PortfolioEditorState>(false);
   const previewKey = `cxc.v21.preview:${JSON.stringify([props.dataOwnerUserId ?? "local", identity])}`;
   const [preview, setPreview] = useState(() => ({ key: previewKey, scope: readReceivablesViewValue(previewKey) }));
   const previewScope = preview.key === previewKey && typeof preview.scope === "string" ? preview.scope : "all";
   const assigned = portfolioForUser(routePermissions?.currentUserId, routePermissions?.currentUserEmail, portfolioConfig);
+  const sundayKey = `cxc.v21.sunday:${JSON.stringify([props.dataOwnerUserId ?? "local", identity])}`;
+  const [sundaySelection, setSundaySelection] = useState(() => ({ key: sundayKey, date: readReceivablesViewValue(sundayKey) }));
+  const sundayAvailable = isSundayDate(businessDate) && (isAdmin || Boolean(assigned));
+  const sundayActive = sundayAvailable && sundaySelection.key === sundayKey && sundaySelection.date === businessDate;
+  const changeSunday = (active: boolean) => {
+    const date = active && isSundayDate(getBusinessDateKey()) && (isAdmin || assigned) ? getBusinessDateKey() : null;
+    writeReceivablesViewValue(sundayKey, date);
+    setSundaySelection({ key: sundayKey, date });
+  };
   const previewExists = previewScope === "all" || portfolioConfig.collectors.some(row => row.id === previewScope);
-  const scope = isAdmin ? previewExists ? previewScope : "all" : assigned;
+  const scope = sundayActive ? "all" : isAdmin ? previewExists ? previewScope : "all" : assigned;
   const clients = useMemo(() => scope ? props.clients.filter(client => unitInPortfolio(client.activeProvisionalRental?.unitId ?? client.unitId, scope, portfolioConfig)) : [], [props.clients, scope, portfolioConfig]);
   const payments = useMemo(() => {
     if (!scope) return [];
@@ -523,11 +535,18 @@ export default function ReceivablesV21Page(props: Props) {
   if (!scope) return <section className="panel ar-ledger-panel ar-ledger-panel--essential" aria-label="Cuentas por cobrar">
     <div className="ar-empty-results" role="status"><strong>No tienes una cartera asignada</strong><span>Solicita al administrador que revise la asignación de tu usuario.</span></div>
   </section>;
-  return <RoutePaymentReviewGate owner={props.dataOwnerUserId} identity={identity} scope={scope} config={portfolioConfig} admin={isAdmin} readOnly={props.readOnly} reviewRead={reviewRead}>
-    <ReceivablesNavigationGate owner={props.dataOwnerUserId} actor={routePermissions?.currentUserId} email={routePermissions?.currentUserEmail} portfolio={scope}>
-    <PortfolioReceivablesV21Page key={`${identity}:${props.dataOwnerUserId ?? "local"}:${scope}:${portfolios.revision}`} {...props}
+  return <RoutePaymentReviewGate owner={props.dataOwnerUserId} identity={reviewIdentity} scope={scope} config={portfolioConfig} admin={isAdmin} readOnly={props.readOnly} reviewRead={reviewRead}>
+    <ReceivablesNavigationGate key={`${identity}:${props.dataOwnerUserId ?? "local"}:${scope}`} owner={props.dataOwnerUserId} actor={routePermissions?.currentUserId} email={routePermissions?.currentUserEmail} portfolio={scope}>
+    <PortfolioReceivablesV21Page key={`${identity}:${props.dataOwnerUserId ?? "local"}:${scope}:${portfolios.revision}:${sundayActive}`} {...props}
     clients={clients} payments={payments} portfolioScope={scope} portfolioConfig={portfolioConfig} portfolioRevision={portfolios.revision} onOrganizePortfolios={canOrganize ? () => setOrganizing({ status: "loading", groups: [], attempt: 0 }) : undefined}
-    onPortfolioChange={value => { writeReceivablesViewValue(previewKey, value); setPreview({ key: previewKey, scope: value }); }} />
+    defaultContactFilter={sundayActive ? "all" : "morning"}
+    sundayControl={<div className="ar-sunday-access" role="group" aria-label="Acceso de domingo">
+      <button type="button" aria-pressed={sundayActive} disabled={!sundayAvailable} onClick={() => changeSunday(!sundayActive)}
+        title={sundayAvailable ? "Trabajar todos los autos sin dividir por carteras" : "Disponible solo los domingos, según la hora de Panamá"}>Domingo</button>
+      <span>{sundayActive ? "Todos los autos · Sin división por carteras" : "Solo los domingos"}</span>
+      {sundayActive ? <button type="button" onClick={() => changeSunday(false)}>{isAdmin ? "Volver a carteras" : "Volver a mi cartera"}</button> : null}
+    </div>}
+    onPortfolioChange={value => { changeSunday(false); writeReceivablesViewValue(previewKey, value); setPreview({ key: previewKey, scope: value }); }} />
     </ReceivablesNavigationGate>
   </RoutePaymentReviewGate>;
 }
@@ -550,8 +569,10 @@ function PortfolioReceivablesV21Page({
   portfolioRevision,
   portfolioConfig,
   onOrganizePortfolios,
-  onPortfolioChange
-}: Props & { portfolioScope: PortfolioScope; portfolioConfig: CollectorPortfolios; portfolioRevision: number; onPortfolioChange: (scope: PortfolioScope) => void; onOrganizePortfolios?: () => void }) {
+  onPortfolioChange,
+  sundayControl,
+  defaultContactFilter = "morning"
+}: Props & { portfolioScope: PortfolioScope; portfolioConfig: CollectorPortfolios; portfolioRevision: number; onPortfolioChange: (scope: PortfolioScope) => void; onOrganizePortfolios?: () => void; sundayControl?: import("react").ReactNode; defaultContactFilter?: CollectionContactFilter }) {
   const [now, setNow] = useState<Date>(() => new Date());
   const managementActivity = useManagementActivity();
   const managementDraft = useManagementDraft();
@@ -577,7 +598,7 @@ function PortfolioReceivablesV21Page({
       key: viewStorageKey,
       search: typeof value?.search === "string" ? value.search : "",
       contactFilter: typeof value?.contactFilter === "string" && (value.contactFilter === "all" || Object.prototype.hasOwnProperty.call(COLLECTION_CONTACT_FILTER_LABELS, value.contactFilter))
-        ? value.contactFilter as CollectionContactFilter : "morning" as CollectionContactFilter
+        ? value.contactFilter as CollectionContactFilter : defaultContactFilter
     };
   });
   const [filters, setFilters] = useState<ReceivableFilters>(DEFAULT_RECEIVABLE_FILTERS);
@@ -4147,6 +4168,7 @@ function PortfolioReceivablesV21Page({
     <>
       <section className="panel ar-ledger-panel ar-ledger-panel--essential" aria-label="Cuentas por cobrar">
         <CollectorPortfolioHeader scope={portfolioScope} isAdmin={routePermissions?.isAdmin === true} onChange={onPortfolioChange}
+          sundayControl={sundayControl}
           config={portfolioConfig} onOrganize={onOrganizePortfolios}
           localContactCopy={isLocalContactCopy()}
           agingReport={<ReceivablesAgingReport rows={baseRows} clients={clients} now={now} scope={portfolioLabel(portfolioScope, portfolioConfig)} rentOnly
