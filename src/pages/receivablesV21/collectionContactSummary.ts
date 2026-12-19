@@ -86,7 +86,7 @@ export function collectionContactOverview(rows: ReceivableRow[], records: Record
     const record = records[row.id];
     // The first round also owns operational reviews, including units without
     // a client. Only confirmed checks can remove them from that round.
-    if (!row.hasActiveClient || !["activo", "provisional_rental"].includes(operational)) {
+    if (!hasActiveOperationalClient(row)) {
       if (!operationalReviewProgress(record, row.unitId, operational).complete) groups.morning.push(row.id);
       continue;
     }

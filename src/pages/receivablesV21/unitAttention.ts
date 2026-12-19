@@ -30,6 +30,6 @@ export function unitAttention({ row, admin, loaded, record, confirmed, requireme
   if (dailyContacts?.[shift]?.result === "contacted") return READY;
   const shiftLabel = { morning: "Mañana", afternoon: "Tarde", night: "Noche" }[shift];
   if (!confirmed?.supportNote?.trim()) return { blocked: true, reason: `Marca el check de ${shiftLabel} para avanzar o anota la gestión para enviarla a ruta.` };
-  if (routeConfirmed || ["contacted", "covered", "paid", "no_answer", "reminder", "call_later"].includes(confirmed.status)) return READY;
+  if (routeConfirmed || confirmed.status === "contacted") return READY;
   return { blocked: true, reason: `Marca el check de ${shiftLabel} o completa el envío a ruta para avanzar.` };
 }

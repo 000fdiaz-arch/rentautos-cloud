@@ -19,6 +19,9 @@ los contactos pendientes del turno y las revisiones operativas pendientes.
   dentro de su cartera y turno. Búsquedas, filtros y posiciones guardadas no
   permiten gestionar una unidad posterior mientras esa revisión o contacto
   obligatorio siga incompleto. Cada turno exige su propio check confirmado.
+  Una nota o un resultado provisional (No responde, Recordatorio o Llamar más
+  tarde) no sustituyen ese check. Contactado y el envío a ruta confirmado
+  conservan sus reglas de gestión completada.
 - Los contadores mantienen las cifras de contactos pendientes y cada turno
   muestra esas mismas unidades. Ver todas conserva la cartera completa.
 - Se conserva el orden, la cartera y la confirmación del guardado. Un borrador,

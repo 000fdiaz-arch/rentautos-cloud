@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { createRequire } from "node:module";
-const result = await build({ entryPoints: ["src/pages/receivablesV21/unitAttention.ts"], bundle: true, write: false, platform: "node", format: "cjs" });
+const result = await build({ stdin: { contents: 'export * from "./src/pages/receivablesV21/unitAttention"; export { collectionContactOverview } from "./src/pages/receivablesV21/collectionContactSummary";', resolveDir: process.cwd() }, bundle: true, write: false, platform: "node", format: "cjs", define: { 'import.meta.env': '{}' } });
 const module = { exports: {} }; new Function("require", "module", "exports", result.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports);
-const { unitAttention } = module.exports;
+const { unitAttention, collectionContactOverview } = module.exports;
 const row = { id:"a",unitId:"A01",hasActiveClient:true,operationalStatus:"activo" };
 const due = {status:"due",reason:"rent",amount:10,paid:0,remaining:10};
 const pending = {status:"pending",supportNote:"",comment:"",updatedAt:"2026-12-09T15:00:00Z"};
@@ -31,6 +31,11 @@ assert(evaluate({record:complete,confirmed:complete,saveError:true}).blocked);
 assert(evaluate({record:complete,confirmed:complete,contactSaves:{morning:"saving"}}).blocked);
 assert(evaluate({record:complete,confirmed:complete,contactSaves:{morning:"error"}}).blocked);
 assert(!evaluate({record:complete,confirmed:complete}).blocked);
+for (const status of ['no_answer', 'reminder', 'call_later', 'covered', 'paid']) {
+  const provisional = {...complete,status};
+  assert(evaluate({record:provisional,confirmed:provisional}).blocked, status + ' cannot replace the required check while collection is still due');
+  assert(!evaluate({record:provisional,confirmed:provisional,dailyContacts:morning}).blocked);
+}
 assert(!evaluate({record:complete,confirmed:Object.fromEntries(Object.entries(complete).reverse())}).blocked,"A confirmed server response with a different JSON key order is not an unsaved draft");
 assert(evaluate({record:{...complete,supportNote:"   "},confirmed:{...complete,supportNote:"   "}}).blocked);
 assert(evaluate({record:complete,confirmed:complete,loaded:false}).blocked);
@@ -62,4 +67,13 @@ assert(!evaluate({row:inactive,record:reviewed,confirmed:reviewed}).blocked);
 assert(evaluate({row:{...inactive,operationalStatus:"libre"},record:reviewed,confirmed:reviewed}).blocked,"Old state reviews cannot unlock a new state");
 assert(evaluate({row:{...inactive,unitId:"A02"},record:reviewed,confirmed:reviewed}).blocked);
 assert(!evaluate({admin:true,saving:true,saveError:true,loaded:false}).blocked);
+for (const status of ['libre', 'taller', 'custodia', 'chapisteria', 'provisional_rental', 'otro']) {
+  const currentRow = {...row,operationalStatus:status,hasActiveClient:status !== 'libre'};
+  const unreviewed = collectionContactOverview([currentRow],{a:complete},{},new Map(),'2026-12-19',new Map([['a',{...due,status:'fulfilled'}]]));
+  assert.deepEqual(unreviewed.groups.morning,['a'],status + ' remains in the first round regardless of Contactado, client or collection balance');
+  assert.deepEqual(unreviewed.groups.afternoon,[]);
+  assert.deepEqual(unreviewed.groups.night,[]);
+  const checked = {...complete,operationalReviewChecks:{unitId:'A01',status,gpsReviewed:true,billingGroupAbsent:status === 'libre'}};
+  assert.deepEqual(collectionContactOverview([currentRow],{a:checked},{},new Map(),'2026-12-19').groups.morning,[]);
+}
 console.log("PASS avance: check de Mañana guardado permite avanzar con resultado Pendiente y sin nota; ADMIN, ruta y revisión conservan sus reglas; errores, borradores y guardados pendientes bloquean.");
