@@ -39,6 +39,23 @@ clic fuera y recargar no completan una revisión. Los errores de lectura ofrecen
 reintento y no se convierten en una lista vacía. ADMIN puede abrir las revisiones
 desde el contador y cerrar el diálogo sin decidir. Lectura no obliga a guardar.
 
+Al regresar al navegador, un fallo temporal de red o de tiempo de espera conserva
+la última comprobación válida de la misma cuenta e identidad. Si esa comprobación
+no tenía pendientes en la cartera, la gestión sigue montada y conserva el texto;
+se muestra un aviso sin modal y se reintenta automáticamente, con espera creciente
+de 2 a 20 segundos. Si hay pagos pendientes conocidos, el diálogo sigue siendo
+obligatorio y conserva el borrador. Un pago detectado durante una consulta con
+cambios simultáneos también se conserva hasta comprobar la cola actualizada.
+La primera entrada, los cambios de cuenta/identidad y los errores de acceso o de
+datos siguen exigiendo una lectura válida. No se utiliza una lista vacía como
+respuesta de error ni se comparte el resultado entre cuentas.
+
+Foco, visibilidad, regreso desde caché y reconexión comprueban los pagos sin
+invalidar una consulta que ya está en curso. Los cambios reales de pagos/ruta
+mantienen la comprobación posterior antes de aceptar una respuesta vacía. Los
+sondeos y reintentos automáticos esperan a que la pantalla esté visible y en
+línea. Esta corrección de interfaz no requiere migraciones SQL.
+
 Cada unidad ofrece tres acciones, con nota/instrucciones opcionales:
 
 - Mantener en ruta: conservar el monto y continuar cobrando el faltante.
@@ -101,3 +118,5 @@ conflictos, edición/retiro y liquidación bancaria sin duplicados.
 `receivables-v21-route-payment-review-ui.mjs` usa el diálogo real con transporte
 interceptado, comprueba bloqueo, ADMIN, fallos, borradores y tres tamaños de
 pantalla. Ambas forman parte de `npm run test:cxc-v21`.
+
+La prueba aislada de regreso en móvil es `receivables-v21-route-payment-resume.mjs`.

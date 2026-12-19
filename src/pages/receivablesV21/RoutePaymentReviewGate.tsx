@@ -12,7 +12,7 @@ import { useRoutePaymentReviews, type RoutePaymentReviewRead } from "./useRouteP
 import { validateRoutePaymentDecision, type RoutePaymentReview, type RoutePaymentDecision } from "./routePaymentReview";
 import "./routePaymentReview.css";
 
-type Snapshot = { key: string; rows: RoutePaymentReview[]; status: "loading" | "ready" | "error"; failure?: string };
+type Snapshot = Omit<RoutePaymentReviewRead, "refresh">;
 type Props = { owner?: string | null; identity: string; scope: string; config: CollectorPortfolios; admin: boolean; readOnly?: boolean; reviewRead?: RoutePaymentReviewRead; children: ReactNode };
 export function RoutePaymentReviewGate({ owner, identity, scope, config, admin, readOnly = false, reviewRead, children }: Props) {
   const key = `${owner ?? ""}:${identity}`;
@@ -31,14 +31,15 @@ export function RoutePaymentReviewGate({ owner, identity, scope, config, admin, 
   if (!enabled) return <>{children}</>;
   const current: Snapshot = snapshot.key === key ? { ...snapshot, rows: snapshot.rows.filter(row => unitInPortfolio(row.unitId, scope, config)) } : { key, rows: [], status: "loading" };
   const force = !admin && !readOnly;
-  const needsAttention = current.status !== "ready" || current.rows.length > 0;
+  const needsAttention = (current.status !== "ready" && current.status !== "stale") || current.rows.length > 0;
   const open = needsAttention && (force || adminOpen);
   // Mount the workspace only after the compulsory review, so old route state
   // cannot automatically republish a unit that the decision just withdrew.
   return <>
     {admin || readOnly || !needsAttention ? <div key={revision}>
       <div className="cxc-route-review-entry" data-read-failure={current.failure}>
-        {current.status === "error" ? <><span>No se pudieron comprobar los pagos confirmados.</span><button type="button" onClick={retry}>Reintentar</button></>
+        {current.status === "stale" ? <><span role="status">No se pudieron actualizar los pagos. Puedes continuar; reintentaremos automáticamente.</span><button type="button" onClick={retry}>Reintentar</button></>
+          : current.status === "error" ? <><span>No se pudieron comprobar los pagos confirmados.</span><button type="button" onClick={retry}>Reintentar</button></>
           : <button type="button" disabled={current.status !== "ready" || !current.rows.length} onClick={() => setAdminOpen(true)}>
             Pagos por revisar <strong>{current.status === "ready" ? current.rows.length : "…"}</strong></button>}
         {isLocalContactCopy() ? <small>Prueba local: las decisiones no modifican Ruta en calle.</small> : null}
@@ -50,7 +51,7 @@ export function RoutePaymentReviewGate({ owner, identity, scope, config, admin, 
         <p>{current.status === "error" ? "Reintenta la consulta para continuar con la información actualizada." : "Estamos revisando los pagos de tu cartera."}</p>
         {current.status === "error" ? <button type="button" onClick={retry}>Reintentar consulta</button> : null}
       </div> : <ReviewForm key={JSON.stringify([current.rows[0].clientId, current.rows[0].publishedAt])}
-        review={current.rows[0]} count={current.rows.length} readOnly={readOnly} readError={current.status === "error"} onSave={save} onRefresh={retry} />}
+        review={current.rows[0]} count={current.rows.length} readOnly={readOnly} readError={current.status === "error" || current.status === "stale"} onSave={save} onRefresh={retry} />}
     </ReviewDialog> : null}
   </>;
 }
