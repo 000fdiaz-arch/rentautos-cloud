@@ -5,6 +5,7 @@ import { hasActiveOperationalClient } from "./receivablesPageRules";
 import type { CollectionStatusRecord, DailyContactAttempts, DailyContactCloudAttempts, DailyContactShift } from "./receivablesTypes";
 import { isLocalContactCopy } from "./contactCopyMode";
 import type { CollectionRequirement } from "./periodCommitment";
+import { operationalReviewProgress } from "./operationalReview";
 
 export type ClientPaymentToday = { amount: number; count: number };
 export const COLLECTION_CONTACT_FILTER_LABELS = {
@@ -80,9 +81,15 @@ export function collectionContactOverview(rows: ReceivableRow[], records: Record
   const visited = new Set<string>();
   for (const row of rows) {
     const operational = (row.operationalStatus ?? "activo").trim().toLowerCase();
-    if (!row.hasActiveClient || !["activo", "provisional_rental"].includes(operational) || visited.has(row.id)) continue;
+    if (visited.has(row.id)) continue;
     visited.add(row.id);
     const record = records[row.id];
+    // The first round also owns operational reviews, including units without
+    // a client. Only confirmed checks can remove them from that round.
+    if (!row.hasActiveClient || !["activo", "provisional_rental"].includes(operational)) {
+      if (!operationalReviewProgress(record, row.unitId, operational).complete) groups.morning.push(row.id);
+      continue;
+    }
     if (record?.status === "contacted") {
       const paid = todayPayments.get(row.id)?.amount ?? 0;
       if (paid > 0) { groups.contactedPaid.push(row.id); paidCents += Math.round(paid * 100); }

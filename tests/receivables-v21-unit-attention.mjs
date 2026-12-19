@@ -19,6 +19,12 @@ assert(evaluate({dailyContacts:morning,saveError:true}).blocked,"The check canno
 assert(evaluate({dailyContacts:morning,record:complete,confirmed:pending}).blocked,"The check cannot discard unsaved notes or results");
 assert(evaluate({dailyContacts:morning,loaded:false}).blocked);
 assert(evaluate({dailyContacts:{afternoon:morning.morning}}).blocked,"An afternoon check does not replace the morning check");
+for (const shift of ['afternoon', 'night']) {
+  assert(evaluate({shift,dailyContacts:morning}).blocked, 'A saved morning check cannot unlock ' + shift);
+  assert(!evaluate({shift,dailyContacts:{[shift]:morning.morning}}).blocked, 'The selected shift unlocks after its own check is saved');
+  assert(evaluate({shift,dailyContacts:{[shift]:morning.morning},contactSaves:{[shift]:'saving'}}).blocked);
+  assert(evaluate({shift,dailyContacts:{[shift]:morning.morning},contactSaves:{[shift]:'error'}}).blocked);
+}
 assert(evaluate({record:complete,confirmed:pending}).blocked,"An optimistic result cannot unlock");
 assert(evaluate({record:complete,confirmed:complete,saving:true}).blocked);
 assert(evaluate({record:complete,confirmed:complete,saveError:true}).blocked);

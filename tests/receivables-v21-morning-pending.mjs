@@ -7,7 +7,9 @@ import { chromium } from 'playwright';
 // Reuse the portfolio fixture; every read and write stays in fixture memory.
 const fixture = fs.readFileSync('tests/receivables-v21-shift-traversal.mjs', 'utf8');
 const contents = fixture.match(/const contents=`([\s\S]*?)`;/)[1]
-  .replace('isAdmin:false', 'isAdmin:true')
+  .replace("function App(){const[version", "function App(){const[actor,setActor]=useState({isAdmin:true,currentUserId:'admin'}),[version")
+  .replace("routePermissions={{isAdmin:false,currentUserId:'c7aa8241-3de1-44e0-a2f7-533e672d3f19'}}", 'routePermissions={actor}')
+  .replace('window.fixture={remount:', 'window.fixture={setActor,remount:')
   .replace('window.contactRows=[];', `
     for (const id of ['A11', 'A101']) window.records[id].dailyContactAttemptsByDate[date] = {};
     window.contactRows=[];`);
@@ -20,7 +22,7 @@ const built = await build({
     b.onResolve({ filter: /cloudClient$/ }, () => ({ path: 'client', namespace: 'fixture' }));
     b.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path: p }) => ({ resolveDir: process.cwd(), contents: p === 'data' ? `
       export * from ${JSON.stringify(path.resolve('src/cloudData.ts'))};
-      export async function loadControlUnits(){return []}
+      export async function loadControlUnits(){return window.fleet ?? []}
       export async function loadCloudStreetManagement(){return window.records}
       export async function loadCloudActiveRouteItems(){return []}
       export async function loadCloudCollectionClosures(){return {}}
@@ -105,9 +107,125 @@ try {
     assert.equal(await nav.locator('strong').innerText(), 'Unidad 1 de 102');
     await page.getByRole('button', { name: 'José · B, D', exact: true }).click();
     await morning.click(); await page.getByText('No hay pendientes de Mañana', { exact: true }).waitFor();
+
+    // Production regression: clientless units must remain in the first round
+    // until their operational checks have actually been saved.
+    await page.getByRole('button', { name: 'Todos', exact: true }).click();
+    await page.evaluate(() => {
+      window.fleet = ['E43', 'C21', 'A30'].map(unit_id => ({
+        unit_id, fleet_id: 'fleet-id-' + unit_id, user_id: 'fixture-owner', operational_status: 'libre'
+      }));
+      window.records = {
+        'fleet-c21': { status: 'unassigned', comment: '', updatedAt: '2026-12-17T15:00:00Z',
+          operationalReviewedAt: '2026-12-17T15:00:00Z',
+          operationalReviewChecks: { unitId: 'C21', status: 'libre', gpsReviewed: false, billingGroupAbsent: false } },
+        'fleet-e43': { status: 'contacted', comment: '', updatedAt: '2026-12-17T15:00:00Z',
+          supportNote: 'Pendiente agregar.',
+          dailyContactAttemptsByDate: { '2026-12-17': { morning: { result: 'contacted' } } } }
+      };
+      window.fixture.setRows([]);
+      window.fixture.setRecords(window.records);
+      window.fixture.remount();
+    });
+    await morning.click(); await count(3); await waitUnit('A30');
+    assert.equal(await nav.locator('strong').innerText(), 'Unidad 1 de 3');
+    const operationalSave = async (id, label) => {
+      const before = await page.evaluate(() => window.managementRequests.length);
+      await page.getByRole('checkbox', { name: `${label} de ${id}`, exact: true }).check();
+      await page.clock.runFor(1000);
+      await page.waitForFunction(before => window.managementRequests.length > before, before);
+      return before;
+    };
+    const confirmReview = (index, ok = true) => page.evaluate(({ index, ok }) => {
+      const request = window.managementRequests[index];
+      if (!ok) return request.reject(Error('Fixture operational save failed'));
+      window.records = request.value;
+      request.resolve();
+    }, { index, ok });
+    for (const [index, id] of ['A30', 'C21', 'E43'].entries()) {
+      await waitUnit(id);
+      let request = await operationalSave(id, 'GPS revisado');
+      await count(3 - index); await waitUnit(id);
+      await confirmReview(request); await count(3 - index); await waitUnit(id);
+      request = await operationalSave(id, 'Sin grupo de facturación');
+      await count(3 - index); await waitUnit(id);
+      if (id === 'A30') {
+        await confirmReview(request, false);
+        await page.getByRole('button', { name: 'Reintentar guardado', exact: true }).waitFor();
+        await count(3); await waitUnit('A30');
+        const before = await page.evaluate(() => window.managementRequests.length);
+        await page.getByRole('button', { name: 'Reintentar guardado', exact: true }).click();
+        await page.clock.runFor(1000);
+        await page.waitForFunction(before => window.managementRequests.length > before, before);
+        request = before;
+      }
+      await confirmReview(request); await count(2 - index);
+    }
+    await page.getByText('No hay pendientes de Mañana', { exact: true }).waitFor();
+    await page.evaluate(() => { window.fixture.setRecords(window.records); window.fixture.remount(); });
+    await page.getByText('No hay pendientes de Mañana', { exact: true }).waitFor();
+
+    await page.evaluate(() => {
+      window.records = {};
+      window.fixture.setRecords(window.records);
+      window.fixture.setActor({ isAdmin: false, currentUserId: 'c7aa8241-3de1-44e0-a2f7-533e672d3f19' });
+    });
+    await waitUnit('A30'); await count(2); // Ambar owns A/C; E43 belongs to another portfolio.
+    assert.equal(await next.isDisabled(), true);
+    await search.fill('C21'); await search.press('Enter'); await waitUnit('A30');
+    assert.equal(await page.getByRole('checkbox', { name: 'GPS revisado de C21', exact: true }).count(), 0);
+    await page.getByRole('button', { name: 'Ver todas', exact: true }).click();
+    await waitUnit('A30'); assert.equal(await morning.getAttribute('aria-pressed'), 'true');
+    // A saved position later in the portfolio cannot skip earlier unfinished units.
+    await page.evaluate(() => {
+      for (const [key, value] of Object.entries(localStorage)) {
+        if (!key.includes(':selection:') || !key.includes('ambar')) continue;
+        localStorage.setItem(key, JSON.stringify({ ...JSON.parse(value), rowId: 'fleet-c21' }));
+      }
+      window.fixture.remount();
+    });
+    await waitUnit('A30'); assert.equal(await next.isDisabled(), true);
+    for (const id of ['A30', 'C21']) {
+      let request = await operationalSave(id, 'GPS revisado');
+      assert.equal(await next.isDisabled(), true);
+      await confirmReview(request); await waitUnit(id); assert.equal(await next.isDisabled(), true);
+      request = await operationalSave(id, 'Sin grupo de facturación');
+      await waitUnit(id); assert.equal(await next.isDisabled(), true);
+      await confirmReview(request);
+    }
+    await page.getByText('No hay pendientes de Mañana', { exact: true }).waitFor();
+
+    // All three contact rounds enforce the selected shift, even when an earlier
+    // shift already has a saved check. Attempts to search ahead stay blocked.
+    await page.evaluate(() => {
+      window.records = {};
+      window.fleet = [];
+      window.fixture.setRecords(window.records);
+      window.fixture.setRows(['A01', 'A02'].map(unitId => ({
+        id: unitId, unitId, name: 'Cliente ' + unitId, status: 'activo', frequency: 'monthly', rentAmount: 100,
+        balance: 100, advanceBalance: 0, savings: 0, otherCharges: [], installmentsAgreed: 12,
+        installmentsIssued: 6, installmentsPaid: 5, installmentsRemaining: 7, createdAt: '2026-01-01T12:00:00Z'
+      })));
+      window.fixture.remount();
+    });
+    await waitUnit('A01'); await count(2);
+    for (const [shift, label] of [['morning', 'Mañana'], ['afternoon', 'Tarde'], ['night', 'Noche']]) {
+      if (shift !== 'morning') await page.getByRole('button', { name: new RegExp('^Contacto por la ' + label.toLowerCase() + ':') }).click();
+      for (const id of ['A01', 'A02']) {
+        await waitUnit(id); assert.equal(await next.isDisabled(), true);
+        await search.fill(id === 'A01' ? 'A02' : 'A01'); await search.press('Enter'); await waitUnit(id);
+        await page.getByRole('checkbox', { name: `${label}: contactado con ${id}`, exact: true }).click();
+        await page.waitForFunction(n => window.contactRequests.length === n, ++saves);
+        await waitUnit(id); assert.equal(await next.isDisabled(), true);
+        await respond(saves - 1);
+      }
+      await page.getByText(`No hay pendientes de ${label}`, { exact: true }).waitFor();
+    }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     assert.deepEqual(errors, []); assert.deepEqual(external, []);
     await page.close();
     console.log(`PASS ${width}px: Mañana shows only unchecked due cases, resets search, preserves save/error confirmation, advances once, reflects payments, supports empty/reload and full portfolio, and isolates portfolios.`);
+    console.log(`PASS ${width}px: A30, C21 and E43 without clients appear in the first round; legacy Contactado/checks cannot hide them; partial, pending and failed saves keep them visible; confirmed complete reviews advance once and survive reload.`);
+    console.log(`PASS ${width}px: collectors cannot use Next, searches, filters or saved positions to skip an earlier operational review; morning, afternoon and night require their own confirmed check in order.`);
   }
 } finally { await browser.close(); }

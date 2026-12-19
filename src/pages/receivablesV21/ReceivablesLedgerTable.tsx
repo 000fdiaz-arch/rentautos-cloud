@@ -77,6 +77,7 @@ type Props = {
   unitAttentionByClient?: ReadonlyMap<string, UnitAttention>;
   onVisibleUnitChange?: (clientId: string | null, unitId?: string) => void;
   pinnedUnitId?: string;
+  firstPendingUnitId?: string;
   onRetryManagement?: () => void;
   riskSignalsByClient: Map<string, ReceivableRiskSignal[]>;
   clientStatusById: Map<string, Client["status"]>;
@@ -204,6 +205,7 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   unitAttentionByClient,
   onVisibleUnitChange,
   pinnedUnitId,
+  firstPendingUnitId,
   onRetryManagement,
   riskSignalsByClient,
   clientStatusById,
@@ -262,12 +264,18 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
     setReviewAdvance(null);
   }
   const keepCurrent = selection.rowId && unitAttentionByClient?.get(selection.rowId)?.blocked && rowIds.includes(selection.rowId);
-  const currentSelection = !navigationReady && selection.group === navigationGroupKey ? selection : requestedRowId
-    ? { group: navigationGroupKey, rowId: requestedRowId, rowIds }
+  const proposedSelection = !navigationReady && selection.group === navigationGroupKey ? selection
     : pinnedUnitId && selection.rowId !== pinnedUnitId && rowIds.includes(pinnedUnitId)
     ? { group: navigationGroupKey, rowId: pinnedUnitId, rowIds }
+    : requestedRowId && !pinnedUnitId
+    ? { group: navigationGroupKey, rowId: requestedRowId, rowIds }
     : keepCurrent && selection.group !== navigationGroupKey
       ? { ...selection, group: navigationGroupKey, rowIds } : reconcileUnitSelection(selection, navigationGroupKey, rowIds);
+  const firstPendingIndex = firstPendingUnitId ? rowIds.indexOf(firstPendingUnitId) : -1;
+  // Completed earlier units remain available for review. A saved position,
+  // search or remote navigation may never jump past the first unfinished unit.
+  const currentSelection = navigationReady && firstPendingIndex >= 0 && rowIds.indexOf(proposedSelection.rowId ?? "") > firstPendingIndex
+    ? { group: navigationGroupKey, rowId: firstPendingUnitId!, rowIds } : proposedSelection;
   if (currentSelection !== selection) setSelection(currentSelection);
   const currentRowIndex = Math.max(0, rows.findIndex(row => row.id === currentSelection.rowId));
   const visibleRows = rows.slice(currentRowIndex, currentRowIndex + 1);

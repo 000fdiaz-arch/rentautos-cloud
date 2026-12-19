@@ -2117,30 +2117,40 @@ function PortfolioReceivablesV21Page({
   ), [baseRows, matchesEssentialFilters]);
   // Each shift traverses its confirmed pending cases. Keep an unfinished save
   // visible until it settles; Ver todas retains the complete portfolio.
+  const pendingContactShift = contactCounterFilter === "morning" || contactCounterFilter === "afternoon" || contactCounterFilter === "night" ? contactCounterFilter : null;
   const unitAttentionByClient = useMemo(() => new Map(baseRows.map(row => [row.id, unitAttention({
     row, admin: routePermissions?.isAdmin === true, loaded: managementReadReady, record: collectionStatusByClient[row.id],
     confirmed: confirmedManagement[row.id], requirement: collectionRequirementByClient.get(row.id), saving: statusSavingByClient[row.id],
     saveError: managementSaveErrors[row.id], contactSaves: dailyContactSaveStatesByClient[row.id],
     dailyContacts: contactsReady ? resolveDailyContactAttempts(confirmedManagement[row.id], todayDateKey, dailyContactCloudAttemptsByClient[row.id]) : undefined,
+    shift: pendingContactShift ?? "morning",
     routeConfirmed: (!dataOwnerUserId || activeRouteLoadedOwner === dataOwnerUserId) && !activeRouteError
       && activeVisibleRouteItems.some(item => item.clientId === row.id && item.releaseAmount > 0 && !!item.routeAssignment?.trim())
   })])), [baseRows, routePermissions?.isAdmin, managementReadReady, collectionStatusByClient, confirmedManagement, collectionRequirementByClient,
     statusSavingByClient, managementSaveErrors, dailyContactSaveStatesByClient, contactsReady, todayDateKey, dailyContactCloudAttemptsByClient,
-    dataOwnerUserId, activeRouteLoadedOwner, activeRouteError, activeVisibleRouteItems]);
+    dataOwnerUserId, activeRouteLoadedOwner, activeRouteError, activeVisibleRouteItems, pendingContactShift]);
+  const requiredUnitRow = useMemo(() => {
+    if (routePermissions?.isAdmin || readOnly || !collectionsReady || !contactsReady) return undefined;
+    const pendingIds = new Set(contactGroups[pendingContactShift ?? "morning"]);
+    return baseRows.filter(row => pendingIds.has(row.id) && unitAttentionByClient.get(row.id)?.blocked)
+      .sort((a, b) => a.unitId.localeCompare(b.unitId, undefined, { numeric: true }))[0];
+  }, [routePermissions?.isAdmin, readOnly, collectionsReady, contactsReady, contactGroups, pendingContactShift, baseRows, unitAttentionByClient]);
   const physicalUnitKey = (value: string) => value.replace(/[^a-z0-9]/gi, "").toUpperCase();
   const currentPhysicalRow = (visibleUnitCode ? baseRows.find(row => physicalUnitKey(row.unitId) === physicalUnitKey(visibleUnitCode)) : undefined)
     ?? baseRows.find(row => row.id === visibleUnitId);
   const currentUnitAttention = currentPhysicalRow ? unitAttentionByClient.get(currentPhysicalRow.id) : undefined;
-  const pendingContactShift = contactCounterFilter === "morning" || contactCounterFilter === "afternoon" || contactCounterFilter === "night" ? contactCounterFilter : null;
   const pendingContactShiftLabel = pendingContactShift ? { morning: "Mañana", afternoon: "Tarde", night: "Noche" }[pendingContactShift] : null;
   const contactCounterRows = useMemo(() => {
     const ids = pendingContactShift ? new Set(contactGroups[pendingContactShift]) : null;
-    const shiftRows = ids ? essentialRows.filter(row => ids.has(row.id)) : essentialRows;
+    let shiftRows = ids ? essentialRows.filter(row => ids.has(row.id)) : essentialRows;
+    if (requiredUnitRow && !shiftRows.some(row => row.id === requiredUnitRow.id)) {
+      shiftRows = [...shiftRows, requiredUnitRow].sort((a, b) => a.unitId.localeCompare(b.unitId, undefined, { numeric: true }));
+    }
     const recovering = draftResumeRowId ? baseRows.find(row => row.id === draftResumeRowId) : undefined;
     if (recovering && !shiftRows.some(row => row.id === recovering.id)) return [...shiftRows, recovering].sort((a,b) => a.unitId.localeCompare(b.unitId,undefined,{numeric:true}));
     if (!currentPhysicalRow || !currentUnitAttention?.blocked || shiftRows.some(row => row.id === currentPhysicalRow.id)) return shiftRows;
     return [...shiftRows, currentPhysicalRow].sort((a,b) => a.unitId.localeCompare(b.unitId, undefined, { numeric: true }));
-  }, [essentialRows, contactGroups, pendingContactShift, currentPhysicalRow, currentUnitAttention?.blocked, draftResumeRowId, baseRows]);
+  }, [essentialRows, contactGroups, pendingContactShift, currentPhysicalRow, currentUnitAttention?.blocked, draftResumeRowId, baseRows, requiredUnitRow]);
 
   const draftChanges = useMemo(() => Object.fromEntries(Object.entries(collectionStatusByClient).filter(([id]) => portfolioClientIds.has(id))
     .map(([id,record]) => [id,draftOperations((confirmedManagement[id] ?? {}) as Record<string,unknown>,record as unknown as Record<string,unknown>)])
@@ -2388,6 +2398,7 @@ function PortfolioReceivablesV21Page({
   }
 
   function applyEssentialSearch(value: string): void {
+    if (currentUnitAttention?.blocked) { setCollectionCutMessage(currentUnitAttention.reason); return; }
     flushStreetManagementPersist();
     if (normalizeEssentialFilterValue(value) !== normalizeEssentialFilterValue(essentialSearch)) {
       // A consultation must not keep the previous unit pinned to the results.
@@ -4387,6 +4398,7 @@ function PortfolioReceivablesV21Page({
             unitAttentionByClient={unitAttentionByClient}
             onVisibleUnitChange={handleVisibleUnitChange}
             pinnedUnitId={currentUnitAttention?.blocked ? currentPhysicalRow?.id : undefined}
+            firstPendingUnitId={requiredUnitRow?.id}
             onRetryManagement={flushStreetManagementPersist}
             contactShiftAccess={shiftAccess}
             riskSignalsByClient={riskSignalsByClient}

@@ -99,6 +99,7 @@ try{
   await respond(index,false);await page.locator('.ar-daily-contact-save-state.is-error').waitFor();assert.equal(await unit(),'A09');
   index=await startCheck('Tarde','A09');await respond(index);await wait('A10');
   assert.equal(await page.locator('.ar-ledger-pagination-status strong').innerText(),'Unidad 1 de 3');
+  await page.getByRole('textbox',{name:'Notas de A10',exact:true}).fill('Contacto de Tarde completado; conserva saldo pendiente.');
   await page.getByRole('combobox',{name:'Gestión de A10',exact:true}).selectOption('contacted');
   index=await startManagement();assert.equal(await unit(),'A10');await respondManagement(index,false);
   await page.getByRole('button',{name:'Reintentar guardado',exact:true}).waitFor();assert.equal(await unit(),'A10');

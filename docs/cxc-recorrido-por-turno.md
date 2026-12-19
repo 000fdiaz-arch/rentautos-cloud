@@ -1,7 +1,7 @@
 # Recorrido de cobranza por turno
 
-Regla actualizada el 18 de diciembre de 2026: el contador de Mañana muestra
-únicamente los pendientes del turno, por solicitud del usuario.
+Regla actualizada el 19 de diciembre de 2026: el contador de Mañana muestra
+los contactos pendientes del turno y las revisiones operativas pendientes.
 
 - Mañana es la vista inicial. Mañana, Tarde y Noche recorren únicamente los
   pendientes del turno seleccionado, en orden numérico. Pulsar Mañana limpia
@@ -10,6 +10,15 @@ Regla actualizada el 18 de diciembre de 2026: el contador de Mañana muestra
   (confirmación expresa del usuario). Las unidades sin cobro exigible, con el
   compromiso cubierto o con el check guardado de ese turno quedan fuera.
   Un abono parcial no elimina por sí solo el cobro restante.
+- La primera corrida incluye también unidades sin cliente activo o con estado
+  operativo distinto de Activo que tengan revisión pendiente. Libre requiere
+  GPS y ausencia de grupo de facturación; los demás estados requieren GPS.
+  Solo se retiran cuando se confirma el guardado de todos los checks exigidos.
+  No se agregan a los contactos de Tarde/Noche ni a los resultados de cobranza.
+- Los cobradores atienden primero la unidad pendiente anterior en orden numérico
+  dentro de su cartera y turno. Búsquedas, filtros y posiciones guardadas no
+  permiten gestionar una unidad posterior mientras esa revisión o contacto
+  obligatorio siga incompleto. Cada turno exige su propio check confirmado.
 - Los contadores mantienen las cifras de contactos pendientes y cada turno
   muestra esas mismas unidades. Ver todas conserva la cartera completa.
 - Se conserva el orden, la cartera y la confirmación del guardado. Un borrador,
