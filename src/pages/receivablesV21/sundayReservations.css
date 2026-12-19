@@ -1,0 +1,11 @@
+.ar-sunday-reservation { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin: 8px 12px; padding: 12px; border: 1px solid #b6c8d6; border-radius: 9px; background: #f4f8fb; }
+.ar-sunday-reservation strong { color: #25465b; }
+.cxc-v21-production .ar-essential-identity > .ar-sunday-reservation { flex: 1 1 100%; width: 100%; margin: 0; box-sizing: border-box; }
+.ar-sunday-reservation p { margin: 4px 0 0; font-size: 13px; color: #475569; }
+.ar-sunday-reservation.is-owned { border-color: #75b6a7; background: #edf9f5; }
+.ar-sunday-reservation.is-held { border-color: #e5bf75; background: #fffaec; }
+.ar-sunday-reservation button { min-height: 40px; padding: 8px 12px; border: 1px solid #0f766e; border-radius: 7px; color: #0f766e; background: white; cursor: pointer; }
+.ar-sunday-reservation button:disabled { opacity: .55; cursor: not-allowed; }
+.ar-sunday-reservation button:focus-visible { outline: 3px solid #0f766e; outline-offset: 2px; }
+.ar-sunday-reservation-fields { display: contents; border: 0; padding: 0; margin: 0; min-width: 0; }
+.ar-sunday-reservation-fields:disabled input, .ar-sunday-reservation-fields:disabled textarea, .ar-sunday-reservation-fields:disabled select { opacity: .65; cursor: not-allowed; }

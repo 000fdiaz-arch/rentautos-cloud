@@ -7,6 +7,7 @@ import { NAVIGATION_EPOCH, RECEIVABLES_VIEW_CHANGED, receivablesViewKey } from "
 import { NavigationLiveContext, type NavigationConsumer } from "./navigationLiveContext";
 import { ManagementActivityGuard } from "./ManagementActivityGuard";
 import { ManagementDraftGate } from "./ManagementDraftGate";
+import { SundayUnitReservations } from "./SundayUnitReservations";
 
 export function ReceivablesNavigationGate({ owner, actor, email, portfolio, children }: {
   owner?: string | null; actor?: string; email?: string; portfolio: string; children: ReactNode;
@@ -83,6 +84,8 @@ export function ReceivablesNavigationGate({ owner, actor, email, portfolio, chil
       : <>Posición pendiente de sincronizar. <button type="button" onClick={retrySave}>Reintentar</button></>}
   </div> : null}</NavigationLiveContext.Provider>;
   return owner && actor && owner !== "local" ? <ManagementActivityGuard owner={owner} actor={actor} portfolio={portfolio}>
+    <SundayUnitReservations owner={owner} actor={actor} portfolio={portfolio}>
     <ManagementDraftGate owner={owner} actor={actor} portfolio={portfolio}>{workspace}</ManagementDraftGate>
+    </SundayUnitReservations>
   </ManagementActivityGuard> : workspace;
 }

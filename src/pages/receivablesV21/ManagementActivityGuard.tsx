@@ -2,7 +2,8 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef,
 import { supabase } from "../../lib/supabase";
 import { OTHER_MANAGEMENT, updateManagementActivity, type ManagementGeneration, type ManagementSession } from "./managementActivityData";
 
-type Consumer = { busy: boolean; editable: boolean; refresh: (force?: boolean) => Promise<void> };
+type Consumer = { busy: boolean; editable: boolean; refresh: (force?: boolean) => Promise<void>;
+  reservationRequired?: boolean; authorizeReservation?: () => { reservationId?: string } };
 type Activity = { sessionId: string; clearBlocked: boolean; clearReason: string; ensure: () => Promise<ManagementSession>;
   renew: () => Promise<ManagementSession>;
   recoverDraft: () => Promise<ManagementSession>; generation: () => ManagementGeneration | null;
@@ -28,7 +29,8 @@ export function ManagementActivityGuard({ owner, actor, portfolio, children }: {
   const acquisition = useRef<Promise<ManagementSession> | null>(null), releaseTimer = useRef(0);
   const statusQueued = useRef(false);
   const releasing = useRef(false);
-  const excluded = (target: Element | null) => Boolean(target?.closest(".ar-clear-management,[data-cxc-clear-dialog],[data-cxc-draft-recovery],.ar-unit-search"));
+  const excluded = (target: Element | null) => Boolean(target?.closest(".ar-clear-management,[data-cxc-clear-dialog],[data-cxc-draft-recovery],.ar-unit-search,[data-cxc-reservation-controls]"))
+    || Boolean(consumer.current?.reservationRequired && target?.closest(".ar-collector-portfolio,.ar-contact-counters,.ar-ledger-unit-navigation,.ar-history-open,.ar-essential-unit"));
   const editing = () => {
     const active = document.activeElement;
     return Boolean(active && host.current?.contains(active) && !excluded(active) && active.matches("input,textarea,select,[contenteditable='true']"))
@@ -45,8 +47,10 @@ export function ManagementActivityGuard({ owner, actor, portfolio, children }: {
     return result;
   });
   const ensure = (recoverDraft = false, force = false): Promise<ManagementSession> => {
+    let reservation: { reservationId?: string };
+    try { reservation = consumer.current?.authorizeReservation?.() ?? {}; } catch (error) { return Promise.reject(error); }
     if (acquisition.current) return acquisition.current;
-    if (!force && !recoverDraft && !releasing.current && until.current > performance.now()) return Promise.resolve({ owner, portfolio, session, generation: generation.current! });
+    if (!force && !recoverDraft && !releasing.current && until.current > performance.now()) return Promise.resolve({ owner, portfolio, session, generation: generation.current!, ...reservation });
     const wasProtected = protectedNow(); starting.current = true;
     setState(v => ({ ...v, starting: true }));
     const task = (async () => {
@@ -58,7 +62,9 @@ export function ManagementActivityGuard({ owner, actor, portfolio, children }: {
         await consumer.current?.refresh(true); generation.current = status.generation;
       }
       await send(true);
-      return { owner, portfolio, session, generation: generation.current! };
+      const current = consumer.current?.authorizeReservation?.() ?? {};
+      if (current.reservationId !== reservation.reservationId) throw Error("La reserva cambió mientras se preparaba la gestión. Reintenta sin cerrar la pantalla.");
+      return { owner, portfolio, session, generation: generation.current!, ...current };
     })().catch(e => { until.current = 0; if (mounted.current) setState(v => ({ ...v, message: errorText(e) })); throw e; })
       .finally(() => { starting.current = false; acquisition.current = null; if (mounted.current) setState(v => ({ ...v, starting: false })); scheduleRelease(); });
     acquisition.current = task; return task;

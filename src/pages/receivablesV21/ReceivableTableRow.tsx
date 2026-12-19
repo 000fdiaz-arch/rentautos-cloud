@@ -51,6 +51,7 @@ import type { Payment } from "../../types";
 import "./receivablesWorkspace.css";
 import type { ContactShiftAccess } from "./contactShiftAccess";
 import type { CollectionRequirement } from "./periodCommitment";
+import { SundayReservationPanel, useSundayUnitReservation } from "./SundayUnitReservations";
 
 type Props = {
   otherChargesRetention?: import("../../types").OtherChargesRetentionConfig;
@@ -534,6 +535,8 @@ function ReceivableTableRowComponent({
   onNextUnit,
   unitNavigation
 }: Props) {
+  const sundayReservation = useSundayUnitReservation();
+  const reservationLocked = Boolean(sundayReservation?.enabled && !sundayReservation.owns(row.unitId));
   const noteInputRef = useRef<HTMLTextAreaElement>(null);
   const timeInputRef = useRef<HTMLInputElement>(null);
   const resultSelectRef = useRef<HTMLSelectElement>(null);
@@ -948,6 +951,7 @@ function ReceivableTableRowComponent({
                   aria-haspopup="dialog"
                   title="Cambiar el estado de la unidad"
                   onClick={() => onEditUnitStatus(row)}
+                  disabled={reservationLocked}
                 >
                   {clientOperationalStatusLabel(operationalStatus)}
                   <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
@@ -965,8 +969,11 @@ function ReceivableTableRowComponent({
               <button type="button" className="ar-history-open" aria-expanded={isPaymentHistoryOpen}
                 onClick={() => setIsPaymentHistoryOpen(current => !current)}>Historial de pagos</button>
               </div>
+              <SundayReservationPanel unit={row.unitId} />
               {unitNavigation}
             </section>
+            <fieldset className="ar-sunday-reservation-fields" disabled={reservationLocked}
+              onClickCapture={event => { if (reservationLocked && (event.target as Element).closest("a,button,input,textarea,select")) { event.preventDefault(); event.stopPropagation(); } }}>
             {isPaymentHistoryOpen ? <ReceivablePaymentHistory key={row.id} row={row} owner={dataOwnerUserId} payments={historyPayments}
               historyLoaded={isPaymentHistoryLoaded} today={todayDateKey} onClose={() => setIsPaymentHistoryOpen(false)} /> : <>
             <section className={`ar-essential-financial ${weeklyRentSummary ? "has-weekly-summary" : ""}`} aria-label={`Información de cuenta de ${row.unitId}`}>
@@ -1163,6 +1170,7 @@ function ReceivableTableRowComponent({
               </details>
             </section>
             </>}
+            </fieldset>
           </article>
           {renderRouteRemovalModal()}
         </td>

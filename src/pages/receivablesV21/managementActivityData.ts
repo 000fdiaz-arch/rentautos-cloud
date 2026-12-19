@@ -4,7 +4,7 @@ import { cloudDailyContactAttemptFromRow, type CloudDailyContactAttempt } from "
 import { parseCollectionStatusMapFromStorage } from "./receivablesPageRules";
 
 export type ManagementGeneration = { all: number; scope: number };
-export type ManagementSession = { owner: string; portfolio: string; session: string; generation: ManagementGeneration };
+export type ManagementSession = { owner: string; portfolio: string; session: string; generation: ManagementGeneration; reservationId?: string };
 export const OTHER_MANAGEMENT = "Hay una gestión en curso en otro equipo. Espera a que termine y guarde sus cambios para limpiar.";
 export async function updateManagementActivity(owner: string, portfolio: string, session: string, active: boolean | null, generation: ManagementGeneration | null) {
   const { data, error } = await getCloudClient().rpc("cxc_v21_management_activity", {
@@ -77,7 +77,7 @@ export async function saveProtectedManagement(session: ManagementSession, previo
       return{id,expected:current.get(id)??null,data:merged.value};
     }).filter(row=>!stableEqual(row.expected,row.data));
     if(Object.keys(conflictRecords).length)throw Object.assign(new Error("La gestión cambió en otro equipo. Tus cambios pendientes se conservaron para revisarlos."),{code:"CXC_WRITE_CONFLICT",records:Object.fromEntries([...current])});
-    const { error } = await getCloudClient().rpc("save_cxc_v21_management_protected", { ...args(session), p_changes: changes }).abortSignal(AbortSignal.timeout(25_000));
+    const { error } = await getCloudClient().rpc("save_cxc_v21_management_protected", { ...args(session), p_changes: changes.map(change => session.reservationId ? { ...change, reservationId: session.reservationId } : change) }).abortSignal(AbortSignal.timeout(25_000));
     if (!error) return Object.fromEntries(ids.map(id=>[id,changes.find(row=>row.id===id)?.data ?? (next[id]?current.get(id) ?? null:null)]));
     if (error.code !== "40001" || !error.message.includes("reintenta el guardado") || attempt === 2) throw error;
   }
@@ -95,7 +95,8 @@ export async function saveProtectedContact(session: ManagementSession, client: s
     && row.contactDate === date && row.shift === shift && row.result === result);
   for (let attempt = 0; ; attempt++) {
     try {
-      const { data, error } = await getCloudClient().rpc("save_cxc_v21_contact_protected", { ...args(session), p_client_id: client, p_date: date, p_shift: shift, p_result: result }).abortSignal(AbortSignal.timeout(25_000));
+      const { data, error } = await getCloudClient().rpc("save_cxc_v21_contact_protected", { ...args(session), p_client_id: client, p_date: date, p_shift: shift, p_result: result,
+        ...(session.reservationId ? { p_reservation_id: session.reservationId } : {}) }).abortSignal(AbortSignal.timeout(25_000));
       if (error) throw error;
       const row = cloudDailyContactAttemptFromRow(data);
       if (!matches(row)) throw Object.assign(new Error("No se confirmó el guardado del contacto."), { code: "CXC_CONTACT_UNCONFIRMED" });

@@ -26,6 +26,7 @@ import { CollectorPortfolioManager } from "./receivablesV21/CollectorPortfolioMa
 import { CollectorPortfolioInventory, type PortfolioEditorState } from "./receivablesV21/CollectorPortfolioInventory";
 import { CollectorPortfolioHeader } from "./receivablesV21/CollectorPortfolioHeader";
 import { isSundayDate, useCollectionBusinessDate } from "./receivablesV21/sundayAccess";
+import { useSundayUnitReservation } from "./receivablesV21/SundayUnitReservations";
 import { RoutePaymentReviewGate } from "./receivablesV21/RoutePaymentReviewGate";
 import { useRoutePaymentReviews } from "./receivablesV21/useRoutePaymentReviews";
 import { DailyContactCopyNotice } from "./receivablesV21/DailyContactCopyNotice";
@@ -575,6 +576,7 @@ function PortfolioReceivablesV21Page({
 }: Props & { portfolioScope: PortfolioScope; portfolioConfig: CollectorPortfolios; portfolioRevision: number; onPortfolioChange: (scope: PortfolioScope) => void; onOrganizePortfolios?: () => void; sundayControl?: import("react").ReactNode; defaultContactFilter?: CollectionContactFilter }) {
   const [now, setNow] = useState<Date>(() => new Date());
   const managementActivity = useManagementActivity();
+  const sundayReservation = useSundayUnitReservation();
   const managementDraft = useManagementDraft();
   const [draftResumeRowId, setDraftResumeRowId] = useState<string | null>(null);
   const [pendingContactDrafts, setPendingContactDrafts] = useState<Record<string, PendingContactDraft>>({});
@@ -1410,7 +1412,17 @@ function PortfolioReceivablesV21Page({
     setCollectionCutMessage("Otro equipo cambió la gestión. Tus cambios pendientes están conservados; revisa las versiones disponibles.");
   },[managementWriteConflict,collectionStatusByClient]);
 
+  function canManageSundayClient(clientId: string): boolean {
+    if (!sundayReservation?.enabled) return true;
+    const row = baseRows.find(item => item.id === clientId);
+    if (row && sundayReservation.owns(row.unitId)) return true;
+    const holder = row ? sundayReservation.forUnit(row.unitId) : undefined;
+    setCollectionCutMessage(holder ? holder.collector_name + " está trabajando este auto. Puedes consultar otro." : "Reserva el auto antes de registrar la gestión de domingo.");
+    return false;
+  }
+
   function openUnitStatusEditor(row: ReceivableRow): void {
+    if (!canManageSundayClient(row.id)) return;
     if (!mayEditUnitStatus || unitStatusSavingRef.current || !unitInPortfolio(row.unitId, portfolioScope, portfolioConfig)) return;
     const status = row.operationalStatus ?? "activo";
     // A provisional rental has its own lifecycle; its status is derived from that rental.
@@ -1421,6 +1433,7 @@ function PortfolioReceivablesV21Page({
   }
 
   async function saveUnitStatus(): Promise<void> {
+    if (unitStatusTarget && !canManageSundayClient(unitStatusTarget.id)) return;
     if (!unitStatusTarget || !mayEditUnitStatus || !dataOwnerUserId || !onFleetClientStatusSync || unitStatusSavingRef.current) return;
     const unitId = unitStatusTarget.unitId.trim().toUpperCase();
     if (!unitInPortfolio(unitId, portfolioScope, portfolioConfig) || !FLEET_STATUS_OPTIONS.some(option => option.value === unitStatusDraft)) return;
@@ -1804,6 +1817,7 @@ function PortfolioReceivablesV21Page({
   const preparedRouteCandidates = useMemo(() => {
     if (!dataOwnerUserId || !supabase || !clients.length || readOnly || isCollectionLocked || activeRouteLoading || activeRouteError || !streetManagementLoadedRef.current) return [];
     return baseRows.filter(row => {
+      if (sundayReservation?.enabled && !sundayReservation.owns(row.unitId)) return false;
       const record = collectionStatusByClient[row.id];
       return hasActiveOperationalClient(row) && collectionRequirementByClient.get(row.id)?.status === "due" && record?.isRouteTagged && hasRouteReleaseAmount(record)
         && !!record.routeAssignment?.trim() && !statusSavingByClient[row.id]
@@ -1812,7 +1826,7 @@ function PortfolioReceivablesV21Page({
         && !activeRouteItems.some(item => item.clientId === row.id && !item.removedAt)
         && !routeRemovalBlocksRecord(record, removedRouteItemByClient.get(row.id));
     });
-  }, [dataOwnerUserId, clients.length, readOnly, isCollectionLocked, activeRouteLoading, activeRouteError, baseRows, collectionRequirementByClient, collectionStatusByClient, confirmedManagement, managementReadReady, managementSaveErrors, statusSavingByClient, activeRouteItems, removedRouteItemByClient]);
+  }, [dataOwnerUserId, clients.length, readOnly, isCollectionLocked, activeRouteLoading, activeRouteError, baseRows, collectionRequirementByClient, collectionStatusByClient, confirmedManagement, managementReadReady, managementSaveErrors, statusSavingByClient, activeRouteItems, removedRouteItemByClient, sundayReservation]);
   const preparedRouteCandidatesRef = useRef(new Map<string, { row: ReceivableRow; record: CollectionStatusRecord }>());
   preparedRouteCandidatesRef.current = new Map(preparedRouteCandidates.map(row => [row.id, { row, record: collectionStatusByClient[row.id] }]));
 
@@ -2140,7 +2154,7 @@ function PortfolioReceivablesV21Page({
   // visible until it settles; Ver todas retains the complete portfolio.
   const pendingContactShift = contactCounterFilter === "morning" || contactCounterFilter === "afternoon" || contactCounterFilter === "night" ? contactCounterFilter : null;
   const unitAttentionByClient = useMemo(() => new Map(baseRows.map(row => [row.id, unitAttention({
-    row, admin: routePermissions?.isAdmin === true, loaded: managementReadReady, record: collectionStatusByClient[row.id],
+    row, admin: routePermissions?.isAdmin === true || Boolean(sundayReservation?.enabled && !sundayReservation.owns(row.unitId)), loaded: managementReadReady, record: collectionStatusByClient[row.id],
     confirmed: confirmedManagement[row.id], requirement: collectionRequirementByClient.get(row.id), saving: statusSavingByClient[row.id],
     saveError: managementSaveErrors[row.id], contactSaves: dailyContactSaveStatesByClient[row.id],
     dailyContacts: contactsReady ? resolveDailyContactAttempts(confirmedManagement[row.id], todayDateKey, dailyContactCloudAttemptsByClient[row.id]) : undefined,
@@ -2149,7 +2163,7 @@ function PortfolioReceivablesV21Page({
       && activeVisibleRouteItems.some(item => item.clientId === row.id && item.releaseAmount > 0 && !!item.routeAssignment?.trim())
   })])), [baseRows, routePermissions?.isAdmin, managementReadReady, collectionStatusByClient, confirmedManagement, collectionRequirementByClient,
     statusSavingByClient, managementSaveErrors, dailyContactSaveStatesByClient, contactsReady, todayDateKey, dailyContactCloudAttemptsByClient,
-    dataOwnerUserId, activeRouteLoadedOwner, activeRouteError, activeVisibleRouteItems, pendingContactShift]);
+    dataOwnerUserId, activeRouteLoadedOwner, activeRouteError, activeVisibleRouteItems, pendingContactShift, sundayReservation]);
   const requiredUnitRow = useMemo(() => {
     if (routePermissions?.isAdmin || readOnly || !collectionsReady || !contactsReady) return undefined;
     const pendingIds = new Set(contactGroups[pendingContactShift ?? "morning"]);
@@ -2254,12 +2268,22 @@ function PortfolioReceivablesV21Page({
   useReportManagementActivity(managementActivity, {
     editable: !readOnly,
     busy: managementInProgress,
+    reservationRequired: sundayReservation?.enabled,
+    authorizeReservation: sundayReservation?.authorize,
     refresh: async force => {
       if (!force && !deferredManagementRef.current) return;
       deferredManagementRef.current = false;
       await loadStreetManagementFromCloud(Boolean(force)); await loadDailyContactAttemptsFromCloud(Boolean(force));
     }
   });
+  useLayoutEffect(() => {
+    const busy = unitStatusSaving || autoRouteSending || Boolean(isSavingCollectionCut) || Boolean(managementWriteConflict)
+      || Object.values(statusSavingByClient).some(Boolean) || Object.values(managementSaveErrors).some(Boolean)
+      || Object.values(dailyContactSaveStatesByClient).some(states => Object.values(states).some(state => state === "saving" || state === "error"))
+      || managementReadReady && !stableEqual(collectionStatusByClient, confirmedManagement);
+    sundayReservation?.register(currentPhysicalRow ? { clientId: currentPhysicalRow.id, unitId: currentPhysicalRow.unitId, busy } : null);
+  }, [sundayReservation?.register, currentPhysicalRow?.id, currentPhysicalRow?.unitId, unitStatusSaving, autoRouteSending, isSavingCollectionCut,
+    managementWriteConflict, statusSavingByClient, managementSaveErrors, dailyContactSaveStatesByClient, managementReadReady, collectionStatusByClient, confirmedManagement]);
   useLiveNavigation(viewStorageKey, {
     canApply: rows => {
       const view = rows.find(row => row.key === "view")?.value as { contactFilter?: CollectionContactFilter } | undefined;
@@ -2659,6 +2683,7 @@ function PortfolioReceivablesV21Page({
   }
 
   function handleSupportNoteChange(clientId: string, value: string): void {
+    if (!canManageSundayClient(clientId)) return;
     if (isCollectionLocked) return;
     markClientStatusAsSaving(clientId);
     const note = normalizeSupportNote(value);
@@ -2695,6 +2720,7 @@ function PortfolioReceivablesV21Page({
   }
 
   function handleContactTimeChange(clientId: string, value: string): void {
+    if (!canManageSundayClient(clientId)) return;
     if (isCollectionLocked) return;
     markClientStatusAsSaving(clientId);
     const contactTime = normalizeContactTime(value);
@@ -2743,6 +2769,7 @@ function PortfolioReceivablesV21Page({
     shift: DailyContactShift,
     result: DailyContactResult | "pending", contactDate = todayDateKey
   ): Promise<void> {
+    if (!canManageSundayClient(clientId)) return;
     if (isCollectionLocked) return;
     if (contactDate === todayDateKey && shiftAccess[shift].locked) return;
     const row = baseRows.find((item) => item.id === clientId);
@@ -2799,6 +2826,7 @@ function PortfolioReceivablesV21Page({
   }
 
   function handleOperationalReviewChange(clientId: string, operationalStatus: string, check: OperationalReviewCheck, checked: boolean): void {
+    if (!canManageSundayClient(clientId)) return;
     const row = baseRows.find(item => item.id === clientId);
     if (isCollectionLocked || !row || !portfolioClientIds.has(clientId) || normalizeReviewValue(row.operationalStatus ?? "activo") !== normalizeReviewValue(operationalStatus)) return;
     if (check === "billingGroupAbsent" && normalizeReviewValue(operationalStatus) !== "libre") return;
@@ -3000,12 +3028,14 @@ function PortfolioReceivablesV21Page({
   }
 
   function handleCollectionCutStatusChange(cutKey: CollectionCutKey, clientId: string, nextStatus: string): void {
+    if (!canManageSundayClient(clientId)) return;
     if (isCollectionLocked || cutKey !== "night") return;
     if (collectionStatusByClient[clientId]?.isRouteTagged && nextStatus !== "pending") return;
     applyCollectionCutStatus(clientId, nextStatus as CollectionStatus);
   }
 
   async function handleRouteTagChange(clientId: string, tagged: boolean): Promise<boolean> {
+    if (!canManageSundayClient(clientId)) return false;
     if (isCollectionLocked) return false;
     if (!tagged) {
       if (activeVisibleRouteClientIds.has(clientId)) return handleRemoveFromPublishedRoute(clientId);
@@ -3097,6 +3127,7 @@ function PortfolioReceivablesV21Page({
   }
 
   function handleOpenManagementRoute(clientId: string): void {
+    if (!canManageSundayClient(clientId)) return;
     if (isCollectionLocked) return;
     const row = baseRows.find((item) => item.id === clientId);
     if (!row || !hasActiveOperationalClient(row)) return;
@@ -3115,6 +3146,7 @@ function PortfolioReceivablesV21Page({
   }
 
   function handleSaveManagementRoute(): void {
+    if (managementRouteDraft && !canManageSundayClient(managementRouteDraft.clientId)) return;
     if (!managementRouteDraft) return;
     const releaseAmount = Number(managementRouteDraft.amount);
     const routeAssignment = normalizeRouteAssignment(managementRouteDraft.routeAssignment);
@@ -3131,6 +3163,7 @@ function PortfolioReceivablesV21Page({
   }
 
   function handlePriorityDebtCapChange(clientId: string, value: number | null): void {
+    if (!canManageSundayClient(clientId)) return;
     if (isCollectionLocked) return;
     const normalizedValue = value && value > 0
       ? Math.round((value + Number.EPSILON) * 100) / 100
@@ -3155,6 +3188,7 @@ function PortfolioReceivablesV21Page({
   }
 
   function handleRouteWorkflowStatusChange(clientId: string, nextStatus: string): void {
+    if (!canManageSundayClient(clientId)) return;
     if (isCollectionLocked) return;
     if (!ROUTE_COLLECTION_STATUS_OPTIONS.some((option) => option.value === nextStatus)) return;
     const nowIso = new Date().toISOString();
@@ -3193,6 +3227,7 @@ function PortfolioReceivablesV21Page({
   }
 
   function handleRouteManagementTypeChange(clientId: string, managementType: FieldManagementType): void {
+    if (!canManageSundayClient(clientId)) return;
     if (isCollectionLocked) return;
     const nowIso = new Date().toISOString();
     markClientStatusAsSaving(clientId);
@@ -3232,6 +3267,7 @@ function PortfolioReceivablesV21Page({
   }
 
   function handleRouteManagementCommentChange(clientId: string, value: string): void {
+    if (!canManageSundayClient(clientId)) return;
     if (isCollectionLocked) return;
     const nowIso = new Date().toISOString();
     const managementComment = normalizeFieldManagementComment(value);
@@ -3271,6 +3307,7 @@ function PortfolioReceivablesV21Page({
   }
 
   function handleRouteAssignmentChange(clientId: string, value: string): void {
+    if (!canManageSundayClient(clientId)) return;
     if (isCollectionLocked) return;
     const routeAssignment = normalizeRouteAssignment(value);
     const nowIso = new Date().toISOString();
@@ -3316,6 +3353,7 @@ function PortfolioReceivablesV21Page({
   }
 
   function handleRouteUrgencyChange(clientId: string, value: RouteUrgency): void {
+    if (!canManageSundayClient(clientId)) return;
     if (isCollectionLocked) return;
     const routeUrgency = normalizeRouteUrgency(value);
     const nowIso = new Date().toISOString();
@@ -3422,6 +3460,7 @@ function PortfolioReceivablesV21Page({
   }
 
   async function handleRemoveFromRoute(clientId: string): Promise<boolean> {
+    if (!canManageSundayClient(clientId)) return false;
     if (isCollectionLocked) return false;
     const previousRecord = collectionStatusByClient[clientId];
     let removedAt = new Date().toISOString();
@@ -3462,6 +3501,7 @@ function PortfolioReceivablesV21Page({
   }
 
   async function handleRemoveFromPublishedRoute(clientId: string): Promise<boolean> {
+    if (!canManageSundayClient(clientId)) return false;
     if (readOnly) return false;
     setActiveRouteError("");
     const previousRecord = collectionStatusByClient[clientId];
@@ -3511,6 +3551,7 @@ function PortfolioReceivablesV21Page({
   }
 
   function updatePublishedRouteItem(clientId: string, updater: (item: ActiveRouteItem) => ActiveRouteItem): void {
+    if (!canManageSundayClient(clientId)) return;
     if (readOnly || !dataOwnerUserId) return;
     setActiveRouteMessage("");
     // A removed item is route history, not the route currently being edited.
@@ -3625,6 +3666,7 @@ function PortfolioReceivablesV21Page({
   }
 
   async function handleAddPublishedRoute(): Promise<void> {
+    if (!canManageSundayClient(publishedRouteDraft.clientId)) return;
     if (readOnly || !dataOwnerUserId) return;
     const row = baseRows.find((item) => item.id === publishedRouteDraft.clientId);
     if (!row) {
@@ -3677,6 +3719,7 @@ function PortfolioReceivablesV21Page({
   }
 
   function handleRouteReleaseAmountChange(clientId: string, value: string): void {
+    if (!canManageSundayClient(clientId)) return;
     if (isCollectionLocked) return;
     const parsedAmount = parsePositiveMoneyInput(value);
     const activePublishedItem = activeRouteItemsRef.current.find((item) => item.clientId === clientId && !item.removedAt);
@@ -3723,6 +3766,7 @@ function PortfolioReceivablesV21Page({
   }
 
   function handleCollectionCutCommentChange(cutKey: CollectionCutKey, clientId: string, value: string): void {
+    if (!canManageSundayClient(clientId)) return;
     if (isCollectionLocked) return;
     if (cutKey !== "night") return;
     handleSupportNoteChange(clientId, value);
@@ -3735,6 +3779,7 @@ function PortfolioReceivablesV21Page({
   }
 
   function handleCollectionStatusChange(clientId: string, nextStatus: string): void {
+    if (!canManageSundayClient(clientId)) return;
     if (isCollectionLocked) return;
     markClientStatusAsSaving(clientId);
     if (nextStatus !== "no_answer" && nextStatus !== "reminder" && nextStatus !== "call_later" && nextStatus !== "paid") {
@@ -3777,6 +3822,7 @@ function PortfolioReceivablesV21Page({
   }
 
   function handleWhatsAppMessageSent(clientId: string, message: string): void {
+    if (!canManageSundayClient(clientId)) return;
     if (isCollectionLocked) return;
     const targetRows = whatsAppGroupRowsByClient.get(clientId) ?? baseRows.filter((row) => row.id === clientId);
     const targetClientIds = targetRows.length > 0 ? targetRows.map((row) => row.id) : [clientId];
@@ -3815,6 +3861,7 @@ function PortfolioReceivablesV21Page({
   }
 
   function handleCallLaterCommentChange(clientId: string, value: string): void {
+    if (!canManageSundayClient(clientId)) return;
     if (isCollectionLocked) return;
     markClientStatusAsSaving(clientId);
     setCollectionStatusByClient((current) => {
@@ -3850,6 +3897,7 @@ function PortfolioReceivablesV21Page({
   }
 
   function handleOpenFieldManagementModal(clientId: string): void {
+    if (!canManageSundayClient(clientId)) return;
     const stored = collectionStatusByClient[clientId];
     setFieldManagementDraftByClient((drafts) => ({
       ...drafts,
@@ -3867,6 +3915,7 @@ function PortfolioReceivablesV21Page({
     clientId: string,
     patch: Partial<{ type: FieldManagementType | ""; amount: string; comment: string }>
   ): void {
+    if (!canManageSundayClient(clientId)) return;
     setFieldManagementErrorByClient((current) => ({ ...current, [clientId]: "" }));
     setFieldManagementDraftByClient((current) => {
       const existing = current[clientId] ?? { type: "", amount: "", comment: "" };
@@ -3882,6 +3931,7 @@ function PortfolioReceivablesV21Page({
   }
 
   function handleSaveFieldManagement(clientId: string): void {
+    if (!canManageSundayClient(clientId)) return;
     if (isCollectionLocked) return;
     markClientStatusAsSaving(clientId);
     const draft = fieldManagementDraftByClient[clientId] ?? { type: "", amount: "", comment: "" };
@@ -3928,6 +3978,7 @@ function PortfolioReceivablesV21Page({
   }
 
   function handleRemoveFieldManagement(clientId: string): void {
+    if (!canManageSundayClient(clientId)) return;
     if (isCollectionLocked) return;
     markClientStatusAsSaving(clientId);
     setCollectionStatusByClient((current) => {
