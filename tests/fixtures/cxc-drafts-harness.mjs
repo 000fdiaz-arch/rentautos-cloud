@@ -1,6 +1,6 @@
 import path from 'node:path';import {build} from 'esbuild';
 export const draftActors={jose:'33333333-3333-4333-8333-333333333333',ambar:'44444444-4444-4444-8444-444444444444'};
-export async function createDraftHarness(){
+export async function createDraftHarness({realManagement=false}={}){
  const contents=`import React from'react';import{createRoot}from'react-dom/client';import Page from'./src/pages/ReceivablesV21Page';import{useAccountManagementDraftBackup}from'./src/pages/receivablesV21/managementDraftBackup';import'./src/styles.css';
  const params=new URLSearchParams(location.search),actorName=params.get('actor')??'jose',actor=actorName==='ambar'?'${draftActors.ambar}':'${draftActors.jose}';
  window.config={version:1,collectors:[{id:'jose',name:'José',userId:'${draftActors.jose}',groups:['B','D'],emails:[]},{id:'ambar',name:'Ambar',userId:'${draftActors.ambar}',groups:['A','C'],emails:[]}]};
@@ -14,11 +14,13 @@ export async function createDraftHarness(){
    export const readNavigation=(context,signal)=>call('read',{context},signal);export const saveNavigation=(context,key,value,revision)=>call('save',{context,key,value,revision});export const completeNavigation=(context,completion)=>call('complete',{context,completion});
   `:p==='gate'?`export function RoutePaymentReviewGate({children}){return children}`:p==='portfolios'?`export function useCollectorPortfolios(){return{data:window.config,revision:1,status:'ready',mode:'cloud'}}`:p==='supabase'?`
    export const supabaseUrl='https://fixture.supabase.co',supabaseAnonKey='fixture',isSupabaseConfigured=true;export const createEphemeralSupabaseClient=()=>null;
-   export const supabase={channel(){const c={on(event,filter,callback){(window.fixtureSignals??=[]).push({table:filter.table,callback});return c},subscribe(){return c}};return c},removeChannel(){return Promise.resolve()}};
+   export const supabase={rpc(name,args){if(name!=='publish_prepared_route_item_with_confirmation')throw Error('Unexpected mutation '+name);return fetch('/fixture/publication',{method:'POST',body:JSON.stringify(args)}).then(async r=>({data:await r.json(),error:null}))},channel(){const c={on(event,filter,callback){(window.fixtureSignals??=[]).push({table:filter.table,callback});return c},subscribe(){return c}};return c},removeChannel(){return Promise.resolve()}};
   `:p==='activity'?`
    export const OTHER_MANAGEMENT='Hay una gestión en curso en otro equipo. Espera a que termine y guarde sus cambios para limpiar.';
    async function call(kind,body){const r=await fetch('/fixture/'+kind,{method:'POST',body:JSON.stringify(body)}),v=await r.json();if(!r.ok)throw v;return v}
-   export const updateManagementActivity=(owner,portfolio,session,active,generation)=>call('activity',{owner,portfolio,session,active,generation});export const saveProtectedManagement=(session,previous,next)=>call('management',{session,previous,next});export const saveProtectedContact=(session,clientId,date,shift,result)=>call('contact',{session,clientId,date,shift,result});
+   export const updateManagementActivity=(owner,portfolio,session,active,generation)=>call('activity',{owner,portfolio,session,active,generation});
+   ${realManagement ? `export {saveProtectedManagement} from ${JSON.stringify(path.resolve('src/pages/receivablesV21/managementActivityData.ts'))};` : `export const saveProtectedManagement=(session,previous,next)=>call('management',{session,previous,next});`}
+   export const saveProtectedContact=(session,clientId,date,shift,result)=>call('contact',{session,clientId,date,shift,result});
   `:p==='data'?`
    export * from ${JSON.stringify(path.resolve('src/cloudData.ts'))};export async function loadControlUnits(){return []}export const loadCloudStreetManagement=()=>fetch('/fixture/records').then(r=>r.json());export const loadCloudDailyContactAttempts=()=>fetch('/fixture/contacts').then(r=>r.json());export async function loadCloudActiveRouteItems(){return []}export async function loadCloudCollectionClosures(){return {}}export async function loadCloudLatestPaymentsForReceivableTargets(){return []}export async function syncCloudStreetManagementDelta(){throw Error('Unguarded management write')}
   `:`
@@ -26,11 +28,12 @@ export async function createDraftHarness(){
    export function getCloudClient(){return{rpc(name,args){if(name==='read_cxc_v21_payment_snapshot')return{abortSignal(){return Promise.resolve({data:{version:1,owner:args.p_user_id,dateFrom:args.p_date_from,dateTo:args.p_today,commitments:args.p_commitments,payments:[],total:0},error:null})}};
     if(name==='read_payment_history_page')return{abortSignal(){return Promise.resolve({data:{payments:[],total:0},error:null})}};
     if(['read_cxc_v21_management_drafts','save_cxc_v21_management_draft'].includes(name))return{abortSignal(signal){return fetch('/fixture/rpc/'+name,{method:'POST',body:JSON.stringify(args),signal}).then(async r=>{const v=await r.json();return r.ok?{data:v,error:null}:{data:null,error:v}})}};
-    throw Error('Unexpected RPC '+name)},from(table){throw Error('Unexpected table '+table)}}}
+    if(name==='save_cxc_v21_management_protected')return{abortSignal(signal){return fetch('/fixture/protected-management',{method:'POST',body:JSON.stringify(args),signal}).then(async r=>{const v=await r.json();return r.ok?{data:v,error:null}:{data:null,error:v}})}};
+    throw Error('Unexpected RPC '+name)},from(table){if(table!=='street_management_items_cloud')throw Error('Unexpected table '+table);const q={select(){return q},eq(){return q},in(key,ids){q.ids=ids;return q},abortSignal(signal){return fetch('/fixture/management-read',{method:'POST',body:JSON.stringify({ids:q.ids}),signal}).then(async r=>({data:await r.json(),error:null}))}};return q}}}
   `}));
  }}]});
  const js=bundle.outputFiles.find(f=>f.path.endsWith('.js')).text,css=bundle.outputFiles.find(f=>f.path.endsWith('.css')).text,html='<meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style><div id="root"></div><script>'+js.replaceAll('</script','<\\/script')+'</script>';
- const state={drafts:new Map(),preferences:new Map(),sessions:new Map(),records:{},generation:{all:0,scope:0},holdManagement:false,heldManagement:[],holdContacts:false,draftsOffline:false,managementWrites:[],contacts:[],contactRows:new Map(),backupWrites:0,forbidden:[],errors:[]};
+ const state={drafts:new Map(),preferences:new Map(),sessions:new Map(),records:{},generation:{all:0,scope:0},holdManagement:false,heldManagement:[],holdContacts:false,draftsOffline:false,managementWrites:[],publications:[],contacts:[],contactRows:new Map(),backupWrites:0,forbidden:[],errors:[]};
  const stamp='2026-12-18T12:00:00Z';for(const group of ['A','B'])for(let i=1;i<=9;i++)state.records[group+String(i).padStart(2,'0')]={status:'contacted',updatedAt:stamp,comment:'',supportNote:'Inicio',dailyContactAttemptsByDate:{'2026-12-18':{morning:{result:'contacted',updatedAt:stamp}}}};
  const prefix=c=>JSON.stringify([c.owner,c.actor,c.portfolio]);
  async function attach(context){
@@ -39,6 +42,18 @@ export async function createDraftHarness(){
    if(url.pathname==='/fixture/records')return route.fulfill({json:state.records});if(!url.pathname.startsWith('/fixture/')){state.forbidden.push(url.href);return route.abort()}
    if(url.pathname==='/fixture/contacts')return route.fulfill({json:[...state.contactRows.values()]});
    const p=route.request().postDataJSON();
+   if(url.pathname==='/fixture/management-read')return route.fulfill({json:p.ids.filter(id=>state.records[id]).map(id=>({client_id:id,data:state.records[id]}))});
+   if(url.pathname==='/fixture/protected-management'){
+    state.managementWrites.push(structuredClone(p));
+    for(const change of p.p_changes){
+     if(JSON.stringify(change.expected)!==JSON.stringify(state.records[change.id]??null))return route.fulfill({status:409,json:{code:'40001',message:'La gestión cambió; reintenta el guardado.'}});
+    }
+    for(const change of p.p_changes){if(change.data===null)delete state.records[change.id];else state.records[change.id]=change.data;}
+    return route.fulfill({json:null});
+   }
+   if(url.pathname==='/fixture/publication'){
+    state.publications.push(p);return route.fulfill({json:{client_id:p.p_item.clientId,data:p.p_item,in_custody:false,custody_since:null,custody_changed_at:null}});
+   }
    if(url.pathname==='/fixture/activity'){
     if(p.active===true&&JSON.stringify(p.generation)!==JSON.stringify(state.generation))return route.fulfill({status:409,json:{code:'40001',message:'La gestión se reinició en otro equipo.'}});
     if(p.active!==null)state.sessions.set(p.session,{active:p.active,portfolio:p.portfolio});return route.fulfill({json:{blocked:[...state.sessions].some(([id,v])=>id!==p.session&&v.active&&v.portfolio===p.portfolio),generation:state.generation,expiresAt:p.active?new Date(Date.now()+120000).toISOString():null}});

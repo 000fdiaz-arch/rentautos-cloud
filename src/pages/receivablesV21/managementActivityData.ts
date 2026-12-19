@@ -1,6 +1,7 @@
 import { getCloudClient } from "../../cloud/cloudClient";
 import { stableEqual } from "../../stableSerialize";
 import { cloudDailyContactAttemptFromRow, type CloudDailyContactAttempt } from "../../cloudData";
+import { parseCollectionStatusMapFromStorage } from "./receivablesPageRules";
 
 export type ManagementGeneration = { all: number; scope: number };
 export type ManagementSession = { owner: string; portfolio: string; session: string; generation: ManagementGeneration };
@@ -32,19 +33,29 @@ export function mergeProtectedManagement(current: unknown, patch: unknown): unkn
   next.contactOutcomes = [...new Map(attempts.filter(v => v && typeof v.at === "string").map(v => [v.at + "|" + v.collector + "|" + v.result, v])).values()].sort((x, y) => x.at.localeCompare(y.at));
   return next;
 }
-function mergeOwnManagementChanges(current: unknown, previous: unknown, desired: unknown): { value: Record<string,unknown>; conflict: boolean } {
+// Reads supply defaults for legacy records (for example, a missing route flag
+// becomes false). Compare the same read representation on both sides, while
+// keeping the original server JSON for CAS and preserving untouched fields.
+function managementComparisonRecord(value: unknown): Record<string, unknown> {
+  const raw = record(value);
+  return { ...raw, ...parseCollectionStatusMapFromStorage(JSON.stringify({ item: raw })).item };
+}
+function mergeOwnManagementChanges(current: unknown, previous: unknown, desired: unknown,
+  currentView: unknown = managementComparisonRecord(current), previousView: unknown = managementComparisonRecord(previous)
+): { value: Record<string,unknown>; conflict: boolean } {
   if(!current)return{value:{...record(desired)},conflict:Object.keys(record(previous)).length>0};
   const a=record(current),before=record(previous),after=record(desired),value={...a};let conflict=false;
+  const comparableCurrent=record(currentView),comparablePrevious=record(previousView);
   for(const key of new Set([...Object.keys(before),...Object.keys(after)])){
     if(["__proto__","constructor","prototype"].includes(key)||stableEqual(before[key],after[key]))continue;
     if(key.endsWith("At")){if(stamp(after[key])>=stamp(a[key]))value[key]=after[key];continue;}
     if(key==="contactOutcomes"){value[key]=record(mergeProtectedManagement(a,after))[key];continue;}
     if(after[key]&&typeof after[key]==="object"&&!Array.isArray(after[key])&&(!before[key]||typeof before[key]==="object"&&!Array.isArray(before[key]))){
-      const nested=mergeOwnManagementChanges(a[key],before[key],after[key]);value[key]=nested.value;conflict ||= nested.conflict;continue;
+      const nested=mergeOwnManagementChanges(a[key],before[key],after[key],comparableCurrent[key],comparablePrevious[key]);value[key]=nested.value;conflict ||= nested.conflict;continue;
     }
     if(stableEqual(a[key],after[key]))continue;
     if(!Object.prototype.hasOwnProperty.call(before,key)&&[undefined,null,"",false,0,"pending","unassigned"].includes(after[key] as never))continue;
-    if(!stableEqual(a[key],before[key])){conflict=true;continue;}
+    if(!stableEqual(a[key],before[key]) && !stableEqual(comparableCurrent[key],comparablePrevious[key])){conflict=true;continue;}
     if(Object.prototype.hasOwnProperty.call(after,key))value[key]=after[key];else delete value[key];
   }
   return{value,conflict};

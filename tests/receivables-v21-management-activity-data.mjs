@@ -17,4 +17,18 @@ failure=null;const base={updatedAt:date(1),status:'pending',supportNote:'Vieja',
 await saveProtectedManagement(session,{B07:base},{B07:{...base,status:'contacted',updatedAt:date(5)}});assert.equal(calls.at(-1).p_changes[0].data.status,'contacted','An older client clock must not cause a false save acknowledgment');assert.equal(calls.at(-1).p_changes[0].data.priorityDebtCap,99,'Untouched fields from the newer server version survive');
 current={...current,supportNote:'Nota nueva del otro equipo'};const beforeConflict=calls.length;await assert.rejects(saveProtectedManagement(session,{B07:base},{B07:{...base,supportNote:'Mi texto pendiente',updatedAt:date(5)}}),error=>error.code==='CXC_WRITE_CONFLICT'&&error.records.B07.supportNote==='Nota nueva del otro equipo');assert.equal(calls.length,beforeConflict,'A conflicting value is neither overwritten nor acknowledged as saved');
 current=null;await saveProtectedManagement(session,{}, {B07:{status:'pending',comment:'',updatedAt:date(5),supportNote:'Primer registro'}});assert.equal(calls.at(-1).p_changes[0].data.status,'pending');
+current={status:'contacted',comment:'',updatedAt:date(1)};
+const normalized={...current,isRouteTagged:false,routeUrgency:'normal',managementComment:'',supportNote:''};
+const firstRouteCall=calls.length;
+await saveProtectedManagement(session,{B07:normalized},{B07:{...normalized,status:'pending',isRouteTagged:true,routeAssignment:'PTY',routeReleaseAmount:100,managementType:'solo_cobrar',updatedAt:date(5)}});
+assert.equal(calls.length,firstRouteCall+1,'The first preparation reaches the guarded save without a false conflict or retry');
+assert.deepEqual(calls.at(-1).p_changes[0].expected,current,'CAS still compares the exact original server JSON');
+assert.equal(calls.at(-1).p_changes[0].data.isRouteTagged,true,'A normalized false for an absent route flag must not force a second submission');
+assert.equal(Object.hasOwn(calls.at(-1).p_changes[0].data,'supportNote'),false,'Unchanged default values are not written into the legacy record');
+await saveProtectedManagement(session,{B07:normalized},{B07:{...normalized,supportNote:'Primera nota',updatedAt:date(5)}});
+assert.equal(calls.at(-1).p_changes[0].data.supportNote,'Primera nota','An absent note and its displayed empty value are equivalent for conflict detection');
+const routeBase={...normalized,routeAssignment:'PTY'};current={...current,routeAssignment:'WC'};
+const beforeRouteConflict=calls.length;
+await assert.rejects(saveProtectedManagement(session,{B07:routeBase},{B07:{...routeBase,routeAssignment:'OTRA',updatedAt:date(5)}}),error=>error.code==='CXC_WRITE_CONFLICT');
+assert.equal(calls.length,beforeRouteConflict,'A real concurrent route edit is still rejected before writing');
 console.log('PASS protected management data: CAS retry re-reads and preserves newer notes, promises, WhatsApp and contact history; stale clear generation never retries with fresh credentials. No real requests.');

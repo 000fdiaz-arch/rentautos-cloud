@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import {build} from 'esbuild';
 import {chromium} from 'playwright';
+const protectedMode=process.argv.includes('--protected');
 
 // Exercise the real page's persistence/publication effects. All cloud adapters
 // are held promises; advancing the fake clock is never needed to send a route.
@@ -29,6 +30,7 @@ const built=await build({stdin:{contents,resolveDir:process.cwd(),loader:'tsx'},
  b.onResolve({filter:/useCollectorPortfolios$/},()=>({path:'portfolios',namespace:'fixture'}));
  b.onResolve({filter:/useRoutePaymentReviews$/},()=>({path:'reviews',namespace:'fixture'}));
  b.onResolve({filter:/RoutePaymentReviewGate$/},()=>({path:'gate',namespace:'fixture'}));
+ b.onResolve({filter:/ReceivablesNavigationGate$/},()=>({path:'navigation-gate',namespace:'fixture'}));
  b.onResolve({filter:/lib\/supabase$/},()=>({path:'supabase',namespace:'fixture'}));
  b.onResolve({filter:/cloud\/cloudClient$/},()=>({path:'client',namespace:'fixture'}));
  b.onResolve({filter:/cloudData$/},()=>({path:'data',namespace:'fixture'}));
@@ -38,11 +40,15 @@ const built=await build({stdin:{contents,resolveDir:process.cwd(),loader:'tsx'},
  portfolios: 'const data={version:1,collectors:[{id:"jose",name:"José",groups:["B","D"],userId:"operator",emails:[]}]};export function useCollectorPortfolios(){return {status:"ready",data,revision:1,mode:"cloud"}}',
  reviews: 'export function useRoutePaymentReviews(){return {status:"ready",rows:[],refresh:async()=>{}}}',
  gate: 'export function RoutePaymentReviewGate({children}){return children}',
+ 'navigation-gate': protectedMode ? `import {ManagementActivityGuard} from ${JSON.stringify(path.resolve('src/pages/receivablesV21/ManagementActivityGuard.tsx'))};export function ReceivablesNavigationGate({children,owner,actor,portfolio}){return <ManagementActivityGuard owner={owner} actor={actor} portfolio={portfolio}>{children}</ManagementActivityGuard>}` : 'export function ReceivablesNavigationGate({children}){return children}',
  supabase: `export const supabaseUrl='https://route.test';export function createEphemeralSupabaseClient(){throw Error('Unexpected auth')}
- export const supabase={rpc(name,args){if(name==='read_cxc_v21_payment_snapshot')return{abortSignal(){return Promise.resolve({data:null,error:{code:'PGRST202',message:'Snapshot RPC not installed in legacy fixture'},status:404})}};if(name!=='publish_prepared_route_item_with_confirmation')throw Error('Unexpected mutation '+name);return new Promise(resolve=>window.publications.push({args,resolve}))},
+ export const supabase={rpc(name,args){if(name==='read_cxc_v21_payment_snapshot')return{abortSignal(){return Promise.resolve({data:{version:1,owner:args.p_user_id,dateFrom:args.p_date_from,dateTo:args.p_today,commitments:args.p_commitments,payments:[],total:0},error:null})}};if(name!=='publish_prepared_route_item_with_confirmation')throw Error('Unexpected mutation '+name);return new Promise(resolve=>window.publications.push({args,resolve}))},
  channel(){const c={on(type,filter,fn){(window.callbacks[filter.table]??=[]).push(fn);return c},subscribe(){return c}};return c},removeChannel(){return Promise.resolve()}};`,
  client: `export {PAGE_SIZE,withCloudRetry,dedupeLoad,hasRowChanged}from ${JSON.stringify(path.resolve('src/cloud/cloudClient.ts'))};
- export function getCloudClient(){return{rpc(name,args){if(name!=='read_payment_history_page')throw Error('Unexpected RPC '+name);return{abortSignal(){return Promise.resolve({data:{payments:[],total:0},error:null})}}},from(table){throw Error('Unexpected table '+table)}}}`,
+ export function getCloudClient(){return{rpc(name,args){
+ if(name==='cxc_v21_management_activity')return{abortSignal(){return Promise.resolve({data:{blocked:false,generation:{all:0,scope:0},expiresAt:null},error:null})}};
+ if(name==='save_cxc_v21_management_protected')return{abortSignal(){return new Promise((resolve,reject)=>window.writes.push({args,resolve:()=>{for(const c of args.p_changes){if(c.data===null)delete window.cloudManagement[c.id];else window.cloudManagement[c.id]=JSON.parse(JSON.stringify(c.data))}resolve({error:null})},reject}))}};
+ if(name==='read_cxc_v21_payment_snapshot')return{abortSignal(){return Promise.resolve({data:{version:1,owner:args.p_user_id,dateFrom:args.p_date_from,dateTo:args.p_today,commitments:args.p_commitments,payments:[],total:0},error:null})}};if(name!=='read_payment_history_page')throw Error('Unexpected RPC '+name);return{abortSignal(){return Promise.resolve({data:{payments:[],total:0},error:null})}}},from(table){if(table!=='street_management_items_cloud')throw Error('Unexpected table '+table);return{select(){return this},eq(){return this},in(key,ids){this.ids=ids;return this},abortSignal(){return Promise.resolve({data:this.ids.filter(id=>window.cloudManagement[id]).map(id=>({client_id:id,data:window.cloudManagement[id]})),error:null})}}}}}`,
  data: `export * from ${JSON.stringify(path.resolve('src/cloudData.ts'))};
  import {applyActiveRouteDelta as apply} from ${JSON.stringify(path.resolve('src/cloudData.ts'))};
  export function applyActiveRouteDelta(items,delta){window.confirmedDeltas.push(delta);return apply(items,delta)}
@@ -61,7 +67,7 @@ try{
  page.on('pageerror',e=>errors.push(e.message));
  await page.clock.install({time:new Date('2026-12-11T18:00:00Z')});await page.clock.pauseAt(new Date('2026-12-11T18:00:01Z'));
  await page.route('**/*',r=>{if(new URL(r.request().url()).hostname==='route.test')return r.fulfill({contentType:'text/html',body:'<div id="root"></div><script>'+js.replaceAll('</script','<\\/script')+'</script>'});external.push(r.request().url());return r.abort()});
- const open=async(scenario='single')=>{await page.goto('http://route.test/?case='+scenario);await page.waitForFunction(()=>window.ledger&&window.bulkReads===1)};
+ const open=async(scenario='single')=>{await page.goto('https://route.test/?case='+scenario);await page.waitForFunction(()=>window.ledger&&window.bulkReads===1)};
  const waitCount=(key,count)=>page.waitForFunction(({key,count})=>window[key].length===count,{key,count});
  const prepare=async()=>{
   await page.evaluate(()=>window.ledger.onOpenRoutePreparation('B01'));

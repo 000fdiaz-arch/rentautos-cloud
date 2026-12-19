@@ -6,6 +6,7 @@ const tests = [
   "morning-pending",
   "management-activity-db",
   "management-activity-data",
+  "route-single-attempt",
   "management-activity-ui",
   "navigation-completion-db",
   "navigation-live-state",
