@@ -1,10 +1,10 @@
 import path from 'node:path';import {build} from 'esbuild';
 export const draftActors={jose:'33333333-3333-4333-8333-333333333333',ambar:'44444444-4444-4444-8444-444444444444',yomira:'55555555-5555-4555-8555-555555555555'};
-export async function createDraftHarness({realManagement=false,sundayReservations=false}={}){
+export async function createDraftHarness({realManagement=false,sundayReservations=false,allDue=false,freeReview=false}={}){
  const contents=`import React from'react';import{createRoot}from'react-dom/client';import Page from'./src/pages/ReceivablesV21Page';import{useAccountManagementDraftBackup}from'./src/pages/receivablesV21/managementDraftBackup';import'./src/styles.css';
  const params=new URLSearchParams(location.search),actorName=params.get('actor')??'jose',actor=actorName==='ambar'?'${draftActors.ambar}':actorName==='yomira'?'${draftActors.yomira}':'${draftActors.jose}';window.fixtureActor=actor;
  window.config={version:1,collectors:[{id:'jose',name:'José',userId:'${draftActors.jose}',groups:['B','D'],emails:[]},{id:'ambar',name:'Ambar',userId:'${draftActors.ambar}',groups:['A','C'],emails:[]},...(${sundayReservations}?[{id:'yomira',name:'Yomira',userId:'${draftActors.yomira}',groups:['E','T'],emails:[]}]:[])]};
- const clients=['A','B'].flatMap(group=>Array.from({length:9},(_,i)=>{const unitId=group+String(i+1).padStart(2,'0');return{id:unitId==='B07'&&params.has('rekey')?'new-B07-client':unitId,unitId,name:'Cliente '+unitId,status:'activo',frequency:'monthly',rentAmount:100,balance:unitId==='B04'?100:0,advanceBalance:0,savings:0,otherCharges:[],installmentsAgreed:12,installmentsIssued:6,installmentsPaid:unitId==='B04'?5:6,installmentsRemaining:unitId==='B04'?7:6,createdAt:'2026-01-01T12:00:00Z'}}));
+ const clients=['A','B'].flatMap(group=>Array.from({length:9},(_,i)=>{const unitId=group+String(i+1).padStart(2,'0');return{id:unitId==='B07'&&params.has('rekey')?'new-B07-client':unitId,unitId,name:'Cliente '+unitId,status:${freeReview}&&unitId==='B03'?'libre':'activo',frequency:'monthly',rentAmount:100,balance:${allDue}||unitId==='B04'?100:0,advanceBalance:0,savings:0,otherCharges:[],installmentsAgreed:12,installmentsIssued:6,installmentsPaid:${allDue}||unitId==='B04'?5:6,installmentsRemaining:unitId==='B04'?7:6,createdAt:'2026-01-01T12:00:00Z'}}));
  function BackupOnly(){useAccountManagementDraftBackup('owner',actor,!params.has('readonly'));return <p>Otra pantalla de la aplicación</p>}
  createRoot(document.getElementById('root')).render(params.has('backupOnly')?<BackupOnly/>:<div className='cxc-v21-production'><Page dataOwnerUserId='owner' clients={clients} payments={[]} routePermissions={{currentUserId:actor,isAdmin:false}} lateFeeSettings={{active:false,dailyAmount:0,chargeLabel:'Mora',selectedUnits:[]}}/></div>);`;
  const bundle=await build({stdin:{contents,resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,outdir:'virtual',format:'iife',jsx:'automatic',define:{'import.meta.env':'{"PROD":true,"DEV":false}'},loader:{'.png':'dataurl','.svg':'dataurl'},plugins:[{name:'draft-fixture',setup(b){
@@ -27,13 +27,13 @@ export async function createDraftHarness({realManagement=false,sundayReservation
    export{PAGE_SIZE,withCloudRetry,dedupeLoad,hasRowChanged}from ${JSON.stringify(path.resolve('src/cloud/cloudClient.ts'))};
    export function getCloudClient(){return{rpc(name,args){if(name==='read_cxc_v21_payment_snapshot')return{abortSignal(){return Promise.resolve({data:{version:1,owner:args.p_user_id,dateFrom:args.p_date_from,dateTo:args.p_today,commitments:args.p_commitments,payments:[],total:0},error:null})}};
     if(name==='read_payment_history_page')return{abortSignal(){return Promise.resolve({data:{payments:[],total:0},error:null})}};
-    if(['read_cxc_sunday_unit_reservations','update_cxc_sunday_unit_reservation','read_cxc_v21_management_drafts','save_cxc_v21_management_draft'].includes(name))return{abortSignal(signal){return fetch('/fixture/rpc/'+name,{method:'POST',body:JSON.stringify(name.includes('sunday_unit_reservation')?{...args,__actor:window.fixtureActor}:args),signal}).then(async r=>{const v=await r.json();return r.ok?{data:v,error:null}:{data:null,error:v}})}};
+    if(['read_cxc_sunday_unit_reservations','update_cxc_sunday_unit_reservation','advance_cxc_sunday_unit_reservation','read_cxc_v21_management_drafts','save_cxc_v21_management_draft'].includes(name))return{abortSignal(signal){return fetch('/fixture/rpc/'+name,{method:'POST',body:JSON.stringify(name.includes('sunday_unit_reservation')?{...args,__actor:window.fixtureActor}:args),signal}).then(async r=>{const v=await r.json();return r.ok?{data:v,error:null}:{data:null,error:v}})}};
     if(name==='save_cxc_v21_management_protected')return{abortSignal(signal){return fetch('/fixture/protected-management',{method:'POST',body:JSON.stringify(args),signal}).then(async r=>{const v=await r.json();return r.ok?{data:v,error:null}:{data:null,error:v}})}};
     throw Error('Unexpected RPC '+name)},from(table){if(table!=='street_management_items_cloud')throw Error('Unexpected table '+table);const q={select(){return q},eq(){return q},in(key,ids){q.ids=ids;return q},abortSignal(signal){return fetch('/fixture/management-read',{method:'POST',body:JSON.stringify({ids:q.ids}),signal}).then(async r=>({data:await r.json(),error:null}))}};return q}}}
   `}));
  }}]});
  const js=bundle.outputFiles.find(f=>f.path.endsWith('.js')).text,css=bundle.outputFiles.find(f=>f.path.endsWith('.css')).text,html='<meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style><div id="root"></div><script>'+js.replaceAll('</script','<\\/script')+'</script>';
- const state={drafts:new Map(),preferences:new Map(),sessions:new Map(),records:{},generation:{all:0,scope:0},holdManagement:false,heldManagement:[],holdContacts:false,draftsOffline:false,managementWrites:[],publications:[],contacts:[],contactRows:new Map(),backupWrites:0,forbidden:[],errors:[],leases:new Map(),reservationNow:Date.parse('2026-12-20T15:00:00Z'),reservationOffline:false,reservationCalls:[]};
+ const state={drafts:new Map(),preferences:new Map(),sessions:new Map(),records:{},generation:{all:0,scope:0},holdManagement:false,heldManagement:[],holdContacts:false,heldContacts:[],draftsOffline:false,managementWrites:[],publications:[],contacts:[],contactRows:new Map(),backupWrites:0,forbidden:[],errors:[],leases:new Map(),reservationNow:Date.parse('2026-12-20T15:00:00Z'),reservationOffline:false,reservationCalls:[],advanceCalls:[],holdAdvance:false,heldAdvance:[],loseAdvanceResponse:false};
  const stamp='2026-12-18T12:00:00Z';for(const group of ['A','B'])for(let i=1;i<=9;i++)state.records[group+String(i).padStart(2,'0')]={status:'contacted',updatedAt:stamp,comment:'',supportNote:'Inicio',dailyContactAttemptsByDate:{'2026-12-18':{morning:{result:'contacted',updatedAt:stamp}}}};
  const prefix=c=>JSON.stringify([c.owner,c.actor,c.portfolio]);
  async function attach(context){
@@ -63,7 +63,7 @@ export async function createDraftHarness({realManagement=false,sundayReservation
     for(const[id,value]of Object.entries(p.next))if(JSON.stringify(value)!==JSON.stringify(p.previous[id]))state.records[id]=value;
     return route.fulfill({json:Object.fromEntries(Object.keys(p.next).map(id=>[id,state.records[id]??null]))});
    }
-   if(url.pathname==='/fixture/contact'){state.contacts.push(p);if(state.holdContacts)return;const row={userId:'owner',clientId:p.clientId,contactDate:p.date,shift:p.shift,result:p.result,updatedAt:new Date().toISOString()};state.contactRows.set(p.clientId+p.date+p.shift,row);return route.fulfill({json:row})}
+   if(url.pathname==='/fixture/contact'){state.contacts.push(p);if(state.holdContacts){state.heldContacts.push({p,route});return;}const row={userId:'owner',clientId:p.clientId,contactDate:p.date,shift:p.shift,result:p.result,updatedAt:new Date().toISOString()};state.contactRows.set(p.clientId+p.date+p.shift,row);return route.fulfill({json:row})}
    if(url.pathname.startsWith('/fixture/nav/')){
     const c=p.context,keyPrefix=prefix(c);if(url.pathname.endsWith('/read'))return route.fulfill({json:[...state.preferences].filter(([key])=>key.startsWith(keyPrefix)).map(([,v])=>v)});
     if(url.pathname.endsWith('/complete')){for(const[key,value]of [['view',p.completion.view],[p.completion.key,p.completion.selection]]){const k=keyPrefix+key;state.preferences.set(k,{key,value,revision:(state.preferences.get(k)?.revision??0)+1})}return route.fulfill({json:{applied:true,rows:[...state.preferences].filter(([key])=>key.startsWith(keyPrefix)).map(([,v])=>v)}})}
@@ -75,6 +75,25 @@ export async function createDraftHarness({realManagement=false,sundayReservation
      if(state.reservationOffline)return route.fulfill({status:503,json:{message:'Sin conexión para renovar la reserva',code:'offline'}});
      const now=state.reservationNow,serverNow=new Date(now).toISOString();
      if(url.pathname.endsWith('read_cxc_sunday_unit_reservations'))return route.fulfill({json:{serverNow,reservations:[...state.leases.values()].filter(row=>Date.parse(row.expires_at)>now)}});
+     if(url.pathname.endsWith('advance_cxc_sunday_unit_reservation')){
+      state.advanceCalls.push(structuredClone(p));
+      const previous=[...state.leases.values()].find(row=>row.actor_id===p.__actor&&row.session_id===p.p_session_id&&Date.parse(row.expires_at)>now);
+      let reservation=previous&&previous.lease_id!==p.p_previous_reservation_id&&p.p_candidate_client_ids.includes(previous.client_id)?previous:null;
+      if(previous&&previous.lease_id!==p.p_previous_reservation_id&&!reservation)return route.fulfill({status:409,json:{code:'55P03',message:'Esta sesión ya está trabajando otro auto.'}});
+      if(!reservation){
+       for(const[key,row]of state.leases)if(row.actor_id===p.__actor&&row.session_id===p.p_session_id&&row.lease_id===p.p_previous_reservation_id)state.leases.delete(key);
+       for(const client of p.p_candidate_client_ids){
+        const key=client.toUpperCase(),held=state.leases.get(key);
+        if(held&&Date.parse(held.expires_at)>now&&(held.actor_id!==p.__actor||held.session_id!==p.p_session_id))continue;
+        const names={[draftActors.jose]:'José',[draftActors.ambar]:'Ambar',[draftActors.yomira]:'Yomira'};
+        reservation={unit_key:key,client_id:client,actor_id:p.__actor,session_id:p.p_session_id,lease_id:crypto.randomUUID(),collector_name:names[p.__actor],expires_at:new Date(now+300000).toISOString()};state.leases.set(key,reservation);break;
+       }
+      }
+      const result={status:reservation?'moved':'none',reservation,serverNow};
+      if(state.holdAdvance){state.heldAdvance.push({route,result});return;}
+      if(state.loseAdvanceResponse){state.loseAdvanceResponse=false;return route.fulfill({status:503,json:{message:'Se perdió la confirmación del avance',code:'offline'}});}
+      return route.fulfill({json:result});
+     }
      const key=p.p_client_id.toUpperCase(),old=state.leases.get(key),owned=old?.actor_id===p.__actor&&old?.session_id===p.p_session_id;
      let granted=false,reservation=old&&Date.parse(old.expires_at)>now?old:null;
      if(p.p_action==='release'){if(owned&&old.lease_id===p.p_reservation_id)state.leases.delete(key);reservation=null;}

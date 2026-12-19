@@ -2,15 +2,16 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { supabase } from "../../lib/supabase";
 import { useManagementActivity } from "./ManagementActivityGuard";
 import { isSundayDate, useCollectionBusinessDate } from "./sundayAccess";
-import { readSundayReservations, sundayUnitKey, updateSundayReservation, type SundayReservation } from "./sundayReservationData";
+import { advanceSundayReservation, readSundayReservations, sundayUnitKey, updateSundayReservation, type SundayReservation } from "./sundayReservationData";
 import "./sundayReservations.css";
 
 type Target = { clientId: string; unitId: string; busy: boolean } | null;
 type API = {
-  enabled: boolean; ready: boolean; working: boolean; message: string; target: Target;
+  enabled: boolean; ready: boolean; working: boolean; advancing: boolean; message: string; target: Target;
   register: (target: Target) => void; owns: (unit: string) => boolean;
   forUnit: (unit: string) => SundayReservation | undefined;
   authorize: () => { reservationId?: string }; claim: () => Promise<void>; release: () => Promise<void>;
+  advance: (client: string, token: string, candidates: string[], current: (clientId?: string, unit?: string) => boolean) => Promise<{ status: "moved" | "none" | "cancelled" | "error"; clientId?: string }>;
 };
 const Context = createContext<API | null>(null);
 export const useSundayUnitReservation = () => useContext(Context);
@@ -20,7 +21,7 @@ export function SundayUnitReservations({ owner, actor, portfolio, children }: { 
   const activity = useManagementActivity();
   const day = useCollectionBusinessDate();
   const enabled = isSundayDate(day) && Boolean(supabase && activity);
-  const [state, setState] = useState<{ ready: boolean; working: boolean; message: string; rows: SundayReservation[] }>({ ready: false, working: false, message: "", rows: [] });
+  const [state, setState] = useState<{ ready: boolean; working: boolean; advancing: boolean; message: string; rows: SundayReservation[] }>({ ready: false, working: false, advancing: false, message: "", rows: [] });
   const [target, setTarget] = useState<Target>(null);
   const targetRef = useRef(target); targetRef.current = target;
   const stateRef = useRef(state); stateRef.current = state;
@@ -29,7 +30,10 @@ export function SundayUnitReservations({ owner, actor, portfolio, children }: { 
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const session = activity?.sessionId ?? "";
   const serial = useCallback(<T,>(operation: () => Promise<T>): Promise<T> => {
-    const task = queue.current.catch(() => undefined).then(operation); queue.current = task; return task;
+    const task = queue.current.catch(() => undefined).then(async () => {
+      ++sequence.current;
+      try { return await operation(); } finally { ++sequence.current; }
+    }); queue.current = task; return task;
   }, []);
   const refresh = useCallback(async () => {
     if (reading.current || !enabled) return;
@@ -96,7 +100,7 @@ export function SundayUnitReservations({ owner, actor, portfolio, children }: { 
   const owns = useCallback((unit: string) => {
     if (!enabled) return true;
     const lease = held.current;
-    return stateRef.current.ready && Boolean(lease && lease.unit_key === sundayUnitKey(unit) && lease.validUntil > performance.now());
+    return stateRef.current.ready && !stateRef.current.working && Boolean(lease && lease.unit_key === sundayUnitKey(unit) && lease.validUntil > performance.now());
   }, [enabled]);
   const claim = useCallback(async () => {
     const selected = targetRef.current;
@@ -124,15 +128,36 @@ export function SundayUnitReservations({ owner, actor, portfolio, children }: { 
     try { await releaseLease(lease); } catch (error) { if (mounted.current) setState(current => ({ ...current, ready: false, message: textError(error) })); }
     finally { if (mounted.current) setState(current => ({ ...current, working: false })); }
   }, [releaseLease]);
-  const api = useMemo<API>(() => ({ enabled, ready: state.ready, working: state.working, message: state.message, target,
+  const advance = useCallback(async (client: string, token: string, candidates: string[], current: (clientId?: string, unit?: string) => boolean) => {
+    if (!enabled || targetRef.current?.clientId !== client || targetRef.current.busy || stateRef.current.working || !current()) return { status: "cancelled" as const };
+    setState(value => ({ ...value, working: true, advancing: true, message: "" }));
+    try {
+      return await serial(async () => {
+        ++sequence.current;
+        const response = await advanceSundayReservation(owner, session, portfolio, client, token, candidates);
+        if (!mounted.current || targetRef.current?.clientId !== client || !current(response.reservation?.client_id, response.reservation?.unit_key)) {
+          if (response.reservation) await updateSundayReservation(owner, session, portfolio, response.reservation.client_id, "release", response.reservation.lease_id);
+          if (held.current?.lease_id === response.reservation?.lease_id || held.current?.lease_id === token) held.current = null;
+          return { status: "cancelled" as const };
+        }
+        held.current = response.reservation;
+        setState(value => ({ ...value, ready: true, rows: [...value.rows.filter(row => row.lease_id !== token && row.session_id !== session), ...(response.reservation ? [response.reservation] : [])] }));
+        return { status: response.status, clientId: response.reservation?.client_id };
+      });
+    } catch (error) {
+      if (mounted.current) setState(value => ({ ...value, ready: false, message: textError(error) }));
+      return { status: "error" as const };
+    } finally { if (mounted.current) setState(value => ({ ...value, working: false, advancing: false })); }
+  }, [enabled, owner, session, portfolio, serial]);
+  const api = useMemo<API>(() => ({ enabled, ready: state.ready, working: state.working, advancing: state.advancing, message: state.message, target,
     register, owns, forUnit: unit => state.rows.find(row => row.unit_key === sundayUnitKey(unit) && row.validUntil > performance.now()),
     authorize: () => {
       if (!enabled) return {};
       const selected = targetRef.current;
       if (!selected || !owns(selected.unitId)) throw Object.assign(Error("Reserva este auto para continuar. Tus cambios pendientes se conservaron."), { code: "CXC_RESERVATION_REQUIRED" });
       return { reservationId: held.current!.lease_id };
-    }, claim, release
-  }), [enabled, state, target, register, owns, claim, release]);
+    }, claim, release, advance
+  }), [enabled, state, target, register, owns, claim, release, advance]);
   return <Context.Provider value={api}>{children}</Context.Provider>;
 }
 
@@ -141,7 +166,7 @@ export function SundayReservationPanel({ unit }: { unit: string }) {
   if (!reservation?.enabled) return null;
   const held = reservation.forUnit(unit), owned = reservation.owns(unit);
   return <section className={`ar-sunday-reservation ${owned ? "is-owned" : held ? "is-held" : ""}`} aria-label={`Reserva de ${unit}`} data-cxc-reservation-controls>
-    <div role="status" aria-live="polite"><strong>{owned ? `Estás trabajando ${unit}` : held ? `${held.collector_name} está trabajando ${unit}` : reservation.ready ? `${unit} disponible para trabajar` : "Comprobando la reserva…"}</strong>
+    <div role="status" aria-live="polite"><strong>{reservation.advancing ? "Buscando el siguiente auto disponible…" : owned ? `Estás trabajando ${unit}` : held ? `${held.collector_name} está trabajando ${unit}` : reservation.ready ? `${unit} disponible para trabajar` : "Comprobando la reserva…"}</strong>
       <p>{owned ? "Los demás cobradores pueden consultar el auto, pero no gestionarlo mientras lo tengas reservado." : held ? "Este auto está bloqueado para edición. Puedes pasar a otro auto." : "Reserva el auto para registrar la gestión de domingo."}</p>
       {reservation.message ? <p className="error-text">{reservation.message}</p> : null}</div>
     {owned ? <button type="button" onClick={() => void reservation.release()} disabled={reservation.working || reservation.target?.busy}>{reservation.target?.busy ? "Esperando a guardar…" : "Liberar auto"}</button>

@@ -21,7 +21,7 @@ try{
  for(const unit of ['A01','B01','C01','D01','E01','T01'])await db.query('insert into public.clients_cloud values($1,$2,$3)',[owner,unit,{unitId:unit}]);
  await db.query("insert into public.clients_cloud values($1,'alias','{\"unitId\":\"A-01\"}'),($1,'provisional','{\"unitId\":\"ZZ99\",\"activeProvisionalRental\":{\"unitId\":\"A01\"}}')",[owner]);
  await db.query("insert into public.fleet_units_cloud values($1,'A01',null)",[owner]);
- for(const file of ['20261209000300_cxc_v21_atomic_clear.sql','20261210000400_cxc_v21_clear_own_portfolio.sql','20261218000100_cxc_navigation_cloud.sql','20261218000300_cxc_navigation_completion_and_manual_reset.sql','20261218000400_cxc_management_activity_guard.sql','20261219000100_cxc_sunday_access.sql','20261219000200_cxc_sunday_unit_reservations.sql']){
+ for(const file of ['20261209000300_cxc_v21_atomic_clear.sql','20261210000400_cxc_v21_clear_own_portfolio.sql','20261218000100_cxc_navigation_cloud.sql','20261218000300_cxc_navigation_completion_and_manual_reset.sql','20261218000400_cxc_management_activity_guard.sql','20261219000100_cxc_sunday_access.sql','20261219000200_cxc_sunday_unit_reservations.sql','20261219000300_cxc_sunday_available_advance.sql']){
   let source=fs.readFileSync('supabase/migrations/'+file,'utf8');if(file.startsWith('20261219'))source=source.replaceAll('clock_timestamp()','public.test_clock()');await db.exec(source);
  }
  const actor=async(index,edit=true,role='operador')=>{await db.exec('reset role');await db.query("select set_config('test.actor',$1,false),set_config('test.edit',$2,false),set_config('test.role',$3,false)",[people[index],String(edit),role]);await db.exec('set role authenticated');};
@@ -61,10 +61,29 @@ try{
    await reserve(i,client,'release',lease.reservation.lease_id);
   }
  }
- await clock('2026-12-21T05:00:00Z');await assert.rejects(reserve(2,'A01'),/solo están disponibles los domingos/);assert.deepEqual(await read(),[]);
+ const advance=(index,client,token,candidates)=>db.query('select public.advance_cxc_sunday_unit_reservation($1,$2,$3,$4,$5,$6) result',[owner,sessions[index],'all',client,token,candidates]).then(r=>r.rows[0].result);
+ const initial=[];
+ for(let i=0;i<3;i++){await actor(i);initial[i]=(await reserve(i,['A01','B01','C01'][i])).reservation;}
+ await actor(0);const moved=await advance(0,'A01',initial[0].lease_id,['B01','C01','D01','E01','T01']);
+ assert.equal(moved.status,'moved');assert.equal(moved.reservation.client_id,'D01','Skip both occupied successors');
+ assert.equal((await read()).some(row=>row.unit_key==='A01'),false,'Completed vehicle is released');
+ const retry=await advance(0,'A01',initial[0].lease_id,['B01','C01','D01','E01','T01']);assert.equal(retry.reservation.lease_id,moved.reservation.lease_id,'A lost response retry returns the same reserved successor');
+ await assert.rejects(advance(0,'A01',initial[0].lease_id,['B01','E01']),/ya está trabajando otro/);
+ await assert.rejects(advance(0,'D01',moved.reservation.lease_id,['missing']),/No se pudo identificar/);
+ assert.equal((await read()).find(row=>row.actor_id===people[0]).lease_id,moved.reservation.lease_id,'Any failed handoff rolls back the previous release');
+ await actor(1);const next1=await advance(1,'B01',initial[1].lease_id,['C01','D01','E01']);assert.equal(next1.reservation.client_id,'E01');
+ await actor(2);const next2=await advance(2,'C01',initial[2].lease_id,['D01','E01','T01']);assert.equal(next2.reservation.client_id,'T01');
+ assert.equal(new Set((await read()).map(row=>row.unit_key)).size,3,'All three collectors advance to distinct vehicles');
+ await actor(0);const none=await advance(0,'D01',moved.reservation.lease_id,['E01','T01']);assert.equal(none.status,'none');assert.equal(none.reservation,null);assert.equal((await read()).length,2);
+ assert.equal((await advance(0,'D01',moved.reservation.lease_id,['E01','T01'])).status,'none','Exhausted retry cannot seize occupied vehicles');
+ await actor(1);await reserve(1,'E01','release',next1.reservation.lease_id);
+ await actor(0);assert.equal((await advance(0,'D01',moved.reservation.lease_id,['E01','T01'])).reservation.client_id,'E01','Explicit retry takes a newly available successor');
+ await actor(2);assert.equal((await advance(2,'T01',next2.reservation.lease_id,[])).status,'none','Last unit releases without wrapping to the first');
+ await clock('2026-12-21T05:00:00Z');await assert.rejects(reserve(2,'A01'),/solo están disponibles los domingos/);await assert.rejects(advance(2,'T01',next2.reservation.lease_id,[]),/solo está disponible los domingos/);assert.deepEqual(await read(),[]);
  await clock('2026-12-20T15:00:00Z');await actor(0,false);await assert.rejects(reserve(0,'A01'),/No tienes permiso/);
  await actor(0,true,'buscador');await assert.rejects(reserve(0,'A01'),/solo están disponibles/);
  await actor(0);await assert.rejects(db.query('delete from public.cxc_sunday_unit_reservations'),/permission denied/);
  await db.exec('set role anon');await assert.rejects(read(),/permission denied/);
- console.log('PASS Sunday reservations SQL: atomic exclusivity for three collectors, same-account devices, physical aliases and provisional rentals; fenced saves and contacts; release, stale heartbeat, expiry/takeover, all-six-group rounds, Monday, roles and direct-write bypass.');
+ await assert.rejects(advance(2,'T01',next2.reservation.lease_id,[]),/permission denied/);
+ console.log('PASS Sunday reservations SQL: three exclusive collectors, fenced writes, atomic successor selection skipping occupied units, idempotent lost-response retry, failed-handoff rollback, no-available retry, last-unit no-wrap, expiry, aliases, weekdays and role restrictions.');
 }catch(error){console.error({message:error.message,code:error.code,where:error.where});process.exitCode=1;}finally{await db.close();}

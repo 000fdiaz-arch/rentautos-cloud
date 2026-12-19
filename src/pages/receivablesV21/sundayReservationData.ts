@@ -28,3 +28,15 @@ export async function updateSundayReservation(owner: string, session: string, po
   if (typeof data?.granted !== "boolean" || typeof data?.serverNow !== "string") throw Error("No se pudo confirmar la reserva.");
   return { granted: data.granted, reservation: parseLease(data.reservation, data.serverNow) };
 }
+
+export async function advanceSundayReservation(owner: string, session: string, portfolio: string, client: string, token: string, candidates: string[]): Promise<{ status: "moved" | "none"; reservation: SundayReservation | null }> {
+  const { data, error } = await getCloudClient().rpc("advance_cxc_sunday_unit_reservation", {
+    p_user_id: owner, p_session_id: session, p_portfolio_id: portfolio, p_previous_client_id: client,
+    p_previous_reservation_id: token, p_candidate_client_ids: candidates
+  }).abortSignal(AbortSignal.timeout(15_000));
+  if (error) throw error;
+  if (!["moved", "none"].includes(data?.status) || typeof data?.serverNow !== "string") throw Error("No se pudo confirmar el siguiente auto.");
+  const reservation = parseLease(data.reservation, data.serverNow);
+  if (data.status === "moved" && (!reservation || !candidates.includes(reservation.client_id))) throw Error("No se pudo comprobar la reserva del siguiente auto.");
+  return { status: data.status, reservation };
+}

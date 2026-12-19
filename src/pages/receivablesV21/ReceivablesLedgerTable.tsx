@@ -23,6 +23,8 @@ import type { WeeklyRentSummary } from "./weeklyRentSummary";
 import { reconcileUnitSelection, type UnitSelection } from "./singleUnitNavigation";
 import { readReceivablesSelection, receivablesSelectionKey, writeReceivablesViewValue } from "./receivablesViewStorage";
 import { normalizeReviewValue, operationalReviewProgress } from "./operationalReview";
+import { useSundayUnitReservation } from "./SundayUnitReservations";
+import { sundayUnitKey } from "./sundayReservationData";
 import {
   COLLECTION_CUT_OPTIONS,
   COLLECTION_STATUS_HELP,
@@ -117,6 +119,9 @@ type Props = {
   onClearFilters: () => void;
 };
 
+type SundayAdvanceSource = { row: ReceivableRow; group: string; date: string; token: string;
+  kind: "contact" | "daily" | "review" | "route"; phase: "waiting" | "moving" | "none" | "error" };
+
 function getCutItemsForClient(
   cuts: Partial<Record<CollectionCutKey, { items: CollectionClosureItem[] }>>,
   clientId: string
@@ -186,7 +191,7 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   viewMode,
   selectedHistoryDate,
   selectedHistoryRows,
-  rows,
+  rows: sourceRows,
   navigationGroupKey = "all",
   navigationStorageKey,
   navigationReady = true,
@@ -244,6 +249,16 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   onOpenRoute,
   onClearFilters
 }: Props) {
+  const sundayReservation = useSundayUnitReservation();
+  const [sundayAdvance, setSundayAdvance] = useState<SundayAdvanceSource | null>(null);
+  const rows = useMemo(() => {
+    if (!sundayReservation?.enabled || !sundayAdvance || sundayAdvance.group !== navigationGroupKey || sundayAdvance.date !== todayDateKey
+      || sourceRows.some(row => row.id === sundayAdvance.row.id)
+      || sourceRows.some(row => sundayUnitKey(row.unitId) === sundayUnitKey(sundayAdvance.row.unitId))) return sourceRows;
+    return [...sourceRows, sundayAdvance.row].sort((a, b) => a.unitId.localeCompare(b.unitId, undefined, { numeric: true }));
+  }, [sourceRows, sundayAdvance, sundayReservation?.enabled, navigationGroupKey, todayDateKey]);
+  const sundayMove = useRef(false), sundayRequest = useRef(0), mounted = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; ++sundayRequest.current; }; }, []);
   const [customRouteEditorByClient, setCustomRouteEditorByClient] = useState<Record<string, boolean>>({});
   const [routeAmountDraftByClient, setRouteAmountDraftByClient] = useState<Record<string, string>>({});
   const [contactAdvance, setContactAdvance] = useState<{ clientId: string; group: string } | null>(null);
@@ -262,6 +277,7 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
     setContactAdvance(null);
     setDailyContactAdvance(null);
     setReviewAdvance(null);
+    if (sundayAdvance) setSundayAdvance(null);
   }
   const keepCurrent = selection.rowId && unitAttentionByClient?.get(selection.rowId)?.blocked && rowIds.includes(selection.rowId);
   const proposedSelection = !navigationReady && selection.group === navigationGroupKey ? selection
@@ -280,6 +296,38 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   const currentRowIndex = Math.max(0, rows.findIndex(row => row.id === currentSelection.rowId));
   const visibleRows = rows.slice(currentRowIndex, currentRowIndex + 1);
   const attention = visibleRows[0] ? unitAttentionByClient?.get(visibleRows[0].id) : undefined;
+  const liveNavigation = useRef({ group: navigationGroupKey, date: todayDateKey, client: currentSelection.rowId, rows });
+  liveNavigation.current = { group: navigationGroupKey, date: todayDateKey, client: currentSelection.rowId, rows };
+  const armSundayAdvance = useStableEvent((clientId: string, kind: SundayAdvanceSource["kind"]) => {
+    const row = rows.find(item => item.id === clientId);
+    if (!autoAdvanceOnContact || !row || !sundayReservation?.enabled || !sundayReservation.owns(row.unitId)) return;
+    let token: string | undefined;
+    try { token = sundayReservation.authorize().reservationId; } catch { return; }
+    if (token) setSundayAdvance({ row, group: navigationGroupKey, date: todayDateKey, token, kind, phase: "waiting" });
+  });
+  const advanceConfirmedSunday = useStableEvent(() => {
+    if (!sundayAdvance || !sundayReservation?.enabled || sundayMove.current || sundayReservation.working || sundayReservation.target?.busy
+      || sundayAdvance.group !== navigationGroupKey || sundayAdvance.date !== todayDateKey || currentSelection.rowId !== sundayAdvance.row.id) return;
+    const source = sundayAdvance, request = ++sundayRequest.current;
+    const candidates = rows.slice(rows.findIndex(row => row.id === source.row.id) + 1).map(row => row.id);
+    const current = (clientId?: string, unit?: string) => mounted.current && sundayRequest.current === request
+      && liveNavigation.current.group === source.group && liveNavigation.current.date === source.date && liveNavigation.current.client === source.row.id
+      && (!clientId || liveNavigation.current.rows.some(row => row.id === clientId && (!unit || sundayUnitKey(row.unitId) === unit)));
+    sundayMove.current = true;
+    setSundayAdvance({ ...source, phase: "moving" });
+    setContactAdvance(null); setDailyContactAdvance(null); setReviewAdvance(null);
+    void sundayReservation.advance(source.row.id, source.token, candidates, current).then(result => {
+      if (!current()) return;
+      if (result.status === "moved" && result.clientId) {
+        setSelection({ group: source.group, rowId: result.clientId, rowIds: liveNavigation.current.rows.map(row => row.id) });
+        setSundayAdvance(null);
+      } else setSundayAdvance({ ...source, phase: result.status === "none" ? "none" : "error" });
+    }).finally(() => { sundayMove.current = false; });
+  });
+  useEffect(() => {
+    if (sundayAdvance && (!sundayReservation?.enabled || sundayAdvance.group !== navigationGroupKey || sundayAdvance.date !== todayDateKey
+      || currentSelection.rowId !== sundayAdvance.row.id)) setSundayAdvance(null);
+  }, [sundayAdvance, sundayReservation?.enabled, navigationGroupKey, todayDateKey, currentSelection.rowId]);
   useEffect(() => {
     if (navigationReady) onVisibleUnitChange?.(visibleRows[0]?.id ?? null, visibleRows[0]?.unitId);
   }, [navigationReady, visibleRows[0]?.id, visibleRows[0]?.unitId, onVisibleUnitChange]);
@@ -291,6 +339,8 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   const stableOnSelectDetail = useStableEvent(onSelectDetail);
   const stableOnEditUnitStatus = useStableEvent((row: ReceivableRow) => onEditUnitStatus?.(row));
   const stableOnCollectionCutStatusChange = useStableEvent((cutKey: CollectionCutKey, clientId: string, nextStatus: string) => {
+    if (nextStatus === "contacted" && collectionStatusByClient[clientId]?.status !== "contacted") armSundayAdvance(clientId, "contact");
+    else if (nextStatus !== "contacted" && sundayAdvance?.row.id === clientId && sundayAdvance.kind === "contact") setSundayAdvance(null);
     setContactAdvance(autoAdvanceOnContact && nextStatus === "contacted" && collectionStatusByClient[clientId]?.status !== "contacted"
       ? { clientId, group: navigationGroupKey } : null);
     onCollectionCutStatusChange(cutKey, clientId, nextStatus);
@@ -305,13 +355,17 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
     const confirmed = confirmedManagementByClient?.[clientId];
     if (managementSavingByClient?.[clientId] || managementSaveErrorsByClient?.[clientId] || attention?.blocked
       || confirmed?.status !== "contacted" || JSON.stringify(record) !== JSON.stringify(confirmed)) return;
+    if (sundayReservation?.enabled) { if (sundayAdvance) advanceConfirmedSunday(); return; }
     const nextRow = rows[rows.findIndex(row => row.id === clientId) + 1];
     if (nextRow) setSelection({ group: navigationGroupKey, rowId: nextRow.id, rowIds });
     setContactAdvance(null);
   }, [contactAdvance, autoAdvanceOnContact, navigationGroupKey, currentSelection.rowId, collectionStatusByClient,
-    confirmedManagementByClient, managementSavingByClient, managementSaveErrorsByClient, attention?.blocked, rows, rowIds]);
+    confirmedManagementByClient, managementSavingByClient, managementSaveErrorsByClient, attention?.blocked, rows, rowIds, sundayReservation, sundayAdvance, advanceConfirmedSunday]);
   const stableOnCollectionCutCommentChange = useStableEvent(onCollectionCutCommentChange);
-  const stableOnRouteTagChange = useStableEvent(onRouteTagChange);
+  const stableOnRouteTagChange = useStableEvent((clientId: string, tagged: boolean) => {
+    if (tagged) armSundayAdvance(clientId, "route");
+    return onRouteTagChange(clientId, tagged);
+  });
   const stableOnRouteManagementTypeChange = useStableEvent(onRouteManagementTypeChange);
   const stableOnRouteManagementCommentChange = useStableEvent(onRouteManagementCommentChange);
   const stableOnRouteAssignmentChange = useStableEvent(onRouteAssignmentChange);
@@ -322,7 +376,9 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   const stableOnContactTimeChange = useStableEvent(onContactTimeChange);
   const stableOnPersistPendingChanges = useStableEvent(onPersistPendingChanges);
   const stableOnDailyContactAttemptChange = useStableEvent((clientId: string, shift: DailyContactShift, result: DailyContactResult | "pending") => {
-    setDailyContactAdvance(autoAdvanceOnContact && (shift === "morning" || shift === "afternoon") && result === "contacted"
+    if (result === "contacted") armSundayAdvance(clientId, "daily");
+    else if (sundayAdvance?.row.id === clientId && sundayAdvance.kind === "daily") setSundayAdvance(null);
+    setDailyContactAdvance(autoAdvanceOnContact && (shift === "morning" || shift === "afternoon" || sundayReservation?.enabled) && result === "contacted"
       ? { clientId, group: navigationGroupKey, date: todayDateKey, shift } : null);
     onDailyContactAttemptChange(clientId, shift, result);
   });
@@ -336,15 +392,17 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
     }
     if (saveState === "saving" || dailyContactCloudAttemptsByClient[clientId]?.[shift]?.result !== "contacted"
       || attention?.blocked) return;
+    if (sundayReservation?.enabled) { if (sundayAdvance) advanceConfirmedSunday(); return; }
     const nextRow = rows[rows.findIndex(row => row.id === clientId) + 1];
     if (nextRow) setSelection({ group: navigationGroupKey, rowId: nextRow.id, rowIds });
     setDailyContactAdvance(null);
   }, [dailyContactAdvance, autoAdvanceOnContact, navigationGroupKey, todayDateKey, currentSelection.rowId,
-    dailyContactSaveStatesByClient, dailyContactCloudAttemptsByClient, attention?.blocked, rows, rowIds]);
+    dailyContactSaveStatesByClient, dailyContactCloudAttemptsByClient, attention?.blocked, rows, rowIds, sundayReservation, sundayAdvance, advanceConfirmedSunday]);
   const stableOnOperationalReviewChange = useStableEvent((clientId: string, operationalStatus: string, check: OperationalReviewCheck, checked: boolean) => {
     const row = rows.find(item => item.id === clientId);
     const review = row ? operationalReviewProgress(collectionStatusByClient[clientId], row.unitId, operationalStatus) : undefined;
     const complete = checked && review && (check === "gpsReviewed" ? !review.requiresBillingGroupCheck || review.billingGroupAbsent : review.gpsReviewed);
+    if (complete) armSundayAdvance(clientId, "review");
     setReviewAdvance(complete && row
       ? { clientId, unitId: row.unitId, status: normalizeReviewValue(operationalStatus), group: navigationGroupKey } : null);
     onOperationalReviewChange(clientId, operationalStatus, check, checked);
@@ -362,17 +420,25 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
     const confirmed = confirmedManagementByClient?.[clientId];
     if (managementSavingByClient?.[clientId] || managementSaveErrorsByClient?.[clientId] || attention?.blocked
       || !operationalReviewProgress(confirmed, unitId, status).complete || JSON.stringify(record) !== JSON.stringify(confirmed)) return;
+    if (sundayReservation?.enabled) { if (sundayAdvance) advanceConfirmedSunday(); return; }
     const nextRow = rows[rows.findIndex(item => item.id === clientId) + 1];
     if (nextRow) setSelection({ group: navigationGroupKey, rowId: nextRow.id, rowIds });
     setReviewAdvance(null);
   }, [reviewAdvance, navigationGroupKey, currentSelection.rowId, rows, rowIds, collectionStatusByClient,
-    confirmedManagementByClient, managementSavingByClient, managementSaveErrorsByClient, attention?.blocked]);
+    confirmedManagementByClient, managementSavingByClient, managementSaveErrorsByClient, attention?.blocked, sundayReservation, sundayAdvance, advanceConfirmedSunday]);
+  useEffect(() => {
+    if (sundayAdvance?.kind !== "route" || sundayAdvance.phase !== "waiting" || currentSelection.rowId !== sundayAdvance.row.id) return;
+    const record = collectionStatusByClient[sundayAdvance.row.id], confirmed = confirmedManagementByClient?.[sundayAdvance.row.id];
+    if (record?.isRouteTagged && !attention?.blocked && !managementSavingByClient?.[sundayAdvance.row.id]
+      && !managementSaveErrorsByClient?.[sundayAdvance.row.id] && JSON.stringify(record) === JSON.stringify(confirmed)) advanceConfirmedSunday();
+  }, [sundayAdvance, currentSelection.rowId, collectionStatusByClient, confirmedManagementByClient, attention?.blocked,
+    managementSavingByClient, managementSaveErrorsByClient, advanceConfirmedSunday, sundayReservation]);
   const stableOnOpenRoutePreparation = useStableEvent(onOpenRoutePreparation);
   const stableOnOpenRoute = useStableEvent(onOpenRoute);
   const stableOnNextUnit = useStableEvent(() => changeUnit(currentRowIndex + 1));
   const stableOnPreviousUnit = useStableEvent(() => changeUnit(currentRowIndex - 1));
   const stableRetryManagement = useStableEvent(() => onRetryManagement?.());
-  const unitNavigation = useMemo(() => renderRowsNavigation(), [currentRowIndex, rows.length, navigationGroupLabel, stableOnNextUnit, stableOnPreviousUnit, attention, stableRetryManagement]);
+  const unitNavigation = useMemo(() => renderRowsNavigation(), [currentRowIndex, rows.length, navigationGroupLabel, stableOnNextUnit, stableOnPreviousUnit, attention, stableRetryManagement, sundayAdvance, sundayReservation?.advancing, advanceConfirmedSunday]);
 
   const collectionCutItemsByClient = useMemo(() => {
     const byClient = new Map<string, Partial<Record<CollectionCutKey, CollectionClosureItem>>>();
@@ -388,11 +454,12 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   }
 
   function changeUnit(nextIndex: number): void {
-    if (attention?.blocked) return;
+    if (attention?.blocked || sundayReservation?.advancing) return;
     const nextRow = rows[Math.max(0, Math.min(rows.length - 1, nextIndex))];
     if (!nextRow) return;
     setDailyContactAdvance(null);
     setReviewAdvance(null);
+    setSundayAdvance(null); ++sundayRequest.current;
     onPersistPendingChanges();
     setSelection({ group: navigationGroupKey, rowId: nextRow.id, rowIds });
     window.requestAnimationFrame(() => {
@@ -409,7 +476,7 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
           type="button"
           className="button ghost ar-ledger-pagination-button"
           onClick={stableOnPreviousUnit}
-          disabled={currentRowIndex === 0 || attention?.blocked}
+          disabled={currentRowIndex === 0 || attention?.blocked || sundayReservation?.advancing}
           title={attention?.reason}
         >
           Anterior
@@ -417,13 +484,18 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
         <span className="ar-ledger-pagination-status" aria-live="polite" aria-atomic="true">
           {navigationGroupLabel ? <span className="ar-contact-navigation-group">{navigationGroupLabel}</span> : null}
           <strong>Unidad {currentRowIndex + 1} de {rows.length}</strong>
+          {sundayAdvance?.phase === "moving" ? <small role="status">Buscando y reservando el siguiente auto disponible…</small> : null}
+          {sundayAdvance && ["none", "error"].includes(sundayAdvance.phase) ? <small role="status">
+            <span>{sundayAdvance.phase === "error" ? "No se pudo confirmar el avance. Tu gestión guardada se conserva." : currentRowIndex < rows.length - 1 ? "No hay otro auto disponible: los siguientes están reservados." : "Llegaste al último auto de esta lista."}</span>
+            {currentRowIndex < rows.length - 1 || sundayAdvance.phase === "error" ? <button type="button" onClick={advanceConfirmedSunday} disabled={sundayReservation?.working || sundayReservation?.target?.busy}>Buscar siguiente disponible</button> : null}
+          </small> : null}
           {attention?.blocked ? <small className="ar-unit-attention" role="status">{attention.reason}{attention.retry ? <button type="button" onClick={stableRetryManagement}>Reintentar guardado</button> : null}</small> : null}
         </span>
         <button
           type="button"
           className="button ghost ar-ledger-pagination-button"
           onClick={stableOnNextUnit}
-          disabled={currentRowIndex >= rows.length - 1 || attention?.blocked}
+          disabled={currentRowIndex >= rows.length - 1 || attention?.blocked || sundayReservation?.advancing}
           title={attention?.reason}
         >
           Siguiente
