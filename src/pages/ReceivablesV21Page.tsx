@@ -2685,6 +2685,11 @@ function PortfolioReceivablesV21Page({
     });
   }
 
+  function contactClientLabel(clientId: string): string {
+    const row = draftUnitRowsRef.current.get(clientId);
+    return [row?.unitId.trim(), row?.name.trim()].filter(Boolean).join(" · ") || "Cliente sin identificar";
+  }
+
   function setDailyContactSaveState(
     clientId: string,
     shift: DailyContactShift,
@@ -2722,7 +2727,7 @@ function PortfolioReceivablesV21Page({
 
     if (!dataOwnerUserId) {
       setDailyContactSaveState(clientId, shift, "error");
-      setCollectionCutMessage("El checklist solo se puede guardar en la nube.");
+      setCollectionCutMessage(`El contacto de ${contactClientLabel(clientId)} sigue pendiente: se necesita una sesión con acceso a la nube para guardarlo.`);
       return;
     }
 
@@ -2744,7 +2749,7 @@ function PortfolioReceivablesV21Page({
       if (dailyContactSaveTokenRef.current[saveKey] !== saveToken) return;
       console.error("No se pudo guardar el checklist de contacto en la nube.", error);
       setDailyContactSaveState(clientId, shift, "error");
-      setCollectionCutMessage("No se pudo guardar el checklist de contacto en la nube. Intenta nuevamente.");
+      setCollectionCutMessage(`No se pudo guardar el contacto de ${contactClientLabel(clientId)} en la nube. El cambio sigue pendiente; pulsa «Reintentar guardado».`);
     }
   }
 
@@ -4151,15 +4156,27 @@ function PortfolioReceivablesV21Page({
           <button type="button" onClick={()=>resolveDraftConflict(index,false)}>Conservar lo guardado</button><button type="button" onClick={()=>resolveDraftConflict(index,true)}>Usar el borrador</button>
         </section>)}
         {Object.keys(pendingContactDrafts).length>0 ? <div className="ar-contact-counter-error" role="status">
-          <span>Hay checks de contacto pendientes de guardar.</span>{Object.values(pendingContactDrafts).map(contact=><button key={`${contact.clientId}:${contact.date}:${contact.shift}`} type="button"
-            onClick={()=>void handleDailyContactAttemptChange(contact.clientId,contact.shift,contact.result,contact.date)}>Reintentar check de {contact.clientId} · {contact.date}</button>)}
+          <span>Hay registros de contacto pendientes de guardar en la nube.</span>
+          {Object.values(pendingContactDrafts).map(contact => {
+            const clientLabel = contactClientLabel(contact.clientId);
+            const shiftLabel = { morning: "Mañana", afternoon: "Tarde", night: "Noche" }[contact.shift];
+            const dateLabel = formatDate(new Date(`${contact.date}T12:00:00`));
+            return <div key={`${contact.clientId}:${contact.date}:${contact.shift}`}>
+              <span>{clientLabel} · {shiftLabel} · {dateLabel}. </span>
+              <button type="button" aria-label={`Reintentar guardado de ${clientLabel}, ${shiftLabel}, ${dateLabel}`}
+                onClick={() => void handleDailyContactAttemptChange(contact.clientId, contact.shift, contact.result, contact.date)}>Reintentar guardado</button>
+            </div>;
+          })}
         </div> : null}
-        {Object.values(recoveredRouteDrafts).map(draft=><div key={draft.clientId} className="ar-contact-counter-error"><span>Preparación de ruta pendiente: {draft.unitId}.</span><button type="button" onClick={()=>setManagementRouteDraft(draft)}>Revisar ruta de {draft.unitId}</button></div>)}
+        {Object.values(recoveredRouteDrafts).map(draft => <div key={draft.clientId} className="ar-contact-counter-error">
+          <span>Borrador de cobro recuperado: {[draft.unitId, draft.clientName].filter(Boolean).join(" · ")}. Revisa los datos antes de enviarlo a Ruta en calle. </span>
+          <button type="button" onClick={() => setManagementRouteDraft(draft)}>Revisar borrador de {draft.unitId || draft.clientName || "cliente"}</button>
+        </div>)}
         {Object.entries(managementDraft?.sections ?? {}).filter(([key,section])=>key.startsWith("row:") && section.pending && section.rowId!==visibleUnitId).map(([key,section])=><div className="ar-contact-counter-error" key={key}>
           <button type="button" onClick={()=>{setWorkflowTab("management");setEssentialSearch("");setEssentialSearchDraft("");setContactCounterFilter("all");setDraftResumeRowId(section.rowId ?? null);setContactNavigationTarget(current=>({id:section.rowId ?? "",request:(current?.request ?? 0)+1}));}}>Retomar formulario de {section.unitId}</button></div>)}
         {managementReadError ? <p className="ar-contact-counter-error" role="alert">No se pudo comprobar la gestión guardada. <button type="button" onClick={() => void loadStreetManagementFromCloud()}>Reintentar gestión</button></p> : null}
         {visibleUnitId && managementSaveErrors[visibleUnitId] && routePermissions?.isAdmin ? <p className="ar-contact-counter-error" role="alert">No se guardó la gestión de la unidad actual. <button type="button" onClick={flushStreetManagementPersist}>Reintentar guardado</button></p> : null}
-        {contactReadState.key === contactReadKey && contactReadState.status === "error" ? <p className="ar-contact-counter-error" role="alert">No se pudieron comprobar los checks de hoy. <button type="button" onClick={() => { void loadDailyContactAttemptsFromCloud(true).catch(() => undefined); }}>Reintentar contactos</button></p> : null}
+        {contactReadState.key === contactReadKey && contactReadState.status === "error" ? <p className="ar-contact-counter-error" role="alert">No se pudieron consultar los contactos registrados hoy. <button type="button" onClick={() => { void loadDailyContactAttemptsFromCloud(true).catch(() => undefined); }}>Volver a consultar contactos</button></p> : null}
         {workflowTab === "management" ? <div className="ar-ledger-toolbar">
           <div className="ar-view-tabs">
             <label className="ar-toolbar-filter ar-toolbar-filter--management">
