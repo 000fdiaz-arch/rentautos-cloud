@@ -18,3 +18,6 @@ dist/
 tmp/
 
 artifacts/
+
+# Local Supabase connection metadata
+supabase/.temp/
