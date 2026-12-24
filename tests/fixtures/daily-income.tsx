@@ -15,6 +15,7 @@ const payment = (id: string, method: Payment["paymentMethod"], amount: number, e
 const restored = localStorage.getItem("income-fixture-seeded") ? await loadPaymentsFromIndexedDb() : null;
 const shouldFailSave = new URLSearchParams(location.search).has("fail-save");
 function Harness() {
+  const [historyLoaded, setHistoryLoaded] = useState(!new URLSearchParams(location.search).has("partial-history"));
   const [isOpen, setIsOpen] = useState(true);
   const [payments, setPayments] = useState(() => {
     if (restored) return restored;
@@ -34,6 +35,11 @@ function Harness() {
   const ref = useRef<HTMLElement>(null);
   return <main style={{ padding: 16, minWidth: 0 }}><button onClick={() => setIsOpen(value => !value)}>{isOpen ? "Ir a otra sección" : "Volver a ingresos"}</button><DailyIncomePanel sectionRef={ref} isOpen={isOpen} payments={payments} bankRules={[]}
     currentActor="Pruebas" readOnly={new URLSearchParams(location.search).has("readonly")}
+    isPaymentHistoryLoaded={historyLoaded}
+    onRefreshPayments={async () => {
+      await new Promise(resolve => window.setTimeout(resolve, 50));
+      setHistoryLoaded(true);
+    }}
     onPaymentsChange={async rows => {
       if (shouldFailSave) {
         await new Promise(resolve => window.setTimeout(resolve, 75));

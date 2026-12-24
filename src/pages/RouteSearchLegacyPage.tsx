@@ -1,3 +1,5 @@
+import { loadPaymentAnnouncements } from "../cloud/paymentAnnouncementCloudData";
+import { buildAdditionalPaymentConfirmation } from "../paymentAnnouncementWarning";
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./routeSearchLayout.css";
 import RoutePendingCashPanel from "./RoutePendingCashPanel";
@@ -37,7 +39,7 @@ import {
 } from "../cloudData";
 import { formatCurrency, formatDate } from "../format";
 import { supabase } from "../lib/supabase";
-import { buildRouteReviewIndex, getActiveRouteReviewItems, getRouteWorkItems, isPendingCashRouteReport, routeRentAmountForDay } from "../routeReviewRules";
+import { buildRouteReviewIndex, getActiveRouteReviewItems, getRouteWorkItems, hasAcknowledgedPartialRouteDecision, isPendingCashRouteReport, routeRentAmountSincePublication } from "../routeReviewRules";
 import { compareRouteWorkItemsByUrgency } from "../routeTimeUrgency";
 import { buildRouteDeltaIdentityMap, buildRouteManagedActions, routeDeltaForActor, routeDeltaFromName, routeDeltaLabel, ROUTE_DELTAS, type RouteDeltaIdentityMap, type RouteDeltaKey, type RouteManagedAction } from "../routeDeltaTracking";
 import type { Client, CollectionDelta, CollectionTeam, Payment } from "../types";
@@ -50,6 +52,7 @@ import { collectionTeamForDelta } from "../cashTeamRules";
 
 export type RouteSearchPageProps = {
   isAdmin?: boolean;
+  canEditPanapass?: boolean;
   canDeclarePayment?: boolean;
   renderManagementFields?: (item: ActiveRouteItem) => React.ReactNode;
   paymentsLoading?: boolean;
@@ -184,6 +187,7 @@ function routeImageFileName(routeLabel: string, zoneLabel?: string): string {
 
 export default function RouteSearchPage({
   isAdmin = false,
+  canEditPanapass: permittedPanapass = isAdmin,
   canDeclarePayment: permittedDeclaration = false,
   renderManagementFields,
   paymentsLoading = false,
@@ -341,7 +345,7 @@ export default function RouteSearchPage({
   }
 
   async function togglePanapass(item: ActiveRouteItem): Promise<void> {
-    if (!isAdmin || readOnly || !dataOwnerUserId || panapassLock.current) return;
+    if (!permittedPanapass || readOnly || !dataOwnerUserId || panapassLock.current) return;
     panapassLock.current = true; setPanapassSavingId(item.clientId); setError(""); setRouteActionMessage("");
     const panapass = item.panapassRoute !== true;
     try {
@@ -398,6 +402,8 @@ export default function RouteSearchPage({
       if (lockedScopeDelta && latestRouteItem.assignedDelta !== lockedScopeDelta) {
         throw new Error("La unidad cambió de Delta. Actualiza la ruta antes de declarar el pago.");
       }
+      const announcements = await loadPaymentAnnouncements(dataOwnerUserId, latestRouteItem.clientId, "legacy");
+      if (announcements.length > 0 && !window.confirm(buildAdditionalPaymentConfirmation(latestRouteItem.unitId, amount, announcements))) return;
       await reportRoutePayment(dataOwnerUserId, latestRouteItem, cashAmount, bankAmount, "collected");
       setRouteActionMessage(`${reportTarget.unitId} pasó a Pago notificado.`);
       try {
@@ -1695,18 +1701,19 @@ export default function RouteSearchPage({
         <div className={`route-search-list${workflowView === "work" ? "" : " route-search-list--rows"}`}>
           {visibleItems.map((item) => {
             const activeRoute = items.find(active => active.clientId === item.clientId && active.publishedAt === item.publishedAt);
-            const paidRent = routeRentAmountForDay(payments, item, businessDateKey, routeReviewIndex);
+            const paidRent = routeRentAmountSincePublication(payments, item, businessDateKey, routeReviewIndex);
             const cardView = workflowView === "review" && item.reviewKind === "partial" ? "partial" : workflowView;
             return <RouteCollectionCard key={workflowView + '-' + (item.reviewKind ?? 'standard') + '-' + (item.report?.id ?? item.clientId)} item={item} view={cardView}
               showAssignedDelta={!isDeltaScopeLocked}
               highlightComments={isDeltaScopeLocked}
               canEditManagementType={isAdmin && !readOnly && Boolean(dataOwnerUserId && activeRoute && !activeRoute.removedAt) && !item.report}
-              canEditPanapass={isAdmin && !readOnly && Boolean(dataOwnerUserId && activeRoute && !activeRoute.removedAt)}
+              canEditPanapass={permittedPanapass && !readOnly && Boolean(dataOwnerUserId && activeRoute && !activeRoute.removedAt)}
               panapassSaving={panapassSavingId !== null} onPanapass={() => void togglePanapass(item)}
               managementTypeSaving={managementTypeSavingId !== null} onManagementType={type => void changeManagementType(item, type)}
               dataOwnerUserId={dataOwnerUserId} managementVersion="legacy"
               capture={captureByRouteItem.get(`${item.clientId}\u0000${item.publishedAt}`)}
               managementFields={activeRoute && !activeRoute.removedAt && cardView !== "review" && cardView !== "confirmed" ? renderManagementFields?.(activeRoute) : undefined}
+              partialDecisionAcknowledged={hasAcknowledgedPartialRouteDecision(payments, item, businessDateKey, routeReviewIndex)}
               paidRent={paidRent} balance={currentBalance(item)} travelFundBalance={travelFundBalanceByClient.get(item.clientId) ?? 0} canReport={canReportPayment} canDeclareCustody={canDeclareCustody || (isAdmin && isDeltaPreview)} canEdit={!readOnly}
               canEditAmount={canEditRouteAmount && Boolean(activeRoute && !activeRoute.removedAt)} amountSaving={amountEditSaving && amountEditTarget?.item.clientId === item.clientId}
               canRemove={canRemoveFromRoute} canRegister={!readOnly && Boolean(onRegisterPayment) && (!item.report || (isPendingCashRouteReport(item.report) && !registeredReportIds.includes(item.report.id)))}

@@ -291,7 +291,7 @@ export function ReceiptCardContent({ payment, format = "standard", accountClient
     advanceBalance: advanceBalanceAfter,
     // campos requeridos por la firma
     id: "", unitId: "", name: "", installmentsAgreed: getPaymentInstallmentsAgreedSnapshot(payment),
-    installmentsRemaining: 0, installmentsPaid: payment.installmentsPaidAfter,
+    installmentsRemaining: payment.installmentsRemainingAfter, installmentsPaid: payment.installmentsPaidAfter,
     otherCharges: [], savings: 0, status: "activo" as const, createdAt: ""
   };
   const minimalClientWithoutAdvance = {

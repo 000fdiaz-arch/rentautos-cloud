@@ -52,30 +52,30 @@ assertIncludes(
   "invoice && !invoice.creditedToRentAt",
   "La resolución debe liberar únicamente saldos que todavía no fueron procesados."
 );
-assertIncludes(
+assertExcludes(
   resolutionHandler,
   "calculateCollisionCredit",
-  "Los abonos de colisión deben trasladarse al guardar la resolución."
+  "El crédito se calcula en el servidor a partir de todos los pagos reales."
 );
 assertIncludes(
   resolutionHandler,
-  "otherCharges: client.otherCharges.filter((charge) => charge.id !== invoice.chargeId)",
-  "El cargo pendiente debe retirarse al guardar la resolución."
+  "client.id === saved.client.id ? saved.client : client",
+  "La interfaz debe utilizar el cliente confirmado por el servidor."
 );
 assertIncludes(
   resolutionHandler,
-  "creditedToRentAt: now",
-  "El expediente debe registrar que el saldo ya fue liberado para evitar duplicados."
+  "Object.assign(updatedCase, saved.case)",
+  "La interfaz debe conservar el expediente confirmado por el servidor."
 );
 assertIncludes(
   resolutionHandler,
-  "await onClientsChange(nextClients)",
-  "La liberación debe persistirse en el estado de cuenta del cliente."
+  'saveCollisionCaseClientEffect(dataOwnerUserId, item, updatedCase, clients[clientIndex], "release_balance")',
+  "La resolución y el estado de cuenta deben guardarse en la operación atómica autorizada."
 );
-assertIncludes(
+assertExcludes(
   resolutionHandler,
   "await saveCollisionCase(dataOwnerUserId, item)",
-  "Si falla el estado de cuenta, el expediente debe intentar revertirse."
+  "La operación atómica no debe intentar revertir por separado un expediente ya guardado."
 );
 assertIncludes(
   resolutionHandler,

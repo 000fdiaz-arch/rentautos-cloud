@@ -106,7 +106,7 @@ export function EditClientDialog({
                       <strong>{issuanceNeedsReview ? "Contador de cuotas inconsistente" : "Cambio de contrato detectado"}</strong>
                       <p style={{ margin: "6px 0" }}>
                         {issuanceNeedsReview
-                          ? "Las cuotas emitidas superan las pactadas o estan marcadas para revision. Debes recalcularlas antes de guardar."
+                          ? "Las cuotas emitidas estan marcadas para revision. Puedes corregir su contador antes de guardar; los cargos dependen de las cuotas restantes."
                           : "Indica si los cambios pertenecen al mismo contrato o si comienzan uno nuevo."}
                       </p>
                       {!issuanceNeedsReview && contractTermsChanged && (

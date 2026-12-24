@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import { extractFleetVehicleDataFromText as extract } from '../src/pages/controlUnits/fleetVehicleDocumentParsing.ts';
+const expected = 'LJD0AA29BT0377137';
+assert.equal(extract('NUMERO DE CHASIS; LIDOAAZOBTO377137\nNo. ID VEHICULAR (VIN): LJDOAA29BT0377137').chassis_serial, expected, 'Use the explicit VIN field and normalize its OCR O/0 confusion.');
+assert.equal(extract('No. ID VEHICULAR (VIN): LJD0AA29BT0377137').chassis_serial, expected);
+assert.equal(extract('VIN: LJD0AA29BT0377137').chassis_serial, expected);
+assert.equal(extract('NUMERO DE CHASIS: MR2BF8C3700028012').chassis_serial, 'MR2BF8C3700028012', 'E31 must remain unchanged.');
+assert.equal(extract('NUMERO DE CHASIS: MR2BF8C3500025741').chassis_serial, 'MR2BF8C3500025741', 'E32 must remain unchanged.');
+assert.equal(extract('CHASIS: LJD0AA29BT0377137').chassis_serial, expected);
+assert.equal(extract('NO. DE CHASIS: ABC123456789').chassis_serial, 'ABC123456789', 'Keep legacy non-VIN serial support.');
+for (const text of ['VIN: ILEGIBLE', 'VIN: LID0AA29BT0377137', 'VIN: LJD0AA29BT037713Q', 'VIN: LJD0AA29BT037713700', 'LJDOAA29BT0377137', 'MOTOR: LJDOAA29BT0377137']) assert.equal(extract(text).chassis_serial, undefined, text);
+assert.equal(extract('NUMERO DE MOTOR: MOTORO1234567').engine_serial, 'MOTORO1234567', 'VIN corrections must not change engine identifiers.');
+console.log('PASS chassis: parenthesized VIN, E39 glyph normalization, explicit VIN priority, E31/E32 and legacy serials, no unlabelled or invalid VIN guesses.');

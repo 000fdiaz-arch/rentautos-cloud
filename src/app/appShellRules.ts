@@ -1,3 +1,4 @@
+import { readStorageValue } from "../storage/mirrorStorage";
 import type { Client, Payment } from "../types";
 
 export type PendingCoreSyncSnapshot = {
@@ -91,7 +92,7 @@ export function parsePendingCoreSync(raw: string | null, ownerUserId?: string | 
 
 export function parseLocalJson(key: string, fallback: unknown): unknown {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = readStorageValue(key);
     return raw ? JSON.parse(raw) : fallback;
   } catch {
     return fallback;

@@ -72,7 +72,7 @@ assert(calculateIssuedInstallmentsForContract(newBiweeklyForm) === 13, "El contr
 
 const unsafeCarry = buildClient(newBiweeklyForm, oldDailyContract);
 assert(unsafeCarry.installmentsIssued === 179, "Sin confirmacion explicita no se debe borrar el contador anterior.");
-assert(unsafeCarry.installmentsIssuedEstimateNeedsReview === true, "El contador 179/85 debe quedar bloqueado para revision.");
+assert(unsafeCarry.installmentsIssuedEstimateNeedsReview === false, "El contador historico no debe bloquear cargos ni ediciones por superar el total pactado.");
 
 const resetContract = buildClient(newBiweeklyForm, oldDailyContract, { resetInstallmentsIssued: true });
 assert(resetContract.installmentsIssued === 13, "Al confirmar contrato nuevo debe recalcular las cuotas emitidas.");

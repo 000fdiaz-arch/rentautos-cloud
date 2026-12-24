@@ -1,10 +1,15 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import type { ControlUnitRow } from "../../cloudData";
-import { findFleetIdentityDuplicate, type UnitFormState } from "./controlUnitsRules";
+import { findFleetIdentityDuplicate, normalizeFleetIdentifier, toFormState, type UnitFormState } from "./controlUnitsRules";
 import { FleetDocumentIntake, type FleetExtractedVehicleData } from "./FleetDocumentIntake";
 import { FleetDocumentsPanel } from "./FleetDocumentsPanel";
 import { CatalogPhotoEditor } from "./CatalogPhotoEditor";
 import { FleetVehicleFields } from "./FleetVehicleFields";
+import type { FleetDocumentDrafts } from "../../cloud/fleetDocuments";
+import { FleetPendingDataModal } from "./FleetPendingDataModal";
+import { getPendingFleetFields, type PendingFleetField } from "./fleetPendingFields";
+import { FleetStoredDocumentReader } from "./FleetStoredDocumentReader";
+import { FLEET_DOCUMENT_DATA_COLUMNS, type FleetDocumentDataKey } from "./fleetDocumentDataRules";
 
 function previewMoney(value: string): string {
   const amount = Number(value);
@@ -34,6 +39,9 @@ type Props = {
   onPhotoFileChange: (file: File | null) => void;
   onCancel: () => void;
   onSave: () => void;
+  onDocumentsChange?: (documents: FleetDocumentDrafts) => void;
+  autoReadStoredDocuments?: boolean;
+  onVehicleDataSaved?: (row: ControlUnitRow) => void;
 };
 
 export const UnitFormModal = memo(function UnitFormModal({
@@ -50,11 +58,37 @@ export const UnitFormModal = memo(function UnitFormModal({
   onUnitIdChange,
   onPhotoFileChange,
   onCancel,
-  onSave
+  onSave,
+  onDocumentsChange,
+  autoReadStoredDocuments = false,
+  onVehicleDataSaved
 }: Props) {
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string>("");
   const [detailsTab, setDetailsTab] = useState<"vehicle" | "documents" | "catalog">(catalogOnly ? "catalog" : "vehicle");
   const [documentDuplicateError, setDocumentDuplicateError] = useState("");
+  const [documentsBusy, setDocumentsBusy] = useState(false);
+  const [storedReading, setStoredReading] = useState(false);
+  const [storedAutoConsumed, setStoredAutoConsumed] = useState(false);
+  const editorBusy = documentsBusy || storedReading;
+  const [documentsPending, setDocumentsPending] = useState(false);
+  const [completionRequested, setCompletionRequested] = useState(false);
+  const [pendingFields, setPendingFields] = useState<PendingFleetField[] | null>(null);
+  const detectedUnitIdRef = useRef("");
+
+  useEffect(() => {
+    if (!completionRequested || editorBusy) return;
+    const fields = getPendingFleetFields(form, !editTarget);
+    setPendingFields(fields.length ? fields : null);
+    setCompletionRequested(false);
+  }, [completionRequested, editorBusy, form, editTarget]);
+
+  function applyDetectedUnitId(unitId: string): boolean {
+    if (editTarget) return false;
+    if (form.unit_id && form.unit_id !== unitId && form.unit_id !== unitId[0] && form.unit_id !== detectedUnitIdRef.current) return false;
+    detectedUnitIdRef.current = unitId;
+    onUnitIdChange(unitId);
+    return true;
+  }
 
   useEffect(() => {
     if (!photoFile) {
@@ -66,7 +100,7 @@ export const UnitFormModal = memo(function UnitFormModal({
     return () => URL.revokeObjectURL(objectUrl);
   }, [editTarget?.catalog_photo_url, photoFile]);
 
-  function applyExtractedVehicleData(extractedData: FleetExtractedVehicleData) {
+  function validateExtractedVehicleData(extractedData: FleetExtractedVehicleData) {
     const extractedIdentity = {
       plate: extractedData.plate ?? "",
       engine_serial: extractedData.engine_serial ?? "",
@@ -75,26 +109,44 @@ export const UnitFormModal = memo(function UnitFormModal({
     const duplicate = findFleetIdentityDuplicate(existingRows, extractedIdentity, editTarget?.fleet_id);
     if (duplicate) {
       setDocumentDuplicateError(`No se pueden cargar estos documentos: la ${duplicate.label} ${duplicate.value} ya está registrada en la unidad ${duplicate.unitId}.`);
-      return;
+      return false;
+    }
+    if (editTarget) {
+      for (const [key, label] of [["plate", "placa"], ["engine_serial", "motor"], ["chassis_serial", "chasis"]] as const) {
+        if (form[key] && extractedData[key] && normalizeFleetIdentifier(form[key]) !== normalizeFleetIdentifier(extractedData[key])) {
+          setDocumentDuplicateError(`La información del documento no coincide con la ${label} del auto ${editTarget.unit_id}. Revisa que los archivos pertenezcan a este auto.`);
+          return false;
+        }
+      }
     }
     setDocumentDuplicateError("");
-    onFormChange((current) => ({
-      ...current,
-      ...extractedData
-    }));
+    return true;
+  }
+
+  function applyExtractedVehicleData(extractedData: FleetExtractedVehicleData) {
+    if (!validateExtractedVehicleData(extractedData)) return false;
+    onFormChange((current) => {
+      const detected = editTarget
+        ? Object.fromEntries(Object.entries(extractedData).filter(([key]) => !current[key as keyof UnitFormState].trim()))
+        : extractedData;
+      return { ...current, ...detected };
+    });
+    return true;
   }
 
   return (
-    <div className="modal-overlay">
+    <>
+    <div className="modal-overlay" aria-hidden={pendingFields ? true : undefined}>
       <div className="modal fleet-create-modal">
         <div className="modal-header">
           <h2>{catalogOnly && editTarget ? `Ficha del catálogo · ${editTarget.unit_id}` : editTarget ? `Editar auto ${editTarget.unit_id}` : "Nuevo auto"}</h2>
-          <button type="button" className="modal-close" onClick={onCancel}>X</button>
+          <button type="button" className="modal-close" disabled={saving || editorBusy} onClick={onCancel}>X</button>
         </div>
         <div className="modal-body">
           {!editTarget ? (
             <FleetDocumentIntake
               error={documentDuplicateError}
+              saveError={error}
               saving={saving}
               vehicleFields={(
                 <FleetVehicleFields
@@ -106,6 +158,9 @@ export const UnitFormModal = memo(function UnitFormModal({
                 />
               )}
               onDetectedData={applyExtractedVehicleData}
+              onAnalysisComplete={() => setCompletionRequested(true)}
+              onDetectedUnitId={applyDetectedUnitId}
+              onDocumentsChange={onDocumentsChange}
               onCancel={onCancel}
               onSave={onSave}
             />
@@ -116,6 +171,7 @@ export const UnitFormModal = memo(function UnitFormModal({
               type="button"
               role="tab"
               aria-selected={detailsTab === "vehicle"}
+              disabled={editorBusy || documentsPending}
               className={detailsTab === "vehicle" ? "is-active" : ""}
               onClick={() => setDetailsTab("vehicle")}
             >
@@ -126,6 +182,7 @@ export const UnitFormModal = memo(function UnitFormModal({
                 type="button"
                 role="tab"
                 aria-selected={detailsTab === "documents"}
+                disabled={editorBusy}
                 className={detailsTab === "documents" ? "is-active" : ""}
                 onClick={() => setDetailsTab("documents")}
               >
@@ -136,6 +193,7 @@ export const UnitFormModal = memo(function UnitFormModal({
               type="button"
               role="tab"
               aria-selected={detailsTab === "catalog"}
+              disabled={editorBusy || documentsPending}
               className={detailsTab === "catalog" ? "is-active" : ""}
               onClick={() => setDetailsTab("catalog")}
             >
@@ -143,6 +201,23 @@ export const UnitFormModal = memo(function UnitFormModal({
             </button>
           </div>}
           {!catalogOnly && detailsTab === "vehicle" && (
+            <>
+            <FleetStoredDocumentReader unit={editTarget} form={form}
+              autoRead={autoReadStoredDocuments && !storedAutoConsumed}
+              onAutoReadStarted={() => setStoredAutoConsumed(true)}
+              onValidate={validateExtractedVehicleData}
+              onBusyChange={setStoredReading}
+              onSaved={(row) => {
+                const saved = toFormState(row);
+                onFormChange(current => {
+                  const next = { ...current };
+                  for (const key of Object.keys(FLEET_DOCUMENT_DATA_COLUMNS) as FleetDocumentDataKey[]) if (!next[key].trim()) next[key] = saved[key];
+                  return next;
+                });
+                onVehicleDataSaved?.(row);
+              }}
+              onComplete={() => setCompletionRequested(true)}
+            />
             <FleetVehicleFields
               form={form}
               editTarget={editTarget}
@@ -150,10 +225,11 @@ export const UnitFormModal = memo(function UnitFormModal({
               onFormChange={onFormChange}
               onUnitIdChange={onUnitIdChange}
             />
+            </>
           )}
 
           {!catalogOnly && detailsTab === "documents" && editTarget && (
-            <FleetDocumentsPanel unitId={editTarget.unit_id} />
+            <FleetDocumentsPanel unitId={editTarget.unit_id} ownerId={editTarget.user_id} fleetId={editTarget.fleet_id} onDetectedData={applyExtractedVehicleData} onBusyChange={setDocumentsBusy} onPendingChange={setDocumentsPending} onAnalysisComplete={() => setCompletionRequested(true)} />
           )}
 
           {(catalogOnly || detailsTab === "catalog") && (
@@ -213,13 +289,14 @@ export const UnitFormModal = memo(function UnitFormModal({
             ))}
           </datalist>
           {error && <p className="error-text" role="alert" style={{ marginTop: 12 }}>{error}</p>}
+          {documentDuplicateError && <p className="error-text" role="alert">{documentDuplicateError}</p>}
 
           <div className="modal-actions" style={{ marginTop: 14 }}>
-            <button type="button" className="button ghost" onClick={onCancel}>
+            <button type="button" className="button ghost" disabled={saving || editorBusy} onClick={onCancel}>
               Cancelar
             </button>
-            <button type="button" className="button primary" disabled={saving} onClick={onSave}>
-              {saving ? "Guardando..." : "Guardar"}
+            <button type="button" className="button primary" disabled={saving || editorBusy || documentsPending} onClick={onSave}>
+              {saving ? "Guardando..." : editorBusy ? "Procesando documentos…" : "Guardar"}
             </button>
           </div>
           </>
@@ -227,5 +304,7 @@ export const UnitFormModal = memo(function UnitFormModal({
         </div>
       </div>
     </div>
+    {pendingFields && <FleetPendingDataModal form={form} fields={pendingFields} editTarget={editTarget} groups={groups} onFormChange={onFormChange} onUnitIdChange={onUnitIdChange} onClose={() => setPendingFields(null)} />}
+    </>
   );
 });

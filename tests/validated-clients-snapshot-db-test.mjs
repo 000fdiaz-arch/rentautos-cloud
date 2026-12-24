@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {PGlite} from '../.tmp/lead-portal-tests/node_modules/@electric-sql/pglite/dist/index.js';
+import {PGlite} from '@electric-sql/pglite';
 
 const fixture=JSON.parse(readFileSync('tests/fixtures/startup-read-permissions.json','utf8'));
 const migration=readFileSync('supabase/138-validated-clients-snapshot.sql','utf8');
 assert.equal(migration,readFileSync('supabase/migrations/20261125000100_validated_clients_snapshot.sql','utf8'));
+const optimizedMigration=readFileSync('supabase/149-clients-snapshot-text-aggregation.sql','utf8');
+assert.equal(optimizedMigration,readFileSync('supabase/migrations/20261210000600_clients_snapshot_text_aggregation.sql','utf8'));
 const uid=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const db=new PGlite();
 try{
@@ -29,6 +31,13 @@ try{
  const beforePolicies=(await db.query("select * from pg_policies where tablename='clients_cloud' order by policyname")).rows;
  const beforeGrants=(await db.query("select * from information_schema.role_table_grants where table_schema='public' and table_name='clients_cloud' order by grantee,privilege_type")).rows;
  await db.exec(migration);
+ const legacySnapshot=(await db.query('select public.read_clients_snapshot_if_changed($1,null) result',[uid(1)])).rows[0].result;
+ await db.exec(optimizedMigration);
+ const upgraded=(await db.query('select public.read_clients_snapshot_if_changed($1,$2) result',[uid(1),legacySnapshot.fingerprint])).rows[0].result;
+ assert.equal(upgraded.not_modified,false,'Old serialized cache must refresh after the format changes');
+ assert.deepEqual(JSON.parse(upgraded.payload),JSON.parse(legacySnapshot.payload),'All historical fields must survive the serializer change');
+ assert.equal(upgraded.fingerprint,createHash('sha256').update(upgraded.payload,'utf8').digest('hex'));
+
  assert.deepEqual((await db.query("select * from pg_policies where tablename='clients_cloud' order by policyname")).rows,beforePolicies);
  assert.deepEqual((await db.query("select * from information_schema.role_table_grants where table_schema='public' and table_name='clients_cloud' order by grantee,privilege_type")).rows,beforeGrants);
  assert.equal((await db.query("select has_function_privilege('anon','public.read_clients_snapshot_if_changed(uuid,text)','execute') allowed")).rows[0].allowed,false);
@@ -52,6 +61,21 @@ try{
   }finally{await db.exec('reset role');}
  }
  assert.deepEqual((await db.query('select * from public.clients_cloud order by user_id,id')).rows,beforeRows);
+ // Validate freshness without relying on updated_at or new triggers: data-only
+ // updates, inserts and deletes must each invalidate a previously valid cache.
+ const originalShared=(await db.query('select public.read_clients_snapshot_if_changed($1,null) result',[uid(2)])).rows[0].result;
+ await db.query("update public.clients_cloud set data=data || $2::jsonb where user_id=$1 and id='legacy-id'",[uid(2),JSON.stringify({balance:987.65,unicode:'ñ🚗',nested:{keep:[null,true,0]}})]);
+ const changed=(await db.query('select public.read_clients_snapshot_if_changed($1,$2) result',[uid(2),originalShared.fingerprint])).rows[0].result;
+ assert.equal(changed.not_modified,false);
+ assert.equal(JSON.parse(changed.payload)[0].data.balance,987.65);
+ assert.equal(JSON.parse(changed.payload)[0].data.unicode,'ñ🚗');
+ await db.query('insert into public.clients_cloud values($1,$2,$3)',[uid(2),'new-client',{id:'new-client',otherCharges:[],nullable:null}]);
+ const inserted=(await db.query('select public.read_clients_snapshot_if_changed($1,$2) result',[uid(2),changed.fingerprint])).rows[0].result;
+ assert.equal(inserted.not_modified,false);assert.equal(inserted.count,2);
+ await db.query("delete from public.clients_cloud where user_id=$1 and id='legacy-id'",[uid(2)]);
+ const deleted=(await db.query('select public.read_clients_snapshot_if_changed($1,$2) result',[uid(2),inserted.fingerprint])).rows[0].result;
+ assert.equal(deleted.not_modified,false);assert.deepEqual(JSON.parse(deleted.payload).map(row=>row.id),['new-client']);
+
  await db.query("select set_config('request.jwt.claim.sub',$1,false)",[uid(1)]);
  await db.exec('set role authenticated');
  const old=(await db.query('select public.read_clients_snapshot_if_changed($1,null) result',[uid(1)])).rows[0].result;
@@ -62,5 +86,5 @@ try{
  await db.exec('reset role');
  assert.equal(revoked.not_modified,false);
  assert.equal(revoked.payload,'[]');
- console.log('PASS validated snapshot SQL: complete 2501 rows, SHA-256 exact payload, own/shared/admin/restricted/inactive/missing access, immediate revocation, unchanged data/grants/write policies.');
+ console.log('PASS optimized validated snapshot SQL: old cache upgrade, data-only updates/inserts/deletes, Unicode/null/nested fields, complete 2501 rows, SHA-256 exact payload, own/shared/admin/restricted/inactive/missing access, immediate revocation, unchanged data/grants/write policies.');
 }finally{await db.close();}

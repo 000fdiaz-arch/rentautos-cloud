@@ -58,15 +58,19 @@ function getAdjustedMonthlyChargeDate(year: number, monthIndex: number, monthlyC
   return adjusted;
 }
 
-function hasFirstSundayAlreadyCounted(client: Client): boolean {
-  return !!client.firstSundayChargedAt || (client.installmentsPaid ?? 0) > 7;
-}
-
 export function isChargeDay(client: Client, date: Date): boolean {
   const weekDay = date.getDay();
   if (client.frequency === "daily") {
     if (weekDay >= 1 && weekDay <= 6) return true;
-    if (weekDay === 0) return !!client.chargeFirstSunday && !hasFirstSundayAlreadyCounted(client);
+    if (weekDay === 0 && client.chargeFirstSunday) {
+      if (client.firstSundayChargedAt) {
+        // A payment can reserve this Sunday before its charge is generated.
+        // Only lastChargeDate proves that the reserved charge was processed.
+        return toDateKey(date) === client.firstSundayChargedAt &&
+          (!client.lastChargeDate || client.lastChargeDate < client.firstSundayChargedAt);
+      }
+      return (client.installmentsPaid ?? 0) <= 7;
+    }
     return false;
   }
 
@@ -109,12 +113,11 @@ export type InstallmentIssuance = {
 };
 
 /**
- * Resolves the immutable issuance counter used to cap contractual rent charges.
+ * Resolves the historical issuance counter for reporting, not charge eligibility.
  * The financial estimate uses paid installments plus installments represented by
  * the outstanding rent balance. It never reduces a counter already persisted.
  */
 export function resolveInstallmentIssuance(client: Client): InstallmentIssuance {
-  const agreed = Math.max(0, Math.floor(client.installmentsAgreed ?? 0));
   const paid = Math.max(0, Math.floor(client.installmentsPaid ?? 0));
   const debtCycles = client.rentAmount > 0
     ? Math.ceil(Math.max(0, client.balance) / client.rentAmount)
@@ -125,8 +128,13 @@ export function resolveInstallmentIssuance(client: Client): InstallmentIssuance 
   const issued = Math.max(persisted, paid + debtCycles);
   return {
     issued,
-    needsReview: client.installmentsIssuedEstimateNeedsReview === true || issued > agreed
+    needsReview: client.installmentsIssuedEstimateNeedsReview === true
   };
+}
+
+/** Remaining installments change on payment; generating rent never consumes them. */
+export function hasRemainingRentInstallments(client: Pick<Client, "installmentsRemaining">): boolean {
+  return Number.isFinite(client.installmentsRemaining) && client.installmentsRemaining > 0;
 }
 
 export function withResolvedInstallmentIssuance(client: Client): Client {
@@ -197,17 +205,13 @@ export function applyAutomaticCharges(currentClients: Client[], now: Date): { cl
     let pendingCharges = 0;
     let firstSundayChargedAt = client.firstSundayChargedAt;
     if (client.frequency === "daily") {
-      let sundayAlreadyCounted = hasFirstSundayAlreadyCounted(client);
+      let scheduleClient = client;
       for (let cursor = addDays(lastChargeDate, 1); cursor <= today; cursor = addDays(cursor, 1)) {
-        const day = cursor.getDay();
-        if (day >= 1 && day <= 6) {
-          pendingCharges += 1;
-          continue;
-        }
-        if (day === 0 && client.chargeFirstSunday && !sundayAlreadyCounted) {
-          pendingCharges += 1;
-          sundayAlreadyCounted = true;
+        if (!isChargeDay(scheduleClient, cursor)) continue;
+        pendingCharges += 1;
+        if (cursor.getDay() === 0) {
           firstSundayChargedAt = toDateKey(cursor);
+          scheduleClient = { ...scheduleClient, firstSundayChargedAt };
         }
       }
     } else {
@@ -217,8 +221,7 @@ export function applyAutomaticCharges(currentClients: Client[], now: Date): { cl
     }
 
     changed = true;
-    const remainingIssuable = Math.max(0, Math.floor(client.installmentsAgreed) - issuance.issued);
-    pendingCharges = Math.min(pendingCharges, remainingIssuable);
+    if (!hasRemainingRentInstallments(client)) pendingCharges = 0;
     if (pendingCharges === 0) return { ...client, lastChargeDate: todayKey };
 
     const chargeTotal = roundMoney(client.rentAmount * pendingCharges);
@@ -240,25 +243,26 @@ export function applyAutomaticCharges(currentClients: Client[], now: Date): { cl
 }
 
 export function findNextChargeDay(client: Client, fromDate: Date): Date | null {
-  const issuance = resolveInstallmentIssuance(client);
-  const agreed = Math.max(0, Math.floor(client.installmentsAgreed));
-  if (issuance.issued >= agreed) return null;
+  if (!hasRemainingRentInstallments(client)) return null;
   // Only a monetary advance can cover future installments. Historical issuance
   // differences do not prove that any future charge has been paid.
   const coveredCharges = Number.isFinite(client.advanceBalance) && client.rentAmount > 0
     ? Math.floor((client.advanceBalance ?? 0) / client.rentAmount)
     : 0;
-  if (issuance.issued + coveredCharges >= agreed) return null;
   let remainingSkips = Math.max(0, coveredCharges);
+  let scheduleClient = client;
   const firstChargeDate = client.firstChargeDate ? parseDateKey(client.firstChargeDate) : null;
   const searchStart = firstChargeDate && firstChargeDate > startOfDay(fromDate)
     ? addDays(firstChargeDate, -1)
     : startOfDay(fromDate);
   let cursor = addDays(searchStart, 1);
   for (let i = 0; i < 36600; i += 1) {
-    if (isChargeDay(client, cursor)) {
+    if (isChargeDay(scheduleClient, cursor)) {
       if (remainingSkips > 0) {
         remainingSkips -= 1;
+        if (client.frequency === "daily" && cursor.getDay() === 0) {
+          scheduleClient = { ...scheduleClient, firstSundayChargedAt: toDateKey(cursor) };
+        }
       } else {
         return cursor;
       }

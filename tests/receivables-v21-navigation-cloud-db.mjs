@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import {PGlite} from '@electric-sql/pglite';
+const db=new PGlite(),owner='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222',jose='33333333-3333-4333-8333-333333333333',ambar='44444444-4444-4444-8444-444444444444';
+try{
+ await db.exec(`create role authenticated;create role anon;create schema auth;create table auth.users(id uuid primary key);
+ insert into auth.users values('${owner}'),('${other}'),('${jose}'),('${ambar}');
+ create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.actor',true),'')::uuid$$;
+ grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;
+ create function public.can_view_owner_screen(owner_id uuid,screen text) returns boolean language sql stable as $$select owner_id::text=current_setting('test.owner',true) and screen='receivables' and current_setting('test.allowed',true)='true'$$;
+ set test.owner='${owner}';set test.actor='${jose}';set test.allowed='true';`);
+ const sql=fs.readFileSync('supabase/migrations/20261218000100_cxc_navigation_cloud.sql','utf8');await db.exec(sql);await db.exec(sql);
+ await db.exec('create publication supabase_realtime');
+ const realtime=fs.readFileSync('supabase/migrations/20261218000200_cxc_navigation_realtime.sql','utf8');await db.exec(realtime);await db.exec(realtime);
+ assert.equal((await db.query("select count(*)::int total from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='cxc_v21_navigation_cloud'")).rows[0].total,1);
+ const date=(await db.query("select (now() at time zone 'America/Panama')::date::text as current_day")).rows[0].current_day;
+ await db.exec('set role authenticated');
+ const read=(actor=jose,account=owner,day=date,scope='jose')=>db.query('select public.read_cxc_v21_navigation($1,$2,$3,$4) value',[account,actor,day,scope]).then(r=>r.rows[0].value);
+ const save=(value,revision=0,actor=jose,day=date,key='selection:morning',scope='jose')=>db.query('select public.save_cxc_v21_navigation($1,$2,$3,$4,$5,$6::jsonb,$7) value',[owner,actor,day,scope,key,JSON.stringify(value),revision]).then(r=>r.rows[0].value);
+ assert.deepEqual(await read(),[]);
+ let result=await save({rowId:'B07',rowIds:['B01','B07'],group:'morning'});assert.equal(result.saved,true);assert.equal(result.row.revision,1);
+ assert.equal((await read())[0].value.rowId,'B07','A different device with the same account reads B07');
+ result=await save({rowId:'B01'},0);assert.equal(result.saved,false);assert.equal(result.row.value.rowId,'B07','An empty/stale second device cannot overwrite the cursor');
+ result=await save({rowId:'B08'},1);assert.equal(result.saved,true);assert.equal(result.row.revision,2);
+ result=await save({rowId:'B02'},1);assert.equal(result.saved,false);assert.equal(result.row.value.rowId,'B08');
+ await save({rowId:'B06'},0,jose,date,'selection:afternoon');await save({rowId:'B03'},0,jose,date,'selection:night');assert.equal((await read()).length,3);
+ await assert.rejects(read(ambar),/acceso/);await assert.rejects(read(jose,other),/acceso/);
+ await assert.rejects(save({rowId:'A01'},0,ambar),/acceso/);
+ await db.exec(`set test.actor='${ambar}'`);assert.equal((await db.query('select * from public.cxc_v21_navigation_cloud')).rows.length,0);
+ assert.deepEqual(await read(ambar,owner,date,'ambar'),[]);await save({rowId:'A04'},0,ambar,date,'selection:morning','ambar');
+ await db.exec(`set test.actor='${jose}'`);assert.equal((await read())[0].value.rowId,'B06');
+ await assert.rejects(db.exec("delete from public.cxc_v21_navigation_cloud"),/permission denied/);
+ await assert.rejects(save({rowId:'B01'},0,jose,'2000-01-01'),/día/);
+ await db.exec("set test.allowed='false'");await assert.rejects(read(),/acceso/);assert.equal((await db.query('select * from public.cxc_v21_navigation_cloud')).rows.length,0);
+ await db.exec("reset role;set role anon");await assert.rejects(read(),/permission denied/);
+ console.log('PASS navigation SQL: repeatable migration; same-account cross-device reads; collector/owner isolation; three independent turns; stale revisions rejected; server Panama day; no anonymous or revoked access. Local database only.');
+}finally{await db.close();}

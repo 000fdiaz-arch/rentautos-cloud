@@ -22,3 +22,12 @@ tests/validation-output/
 .claude/worktrees/
 .vercel
 .env*
+
+.vercel/
+node_modules/
+dist/
+/tmp/
+/artifacts/
+/exports/
+/portal-local-*.png
+/eng.traineddata

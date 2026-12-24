@@ -1,4 +1,4 @@
-import { getBusinessDateKey, isBeforeFirstChargeDate, isChargeDay, parseDateKey, resolveInstallmentIssuance, toDateKey } from "./billing";
+import { getBusinessDateKey, hasRemainingRentInstallments, isBeforeFirstChargeDate, isChargeDay, parseDateKey, resolveInstallmentIssuance, toDateKey } from "./billing";
 import type { Client } from "./types";
 
 export type PendingCashClosingChargeResult = {
@@ -15,7 +15,7 @@ function isPendingCashClosingCharge(client: Client, date: Date): boolean {
   if (client.archivedAt || client.status !== "activo" || client.activeProvisionalRental) return false;
   if (!Number.isFinite(client.rentAmount) || client.rentAmount <= 0) return false;
   if (isBeforeFirstChargeDate(client, date) || !isChargeDay(client, date)) return false;
-  if (resolveInstallmentIssuance(client).issued >= Math.max(0, Math.floor(client.installmentsAgreed))) return false;
+  if (!hasRemainingRentInstallments(client)) return false;
   const lastCharge = client.lastChargeDate ? parseDateKey(client.lastChargeDate) : null;
   return !lastCharge || lastCharge < date;
 }

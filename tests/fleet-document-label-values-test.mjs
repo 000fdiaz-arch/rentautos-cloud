@@ -1,0 +1,5 @@
+import assert from 'node:assert/strict';import{extractFleetVehicleDataFromText as extract,hasCoreFleetVehicleData}from'../src/pages/controlUnits/fleetVehicleDocumentParsing.ts';
+const labels=extract('MARCA:\nCOLOR\nTIPO DE VEHICULO\nMODELO:\nCOLOR\nTIPO DE VEHICULO\nCOLOR:\nNUMERO DE CHASIS\nNUMERO DE MOTOR:\nCILINDRADA\nAÑO: 2020\nPLACA: CU3248\nVIN: 3KPA241ABLE183884');
+for(const k of['brand_model','color','engine_serial'])assert.equal(labels[k],undefined,k);assert.equal(hasCoreFleetVehicleData(labels),false,'Labels must force image OCR rather than suppress it');
+assert.equal(extract('COLOR: TRANSM').color,undefined);assert.equal(extract('COLOR: BLANCO TIPO DE VEHICULO').color,'BLANCO');assert.equal(extract('MARCA: KIA MODELO: RIO\nMODELO: RIO\nCOLOR: NEGRO\nNUMERO DE MOTOR: G4LCJE737452').brand_model,'KIA RIO');assert.equal(extract('NUMERO DE MOTOR: 1234567').engine_serial,'1234567');assert.equal(extract('COLOR: PLATINUM WHITE PEARL MC').color,'PLATINUM WHITE PEARL MC');
+console.log('PASS form labels rejected, real colors and engine numbers preserved, incomplete text forces OCR');

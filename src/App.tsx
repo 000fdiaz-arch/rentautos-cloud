@@ -6,8 +6,20 @@ import { isSupabaseConfigured } from "./lib/supabase";
 import { isLocalOnlyMode } from "./persistenceMode";
 import { preloadRequestedAppPage } from "./app/pageLoaders";
 import "./styles.css";
+import { initializeMirrorStorage } from "./storage/mirrorStorage";
 
-const loadAppShell = () => import("./AppShell");
+const preloadAppShell = () => import("./AppShell");
+const loadAppShell = async () => {
+  // Preserve legacy readers if IndexedDB is unavailable. The cloud bootstrap
+  // retries this initialization and reports the failure in the existing UI.
+  const [shell] = await Promise.all([
+    preloadAppShell(),
+    initializeMirrorStorage().catch(error => {
+      console.error("No se pudo preparar el almacenamiento local. Se conservaron los datos anteriores.", error);
+    })
+  ]);
+  return shell;
+};
 const AppShell = lazy(loadAppShell);
 const ForcePasswordChangePanel = lazy(() => import("./components/ForcePasswordChangePanel"));
 const SellerLeadPortalPage = lazy(() => import("./pages/SellerLeadPortalPage"));
@@ -142,6 +154,7 @@ function AuthenticatedApp() {
     <AppShell
       userId={authProfile.userId}
       isAdmin={authProfile.role === "admin"}
+      canEditRoutePanapass={authProfile.role === "admin" || authProfile.role === "operador"}
       canReportRoutePayments={canReportRoutePayment(authProfile.role, authProfile.permissions)}
       canDeclareRoutePayments={canDeclareRoutePayment(authProfile.role, authProfile.permissions)}
       canRemoveRouteItems={canRemoveActiveRouteItem(authProfile.role, authProfile.permissions)}

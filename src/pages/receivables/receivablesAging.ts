@@ -89,7 +89,7 @@ export type AgingEntry = ReturnType<typeof buildAgingEntries>[number];
 
 export type AgingSortField = "checked" | "unit" | "client" | "plan" | "tenure" | "lastPayment" | "paymentDays" | "route" | "rent" | "charges" | "balance";
 export type AgingSort = { field: AgingSortField; direction: "asc" | "desc" };
-export const DEFAULT_AGING_SORT: AgingSort = { field: "paymentDays", direction: "desc" };
+export const DEFAULT_AGING_SORT: AgingSort = { field: "balance", direction: "desc" };
 
 export function sortAgingEntries(entries: AgingEntry[], sort: AgingSort, checkedIds: ReadonlySet<string> = new Set()): AgingEntry[] {
   function value(entry: AgingEntry): string | number | null {

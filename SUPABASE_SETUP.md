@@ -30,6 +30,10 @@ VITE_SUPABASE_ANON_KEY=TU_SUPABASE_ANON_KEY
 
 Para instalaciones existentes que ya ejecutaron las migraciones de cuentas por cobrar, ejecuta tambien:
 
+- `supabase/159-client-unit-change-release.sql` (al cambiar un cliente de unidad, libera el auto anterior aunque estuviera en Taller, Chapistería o Custodia; conserva asignaciones vigentes y autos dados de baja; equivalente a `20261224000300_client_unit_change_release.sql`). Aplicar antes de publicar la actualización de Clientes.
+- `supabase/146-incident-agenda.sql` (agenda compartida de citas y recordatorios de siniestros, con permisos de lectura/edición de `incidents`, historial creado en el servidor y control de versiones para evitar sobrescrituras; equivalente a `20261205000100_incident_agenda.sql`). Ejecutar antes de publicar la nueva agenda. Los juicios se consultan desde sus expedientes y no se duplican en esta tabla. Los avisos se muestran dentro del sistema, con fechas y horas de Panamá.
+- `supabase/141-route-publication-attribution.sql` (registra en el servidor el usuario y la fecha de cada envío a ruta, conserva el historial en `route_publication_events` y protege la autoría frente a ediciones y reintentos; equivalente a la migración `20261125000400_route_publication_attribution.sql`). Las publicaciones anteriores permanecen sin autor cuando no existe evidencia.
+- `supabase/migrations/20261221000100_cxc_v21_publish_route_with_management.sql` (guarda la preparación protegida y publica el carro en la misma transacción para quitar una ida y vuelta al servidor; aplicar antes de publicar esta mejora de Cuentas por cobrar 2.1).
 - `supabase/54-cash-closing-client-sync-timeout.sql` (evita recalcular el ultimo pago durante actualizaciones financieras masivas del cierre de caja)
 - `supabase/57-active-route-zones.sql` (habilita las zonas temporales editables en Ruta en calle)
 - `supabase/62-route-operator-actions.sql` (habilita comentarios y decisiones para usuarios con permiso de editar Ruta en calle)
@@ -111,3 +115,38 @@ where ambar.email = 'ambar@auth.rentautos.local'
 - Ambas migraciones fueron aplicadas a la base conectada. No se desplegó el sitio a producción. Se comprobaron los mismos conteos y huellas de las 11 tablas originales antes/después de la separación.
 - Verificaciones: `node tests/receivables-v2-isolation.mjs`, pruebas de historial/seguimiento/progreso/pagos y `npm run build`. Las pruebas con datos simulados se ejecutan fuera de la base real.
 - Pendiente obligatorio antes del lanzamiento de 2.0: reactivar `ENFORCE_REQUIRED_NAVIGATION` en `src/pages/receivablesV2/ReceivablesLedgerTable.tsx`, como pidió el usuario. Continúa desactivado durante esta iteración local.
+
+## Autoría de envíos a ruta (25 nov 2026)
+
+- Migración `20261125000400_route_publication_attribution.sql` aplicada a la base conectada y registrada en la metadata de migraciones. No se desplegó el sitio.
+- Los triggers capturan `auth.uid()`, el correo del perfil y la hora del servidor en cada nueva publicación, tanto desde CxC como desde CxC 2.0 y escrituras directas. Los reintentos, cambios de ruta y retiros conservan la autoría original.
+- `route_publication_events` conserva cada envío, incluso si después se elimina la fila de ruta. Solo los administradores del propietario de los datos pueden consultar ese historial; el navegador no puede escribirlo ni borrarlo.
+- La tarjeta muestra el autor y la fecha de Panamá dentro de **Datos del auto**. Esta visualización está preparada en el código y pendiente de publicación. Los registros previos muestran **Sin usuario registrado**.
+- Verificación de la aplicación de la migración: mismos conteos y huellas de las 563 filas de ruta compartida y la fila de ruta 2.0 antes y después. Pruebas: `node tests/route-publication-attribution-db-test.mjs`, `node tests/route-publication-attribution-ui-test.mjs`, `node tests/route-auto-publish-db-test.mjs`, `node tests/route-elapsed-time-test.mjs` y `npm run build`.
+
+## Autos: varios adjuntos de Seguro (12 dic 2026)
+
+- Aplicar `supabase/migrations/20261212000300_fleet_multiple_insurance_documents.sql` antes de publicar el frontend de este cambio. Aplicada al proyecto remoto `jysswspexennlyvqenvn` el 12 de diciembre de 2026, con 63 adjuntos existentes conservados. Requiere la migración inicial de documentos privados.
+- La migración conserva las referencias y los archivos existentes, agrega `document_id` y permite varios adjuntos únicamente en Seguro. Registro único, Revisado y Panapass conservan un archivo por categoría. Los permisos y el bucket privado se mantienen.
+- El frontend usa la nueva clave de tres columnas para las categorías de un solo archivo. Coordinar la publicación de la migración y el frontend; las versiones anteriores usan la clave de dos columnas y deben recargarse tras la actualización.
+- Nuevo auto conserva todos los archivos de Seguro y reintenta únicamente los pendientes si falla un guardado. Las fichas existentes permiten agregar varios, abrir y descargar originales por archivo, y reemplazar uno sin afectar los demás. Un reemplazo compara la ruta anterior para detectar cambios concurrentes.
+- Verificación local: `node tests/fleet-documents-db-test.mjs`, `node tests/fleet-attachments-save-reopen-ui-test.cjs`, `node tests/fleet-existing-batch-documents-ui-test.cjs`, `node tests/fleet-document-content-intake-ui-test.cjs` (UI con `FLEET_TEST_URL`) y `npm run build`.
+
+## Autos: documentos privados y vistas (26 nov 2026)
+
+- Migración `supabase/migrations/20261126000100_fleet_private_documents.sql` aplicada al proyecto conectado `rentautos-lab` (`jysswspexennlyvqenvn`) y registrada en `supabase_migrations.schema_migrations` el 26 de noviembre de 2026.
+- Crea `fleet_documents_cloud` y el bucket privado `fleet-documents`: Registro único, Revisado, Seguro y Panapass; PDF, JPG, PNG, WebP o HEIC de hasta 15 MB. Los permisos siguen la pantalla `control_units`. El catálogo público no obtiene los documentos ni sus enlaces.
+- Los documentos se asocian a `fleet_id`, por lo que conservan su asociación al cambiar la nomenclatura. Se verifica la existencia, el tipo y el tamaño del objeto antes de guardar su referencia. Un reemplazo fallido conserva el adjunto anterior.
+- Los adjuntos de un auto existente se guardan al cargarlos. Los de un auto nuevo se guardan al pulsar **Guardar auto**. Los archivos de la implementación anterior eran temporales y no pueden recuperarse si se cerró la ficha.
+- El catálogo permite abrir documentos sin editar; **Resumen** y **Tabla** son vistas independientes. La tabla agrupa los datos en cinco columnas y conserva los datos técnicos en una fila desplegable.
+- Verificación: `node tests/fleet-documents-db-test.mjs`, `node tests/fleet-workspace-ui-test.cjs` (Vite local en puerto 5174 o `FLEET_TEST_URL`), pruebas existentes de catálogo/filtros/alta opcional y `npm run build`.
+- Verificación en la base conectada: carga real de un PDF temporal, guardado de su referencia, lectura con una conexión nueva y descarga idéntica mediante enlace firmado; acceso público rechazado. Se retiraron únicamente el PDF y su referencia de prueba. Las 471 filas de flota conservan el mismo conteo y huella antes/después. El bucket es privado y admite hasta 15 MB.
+- Publicado en producción el 26 de noviembre de 2026: `https://rentautos-cloud.vercel.app/autos`, despliegue Vercel `dpl_2vpPGvE7KxfL6cgjiZbjoNQXkxGn`. Incluye catálogo compacto, documentos privados, vistas separadas de Resumen/Tabla y lista filtrada por estado dentro de Resumen con **Editar** visible en cada fila.
+- El paquete de publicación parte de la versión de producción `61bd80f0c40faa5b6f48b2dd38807e503730d958` más los archivos de Autos. Evidencia local en `.tmp/autos-production-manifest.json`, `.tmp/autos-build-verification.json` y `.tmp/autos-production-verification.json`.
+- Adaptación visual comprobada en siete tamaños de navegador: 360×800, 390×844, 844×390, 768×1024, 1024×768, 1366×768 y 1920×1080; catálogo, resumen, tabla y acceso directo a edición. Son pruebas de tamaños simulados, no una certificación de cada dispositivo o navegador físico.
+
+
+- `supabase/155-route-panapass-editor-permissions.sql` (permite poner y quitar la marca Panapass a los usuarios con permiso de editar Ruta en calle; equivalente a `20261222000100_route_panapass_editor_permissions.sql`). Aplicar antes de publicar la interfaz actualizada.
+
+
+- `supabase/156-route-panapass-admin-operator-only.sql`: reemplaza la regla de la 155; solo admin y operadores con edición de Ruta en calle pueden cambiar Panapass. Los Deltas/buscadores solo pueden verla aunque tengan edición de ruta. Equivale a `20261222000200_route_panapass_admin_operator_only.sql`.

@@ -32,6 +32,20 @@ function fixture(options={}) {
 }
 const rows=Array.from({length:2501},(_,i)=>({id:String(i).padStart(5,'0'),data:{id:String(i).padStart(5,'0'),balance:i+0.25,nested:{history:[1,2,3]},extra:'ñá'}}));
 (async()=>{
+  // A valid v1 cache may use the previous SQL serializer's whitespace/key
+  // order. Refresh it once when the server emits a new byte representation.
+  const legacyRows=rows.slice(0,3);
+  const legacyPayload=JSON.stringify(legacyRows.map(row=>({data:row.data,id:row.id})),null,1);
+  const legacyCache=new Map([['cloud-clients-snapshot.v1:https://project.example.test:owner-a',{
+    version:1,owner:'owner-a',fingerprint:hash(legacyPayload),count:legacyRows.length,payload:legacyPayload
+  }]]);
+  const upgraded=fixture({rows:legacyRows,cache:legacyCache});
+  assert.deepEqual(JSON.parse(JSON.stringify(await upgraded.load('owner-a'))),legacyRows);
+  assert.equal(upgraded.calls[0].p_fingerprint,hash(legacyPayload));
+  assert.equal(upgraded.writes.length,1,'New serialization must replace the valid legacy cache atomically');
+  assert.deepEqual(JSON.parse(JSON.stringify(await upgraded.load('owner-a'))),legacyRows);
+  assert.equal(upgraded.calls[1].p_fingerprint,hash(JSON.stringify(legacyRows)));
+  assert.equal(upgraded.writes.length,1,'The upgraded snapshot validates without repeated rewrites');
   const f=fixture({rows});
   assert.deepEqual(JSON.parse(JSON.stringify(await f.load('OWNER-A'))),rows);
   assert.equal(f.calls[0].p_fingerprint,null);

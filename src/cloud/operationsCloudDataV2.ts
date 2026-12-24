@@ -2222,6 +2222,9 @@ export type ActiveRouteItem = {
   routeInactiveAt?: string;
   routeInactiveBy?: string;
   publishedAt: string;
+  publishedBy?: string;
+  publishedByName?: string;
+  publishedRecordedAt?: string;
   routeStartedAt: string;
   removedAt?: string;
   removedBy?: string;
@@ -2278,6 +2281,9 @@ function normalizeActiveRouteItem(value: unknown): ActiveRouteItem | null {
     routeInactiveAt: typeof row.routeInactiveAt === "string" ? row.routeInactiveAt : undefined,
     routeInactiveBy: typeof row.routeInactiveBy === "string" ? row.routeInactiveBy : undefined,
     publishedAt,
+    publishedBy: typeof row.publishedBy === "string" ? row.publishedBy : undefined,
+    publishedByName: typeof row.publishedByName === "string" ? row.publishedByName : undefined,
+    publishedRecordedAt: typeof row.publishedRecordedAt === "string" ? row.publishedRecordedAt : undefined,
     routeStartedAt,
     removedAt: typeof row.removedAt === "string" ? row.removedAt : undefined,
     removedBy: typeof row.removedBy === "string" ? row.removedBy : undefined,

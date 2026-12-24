@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+const db=new PGlite();
+const owner='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';
+try{
+ await db.exec(`create role authenticated;create role anon;create type public.app_role as enum('admin','operador');
+ create function public.has_role(role public.app_role)returns boolean language sql stable as $$select current_setting('test.role',true)=role::text$$;
+ create function public.can_edit_owner_screen(owner uuid,screen text)returns boolean language sql stable as $$select owner::text=current_setting('test.owner',true) and screen='receivables' and current_setting('test.edit',true)='true'$$;
+ create table public.street_management_items_cloud(user_id uuid,client_id text,data jsonb,updated_at timestamptz default now(),primary key(user_id,client_id));
+ create table public.daily_contact_attempts_cloud(user_id uuid,client_id text,contact_date date,shift text,result text,primary key(user_id,client_id,contact_date,shift));
+ alter table public.street_management_items_cloud enable row level security;alter table public.daily_contact_attempts_cloud enable row level security;
+ create policy manage_street on public.street_management_items_cloud to authenticated using(public.can_edit_owner_screen(user_id,'receivables')) with check(public.can_edit_owner_screen(user_id,'receivables'));
+ create policy manage_checks on public.daily_contact_attempts_cloud to authenticated using(public.can_edit_owner_screen(user_id,'receivables')) with check(public.can_edit_owner_screen(user_id,'receivables'));
+ grant select,insert,update,delete on public.street_management_items_cloud,public.daily_contact_attempts_cloud to authenticated;
+ set test.role='admin';set test.edit='true';set test.owner='${owner}';`);
+ const date=(await db.query("select timezone('America/Panama',now())::date::text as date")).rows[0].date;
+ const old='2000-01-01', stamp=date+'T12:00:00Z';
+ const expected={x:{status:'contacted',updatedAt:stamp},n:{status:'contacted',supportNote:'Conservar la nota',updatedAt:stamp},r:{status:'pending',isRouteTagged:true,routeAssignment:'PTY',supportNote:'Conservar ruta',updatedAt:stamp,dailyContactAttemptsByDate:{[date]:{morning:{result:'contacted'}},[old]:{morning:{result:'contacted'}}}}};
+ for(const[id,data]of Object.entries(expected))await db.query('insert into public.street_management_items_cloud(user_id,client_id,data)values($1,$2,$3::jsonb)',[owner,id,JSON.stringify(data)]);
+ await db.query('insert into public.street_management_items_cloud(user_id,client_id,data)values($1,$2,$3::jsonb)',[other,'foreign',JSON.stringify({status:'contacted'})]);
+ await db.query("insert into public.daily_contact_attempts_cloud values($1,'x',$2::date,'morning','contacted'),($1,'r',$2::date,'morning','contacted'),($1,'r',$3::date,'morning','contacted'),($4,'foreign',$2::date,'morning','contacted')",[owner,date,old,other]);
+ const sql=fs.readFileSync('supabase/migrations/20261209000300_cxc_v21_atomic_clear.sql','utf8');await db.exec(sql);await db.exec(sql);
+ const next={n:{...expected.n,status:'unassigned'},r:{...expected.r,status:'pending'}};
+ const call=(expectedInput=expected,nextInput=next,dateInput=date,ownerInput=owner)=>db.query('select public.clear_cxc_v21_management($1::uuid,$2::date,$3::jsonb,$4::jsonb)as result',[ownerInput,dateInput,JSON.stringify(expectedInput),JSON.stringify(nextInput)]);
+ const snapshot=async()=>({street:(await db.query('select * from public.street_management_items_cloud order by user_id,client_id')).rows,checks:(await db.query('select * from public.daily_contact_attempts_cloud order by user_id,client_id,contact_date')).rows});
+ const before=await snapshot();await db.exec('set role authenticated');
+ await assert.rejects(call({...expected,n:{...expected.n,updatedAt:'old'}}),/cambió en otra sesión/);
+ await assert.rejects(call(expected,{r:next.r}),/conservar las notas/);
+ await assert.rejects(call(expected,{...next,r:{...next.r,isRouteTagged:false}}),/conservar las unidades en ruta/);
+ await assert.rejects(call(expected,next,old),/fecha cambió/);
+ await assert.rejects(call(expected,next,date,other),/Solo ADMIN/);
+ await db.exec("set test.role='operador'");await assert.rejects(call(),/Solo ADMIN/);
+ await db.exec("set test.role='admin';set test.edit='false'");await assert.rejects(call(),/Solo ADMIN/);
+ await db.exec("set test.edit='true';reset role");assert.deepEqual(await snapshot(),before);
+ // A failure after deletions rolls everything back; no half-cleared UI state.
+ await db.exec("create function fail_route_save()returns trigger language plpgsql as $$begin if new.client_id='r' then raise exception 'forced failure';end if;return new;end$$;create trigger fail_route before update on public.street_management_items_cloud for each row execute function fail_route_save();set role authenticated");
+ await assert.rejects(call(),/forced failure/);await db.exec('reset role');assert.deepEqual(await snapshot(),before);
+ await db.exec('drop trigger fail_route on public.street_management_items_cloud;set role authenticated');
+ const data=(await call()).rows[0].result;
+ assert.equal(data.date,date);assert.equal(data.records.n.supportNote,'Conservar la nota');assert.equal(data.records.r.isRouteTagged,true);
+ assert.equal(data.records.r.dailyContactAttemptsByDate[date],undefined);assert.equal(data.records.r.dailyContactAttemptsByDate[old].morning.result,'contacted');
+ await db.exec('reset role');const after=await snapshot();
+ assert.equal(after.street.some(r=>r.client_id==='x'),false);assert.equal(after.street.find(r=>r.client_id==='foreign').data.status,'contacted');
+ assert.equal(after.checks.filter(r=>r.user_id===owner&&r.contact_date===date).length,0);assert.equal(after.checks.length,2);
+ await db.exec('set role anon');await assert.rejects(call(),/permission denied/);
+ console.log('PASS limpieza SQL local: operación atómica, fallo revierte checks y gestión, conserva notas/rutas/historial y otro propietario, no resucitan checks antiguos, rechaza conflictos, fecha y usuarios sin permiso; ninguna base remota modificada.');
+}finally{await db.close()}

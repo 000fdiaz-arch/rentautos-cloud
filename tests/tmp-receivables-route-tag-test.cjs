@@ -78,8 +78,8 @@ const releaseAmountChange = section(page, "function handleRouteReleaseAmountChan
 assert(releaseAmountChange.includes("const nextAmount = parsedAmount ?? undefined;"), "Borrar Libera con no debe recuperar el monto publicado anterior.");
 assert(releaseAmountChange.includes("releaseAmount: nextAmount ?? 0"), "Ruta en calle debe conservar la cuenta con el monto marcado como pendiente.");
 assert(cloud.includes("releaseAmount < 0"), "La nube debe aceptar cero como marcador temporal de monto pendiente.");
-assert(routeRules.includes("item.releaseAmount > 0 && routeRentAmountForDay"), "Un monto pendiente no debe liberar automaticamente la cuenta por un pago.");
-assert(routeRules.includes("payment.dateApplied === dateKey"), "Ruta en calle debe limitar la suma a los pagos aplicados del dia.");
+assert(routeRules.includes("item.releaseAmount > 0 && routeRentAmountSincePublication"), "Un monto pendiente no debe liberar automaticamente la cuenta por un pago.");
+assert(routeRules.includes("payment.dateApplied > dateKey"), "Ruta en calle debe acumular los pagos de la publicación hasta el día consultado.");
 assert(routeRules.includes("sum + Math.max(0, payment.appliedToRent)"), "Ruta en calle debe sumar solamente los montos aplicados a renta.");
 assert(!routeRules.includes("sum + payment.amountReceived"), "El total recibido no debe contar como renta para liberar una unidad.");
 assert(routeSearch.includes('"Monto pendiente"'), "Ruta en calle debe mostrar que el monto sigue pendiente.");

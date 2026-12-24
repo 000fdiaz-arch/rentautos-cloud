@@ -26,6 +26,7 @@ const code = ts.transpile(backupFunction.getText(source), { target: ts.ScriptTar
       async loadControlUnits() { return []; }, async loadCloudChargeRunsWithDetails() { return []; },
       async loadCloudLeadEvaluations() { return []; },
       localStorage: { getItem() { return null; } }, parseLocalJson(_key, fallback) { return fallback; },
+      readStorageValue() { return null; },
       leadEvaluations: [], console
     };
     vm.runInNewContext(code, context);

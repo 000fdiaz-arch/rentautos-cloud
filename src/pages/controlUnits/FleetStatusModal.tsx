@@ -9,6 +9,7 @@ type Props = {
   error: string;
   willArchiveClient: boolean;
   clientName: string;
+  statusOptions?: typeof FLEET_STATUS_OPTIONS;
   onDraftChange: (value: FleetStatus) => void;
   onCancel: () => void;
   onConfirm: () => void;
@@ -21,16 +22,17 @@ export const FleetStatusModal = memo(function FleetStatusModal({
   error,
   willArchiveClient,
   clientName,
+  statusOptions = FLEET_STATUS_OPTIONS,
   onDraftChange,
   onCancel,
   onConfirm
 }: Props) {
   return (
     <div className="modal-overlay">
-      <div className="modal" style={{ maxWidth: 520 }}>
+      <div className="modal" style={{ maxWidth: 520 }} role="dialog" aria-modal="true" aria-label={`Cambiar estado ${unitId}`}>
         <div className="modal-header">
           <h2>Cambiar estado {unitId}</h2>
-          <button type="button" className="modal-close" onClick={onCancel}>X</button>
+          <button type="button" className="modal-close" onClick={onCancel} disabled={saving} aria-label="Cerrar">X</button>
         </div>
         <div className="modal-body">
           <label>Estado
@@ -38,8 +40,9 @@ export const FleetStatusModal = memo(function FleetStatusModal({
               value={draft}
               onChange={(event) => onDraftChange(event.target.value as FleetStatus)}
               disabled={saving}
+              autoFocus
             >
-              {FLEET_STATUS_OPTIONS.map((option) => (
+              {statusOptions.map((option) => (
                 <option key={option.value} value={option.value}>{option.label}</option>
               ))}
             </select>

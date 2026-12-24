@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import crypto from 'node:crypto';
+import { decodeHandwrittenDigitModel, handwrittenDigitScores, predictHandwrittenDigit } from '../src/pages/controlUnits/fleetHandwrittenDigitModel.ts';
+const bytes = fs.readFileSync(new URL('../src/pages/controlUnits/fleetHandwrittenDigitWeights.bin', import.meta.url));
+const reference = JSON.parse(fs.readFileSync(new URL('./fixtures/panapass-digit-reference.json', import.meta.url)));
+const weights = Float32Array.from({ length: bytes.length / 4 }, (_, index) => bytes.readFloatLE(index * 4));
+const model = decodeHandwrittenDigitModel(weights), input = Float32Array.from(reference.input);
+const scores = handwrittenDigitScores(input, model);
+for (let index = 0; index < 10; index++) assert.ok(Math.abs(scores[index] - reference.scores[index]) < 0.0001, `Class ${index}: reproduce the original ONNX model's independent reference scores.`);
+assert.equal(predictHandwrittenDigit(input, model).digit, String(reference.scores.indexOf(Math.max(...reference.scores))));
+assert.throws(() => decodeHandwrittenDigitModel(new Float32Array(5993)), /no válido/);
+assert.throws(() => handwrittenDigitScores(new Float32Array(784).fill(NaN), model), /no válida/);
+assert.throws(() => handwrittenDigitScores(new Float32Array(20), model), /no válida/);
+console.log('PASS local handwriting model: all ten scores match the upstream ONNX reference; invalid model/input rejected. SHA-256 '+crypto.createHash('sha256').update(bytes).digest('hex'));

@@ -24,6 +24,7 @@ const routeRows = clients.filter(row => ["active", "peer"].includes(row.id)).map
     assignedDelta: row.id === "peer" ? "delta3" : "delta1", releaseAmount: 60, publishedAt: now,
     routeStartedAt: now, rentAmount: 30, overdueBalance: 120, daysLate: 4 } }));
 const panapassMarks = JSON.parse(sessionStorage.getItem("panapass-demo:" + version) ?? "{}") as Record<string, boolean>;
+if (params.has("routeEditor") && /^delta[123]$/.test(params.get("operator") ?? "")) routeRows[0].data.assignedDelta = params.get("operator")!;
 for (const row of routeRows) (row.data as any).panapassRoute = panapassMarks[row.client_id] === true;
 if (params.has("zones")) {
   for (const [id, unit, route, zone] of [["zoneextra","A11","WC"," centro "], ["zoneother","A12","PTY","Chorrillo"], ["zoneempty","A13","PTY",undefined]]) {
@@ -59,7 +60,7 @@ window.fetch = async (input, init) => {
   if (url.pathname.endsWith("set_route_panapass_reason")) {
     const body = JSON.parse(await request.text());
     const row = routeRows.find(row => row.client_id === body.p_client_id);
-    if ((window as any).__failPanapass || params.has("operator") || !row || row.data.publishedAt !== body.p_published_at
+    if ((window as any).__failPanapass || params.has("readonly") || (params.has("operator") && (!params.has("routeEditor") || params.get("operator") !== "operador")) || !row || row.data.publishedAt !== body.p_published_at
       || (row.data as any).removedAt || Boolean((row.data as any).panapassRoute) !== body.p_previous)
       return new Response(JSON.stringify({ message: "La marca Panapass cambió en otro dispositivo. Actualiza antes de editar." }), { status: 400, headers: { "content-type": "application/json" } });
     (row.data as any).panapassRoute = body.p_panapass;
@@ -177,7 +178,8 @@ function Demo() {
     <Page clients={demoClients} payments={payments} dataOwnerUserId="11111111-1111-4111-8111-111111111111"
       currentUserEmail={operator ? operator + "@auth.rentautos.local" : undefined} currentUserId={operator ?? "admin-local"}
       isAdmin={!operator} canDeclarePayment={Boolean(operator) && !params.has("readonly")}
-      readOnly={Boolean(operator)} canReportPayment={!params.has("readonly")} canRemoveFromRoute={!operator}
+      canEditPanapass={!operator || operator === "operador"}
+      readOnly={params.has("readonly") || (Boolean(operator) && !params.has("routeEditor"))} canReportPayment={!params.has("readonly")} canRemoveFromRoute={!operator}
       onRegisterPayment={register} />
   </main>;
 }

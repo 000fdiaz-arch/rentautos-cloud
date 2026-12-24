@@ -1,0 +1,42 @@
+.cxc-v21-production .ar-collection-workspace .ar-payment-history { grid-column: 1 / -1; grid-row: 2; margin: 12px 16px 16px; padding: 16px; min-width: 0; border: 1px solid #dfe6ed; border-radius: 12px; background: #fff; white-space: normal; }
+.cxc-v21-production .ar-payment-history-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.cxc-v21-production .ar-payment-history-heading h2 { margin: 0; font-size: 17px; color: #253447; }
+.cxc-v21-production .ar-payment-history-heading p { margin: 4px 0 0; color: #627389; font-size: 13px; }
+.cxc-v21-production .ar-payment-history button,.cxc-v21-production .ar-history-open { min-height: 34px; padding: 6px 10px; border: 1px solid #bcd3d8; border-radius: 7px; background: #fff; color: #0f706b; font: inherit; font-size: 12px; cursor: pointer; }
+.cxc-v21-production .ar-payment-history button:disabled { color: #94a3b8; background: #f6f8fa; cursor: default; }
+.cxc-v21-production .ar-collection-workspace .ar-history-open { min-height: 28px; padding: 4px 8px; margin-left: auto; }
+.cxc-v21-production .ar-payment-history button:focus-visible,.cxc-v21-production .ar-history-open:focus-visible { outline: 3px solid #0f766e; outline-offset: 2px; }
+.cxc-v21-production .ar-history-filters { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px 12px; margin: 12px 0; }
+.cxc-v21-production .ar-history-filters label { display: grid; gap: 4px; font-size: 12px; color: #5d6b7e; }
+.cxc-v21-production .ar-history-filters input { min-height: 34px; max-width: 170px; padding: 5px 8px; border: 1px solid #d8e1e8; border-radius: 6px; font: inherit; background: #fff; }
+.cxc-v21-production .ar-ledger-panel--essential .ar-collection-workspace .ar-history-filters label { text-transform: none; letter-spacing: 0; }
+.cxc-v21-production .ar-ledger-panel--essential .ar-collection-workspace .ar-history-filters input { width: 150px; max-width: 100%; height: 34px; }
+.cxc-v21-production .ar-history-column-labels,.cxc-v21-production .ar-history-record-main { display: grid; grid-template-columns: minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr) 96px; gap: 12px; align-items: center; }
+.cxc-v21-production .ar-history-column-labels { padding: 7px 10px; background: #f3f7f9; border-radius: 6px; color: #65768a; font-size: 12px; }
+.cxc-v21-production .ar-history-record { border-bottom: 1px solid #e5ebf0; }
+.cxc-v21-production .ar-history-record-main { min-height: 56px; padding: 8px 10px; font-size: 13px; }
+.cxc-v21-production .ar-history-record-main > div { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.cxc-v21-production .ar-history-record-main small { color: #708097; font-size: 11px; }
+.cxc-v21-production .ar-history-amount { color: #0c7665; font-size: 16px; }
+.cxc-v21-production .ar-history-record .is-negative { color: #a43e36; }
+.cxc-v21-production .ar-history-mobile-label { display: none; }
+.cxc-v21-production .ar-history-receipt-view { padding-top: 16px; min-width: 0; max-width: 100%; }
+.cxc-v21-production .ar-history-receipt-view .receipt-card.receipt-card--history { width: 100%; max-width: 488px; margin: 0 auto; box-sizing: border-box; }
+.cxc-v21-production .ar-history-receipt-view .receipt-history-hidden-installments { display: none; }
+.cxc-v21-production .ar-history-receipt-view .receipt-history-cover-date { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+.cxc-v21-production .ar-history-pagination { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; color: #5f7085; font-size: 12px; }
+.cxc-v21-production .ar-history-message { padding: 22px 0; color: #65768a; font-size: 14px; }
+.cxc-v21-production .ar-history-local-note { color: #7b6a41; font-size: 12px; }
+@media (max-width:600px) {
+  .cxc-v21-production .ar-collection-workspace .ar-payment-history { margin: 10px; padding: 14px; }
+  .cxc-v21-production .ar-payment-history-heading { flex-wrap: wrap; }
+  .cxc-v21-production .ar-history-column-labels { display: none; }
+  .cxc-v21-production .ar-history-record-main { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; padding: 12px 0; }
+  .cxc-v21-production .ar-history-record-main > div:first-child { grid-column: 1 / -1; }
+  .cxc-v21-production .ar-history-mobile-label { display: block; color: #708097; font-size: 11px; }
+  .cxc-v21-production .ar-payment-history button,.cxc-v21-production .ar-history-open { min-height:44px; }
+  .cxc-v21-production .ar-history-filters input { font-size: 16px; max-width: 150px; min-width: 0; }
+}
+@media (min-width:1101px) and (max-height:740px) {
+  .cxc-v21-production .ar-collection-workspace .ar-payment-history { padding-block: 12px; }
+}

@@ -31,7 +31,7 @@ async function run() {
   assert.match(getCashClosingPendingChargesError([{ ...client, frequency: "weekly", weeklyChargeDay: "wednesday" }], "2026-09-02"), /A01/);
   assert.equal(getCashClosingPendingChargesError([{ ...client, frequency: "weekly", weeklyChargeDay: "thursday" }], "2026-09-02"), null);
   assert.match(getCashClosingPendingChargesError([{ ...client, balance: 0, advanceBalance: 31 }], "2026-09-02"), /A01/, "Un adelanto no sustituye el registro del cargo.");
-  for (const override of [{ status: "taller" }, { status: "archivado" }, { archivedAt: "2026-09-01" }, { firstChargeDate: "2026-09-03" }, { installmentsIssued: 100 }, { rentAmount: 0 }]) {
+  for (const override of [{ status: "taller" }, { status: "archivado" }, { archivedAt: "2026-09-01" }, { firstChargeDate: "2026-09-03" }, { installmentsRemaining: 0 }, { rentAmount: 0 }]) {
     assert.equal(getCashClosingPendingChargesError([{ ...client, ...override }], "2026-09-02"), null);
   }
   assert.deepEqual(client, before, "La validación no debe modificar saldos ni cuotas.");
@@ -53,7 +53,7 @@ async function run() {
     bundle: true, platform: "node", outfile: hookPath,
     plugins: [{ name: "cash-closing-adapters", setup(build) {
       const modules = {
-        react: `export const useEffect = () => {}; export const useMemo = fn => fn(); export const useState = initial => { const i = global.__cash.stateIndex++; const value = i === 1 ? global.__cash.date : typeof initial === 'function' ? initial() : initial; return [value, next => global.__cash.states[i] = next]; };`,
+        react: `export const useEffect = fn => { if(global.__cash.collectEffects) global.__cash.effects.push(fn); }; export const useMemo = fn => fn(); export const useState = initial => { const i = global.__cash.stateIndex++; const value = i === 1 ? global.__cash.date : Object.hasOwn(global.__cash.states,i) ? global.__cash.states[i] : typeof initial === 'function' ? initial() : initial; return [value, next => global.__cash.states[i] = typeof next==='function' ? next(value) : next]; };`,
         cloudData: `const read = async () => { global.__cash.reads++; return []; }; const readClients = async () => { global.__cash.reads++; return global.__cash.clients; }; const isClosed = async () => { global.__cash.reads++; return false; }; const write = async () => { global.__cash.writes++; }; export { readClients as loadCloudClients, read as loadCloudCashClosingAudit, read as loadCloudCashClosings, read as loadCloudChargeRunLateFeeEntryIds, read as loadCloudChargeRunSnapshots, read as loadCloudChargeRuns, isClosed as isCloudCashClosingDateClosed, write as saveCloudCashClosingAudit, write as saveCloudCashClosings, write as saveCloudChargeRuns };`,
         cashLedger: `export const loadCashSummaryRange = async () => { global.__cash.reads++; return []; }; export const isCashDayClosed = async () => { global.__cash.reads++; return false; };`,
         supabase: `export const supabase = null;`,
@@ -72,13 +72,26 @@ async function run() {
   global.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : ["2026-09-03T14:00:00Z"])); } static now() { return new RealDate("2026-09-03T14:00:00Z").getTime(); } };
   global.window = { confirm: message => { global.__cash.confirmations++; global.__cash.confirmMessage = message; return global.__cash.confirmResult; } };
   const useCashClosing = require(hookPath).default;
-  async function attempt(date, clients, confirmResult = false) {
-    global.__cash = { date, clients, stateIndex: 0, states: {}, reads: 0, writes: 0, confirmations: 0, confirmMessage: "", confirmResult, savedClients: null };
-    const hook = useCashClosing({ clients, payments: [], lateFeeSettings: { active: false, dailyAmount: 0, chargeLabel: "Mora", selectedUnits: [] }, dataOwnerUserId: "owner", onClientsChange: next => { global.__cash.writes++; global.__cash.savedClients = next; } });
+  async function attempt(date, clients, confirmResult = false, hydrate = true) {
+    global.__cash = { date, clients, stateIndex: 0, states: {}, reads: 0, writes: 0, confirmations: 0, confirmMessage: "", confirmResult, savedClients: null, collectEffects: true, effects: [] };
+    const options = { clients, payments: [], lateFeeSettings: { active: false, dailyAmount: 0, chargeLabel: "Mora", selectedUnits: [] }, dataOwnerUserId: "owner", onClientsChange: next => { global.__cash.writes++; global.__cash.savedClients = next; } };
+    let hook = useCashClosing(options);
+    if (hydrate) {
+      global.__cash.effects.forEach(effect => effect());
+      await new Promise(resolve => setImmediate(resolve));
+      global.__cash.collectEffects = false;
+      global.__cash.stateIndex = 0;
+      hook = useCashClosing(options);
+      global.__cash.reads = 0;
+      global.__cash.writes = 0;
+    }
     await hook.handleCloseCashForDate();
     return global.__cash;
   }
   try {
+    const loading = await attempt("2026-09-02", [client], true, false);
+    assert.equal(loading.writes, 0, "Unloaded closing history must never permit writes");
+    assert.equal(loading.confirmations, 0, "Unloaded closing history must never start a cash closing");
     const uiPath = path.join(outDir, "cashClosing-date-guard-ui.cjs");
     esbuild.buildSync({
       stdin: { contents: `export { default as CashClosingPanel } from './src/pages/payments/CashClosingPanel'; export { default as CashDayHeader } from './src/pages/cashClosing/CashDayHeader';`, resolveDir: root },
@@ -122,6 +135,10 @@ async function run() {
     assert.equal(closedWithoutRepair.savedClients[0].lastChargeDate, "2026-09-03");
     assert.equal(closedWithoutRepair.savedClients[0].balance, 93, "Solo debe aplicar el cargo normal del día siguiente.");
     assert.equal(closedWithoutRepair.savedClients[0].installmentsIssued, 11);
+    const historicallyCapped = await attempt("2026-09-02", [{ ...client, installmentsIssued: 100 }], true);
+    assert.equal(historicallyCapped.savedClients[0].balance, 93, "El cierre cobra aunque las emitidas alcancen las pactadas.");
+    assert.equal(historicallyCapped.savedClients[0].installmentsRemaining, 92, "Emitir cargos no descuenta cuotas restantes.");
+    assert.equal(historicallyCapped.savedClients[0].installmentsIssued, 101);
     assert.deepEqual(client, before);
   } finally { global.Date = RealDate; delete global.window; }
   console.log("OK cierre: fechas futuras bloqueadas y reparación automática del mismo día desactivada.");

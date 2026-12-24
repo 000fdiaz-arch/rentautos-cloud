@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   loadCloudActiveRouteItems,
   loadFleetUnitEvents,
@@ -62,7 +62,10 @@ import {
   type UnitFormState
 } from "./controlUnits/controlUnitsRules";
 import { supabase } from "../lib/supabase";
+import { FleetDocumentsPanel } from "./controlUnits/FleetDocumentsPanel";
+import { saveFleetDocument, type FleetDocumentDrafts } from "../cloud/fleetDocuments";
 import { markStartupPhase } from "../lib/startupDiagnostics";
+import "./controlUnits/fleetWorkspace.css";
 
 type Props = {
   fleetData?: ControlUnitsRowsState;
@@ -95,15 +98,20 @@ export default function ControlUnitsPage({
   const [companyFilter, setCompanyFilter] = useState<string>("all");
   const [modelFilter, setModelFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [summaryStatusFilter, setSummaryStatusFilter] = useState<string>("all");
   const [sortField, setSortField] = useState<SortField>("unit_id");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [createOpen, setCreateOpen] = useState<boolean>(false);
   const [editTarget, setEditTarget] = useState<ControlUnitRow | null>(null);
   const [unitEditorMode, setUnitEditorMode] = useState<"full" | "catalog">("full");
+  const [autoReadStoredDocuments, setAutoReadStoredDocuments] = useState(false);
   const [statusTarget, setStatusTarget] = useState<ControlUnitRow | null>(null);
   const [statusDraft, setStatusDraft] = useState<FleetStatus>("activo");
   const [form, setForm] = useState<UnitFormState>({ ...DEFAULT_FORM });
-  const [fleetView, setFleetView] = useState<"catalog" | "table" | "incomplete" | "retired">("catalog");
+  const [fleetView, setFleetView] = useState<"catalog" | "summary" | "table" | "incomplete" | "retired">("catalog");
+  const [documentsTarget, setDocumentsTarget] = useState<ControlUnitRow | null>(null);
+  const [documentDrafts, setDocumentDrafts] = useState<FleetDocumentDrafts>({});
+  const savedCreation = useRef<{ fleetId: string; unitId: string } | null>(null);
   const [catalogSearch, setCatalogSearch] = useState<string>("");
   const [showFullFleet, setShowFullFleet] = useState(false);
   const [incompleteSearch, setIncompleteSearch] = useState<string>("");
@@ -141,6 +149,17 @@ export default function ControlUnitsPage({
     sortField,
     sortDirection
   }), [displayRows, search, groupFilter, companyFilter, modelFilter, statusFilter, sortField, sortDirection]);
+  const summaryRows = useMemo(() => filterAndSortFleetRows({
+    rows: displayRows,
+    search: "",
+    groupFilter: "all",
+    companyFilter: "all",
+    modelFilter: "all",
+    statusFilter: summaryStatusFilter,
+    sortField,
+    sortDirection
+  }), [displayRows, summaryStatusFilter, sortField, sortDirection]);
+  const visibleListRows = fleetView === "summary" ? summaryRows : filteredRows;
   const custodySinceByUnit = useMemo(() => new Map(activeRouteItems
     .filter((item) => item.inCustody && !item.removedAt && item.custodySince)
     .map((item) => [normalizeText(item.unitId).toUpperCase(), item.custodySince as string])), [activeRouteItems]);
@@ -201,6 +220,9 @@ export default function ControlUnitsPage({
   }, []);
 
   const openCreateDialog = useCallback((): void => {
+    setAutoReadStoredDocuments(false);
+    savedCreation.current = null;
+    setDocumentDrafts({});
     setForm({ ...DEFAULT_FORM });
     setCatalogPhotoFile(null);
     setSaveError("");
@@ -209,6 +231,9 @@ export default function ControlUnitsPage({
   }, []);
 
   const openEditDialog = useCallback((row: ControlUnitRow): void => {
+    setAutoReadStoredDocuments(false);
+    savedCreation.current = null;
+    setDocumentDrafts({});
     setForm(toFormState(row));
     setCatalogPhotoFile(null);
     setSaveError("");
@@ -216,7 +241,15 @@ export default function ControlUnitsPage({
     setEditTarget(row);
   }, []);
 
+  const openCompleteDialog = useCallback((row: ControlUnitRow): void => {
+    openEditDialog(row);
+    setAutoReadStoredDocuments(true);
+  }, [openEditDialog]);
+
   const openCatalogEditDialog = useCallback((row: ControlUnitRow): void => {
+    setAutoReadStoredDocuments(false);
+    savedCreation.current = null;
+    setDocumentDrafts({});
     setForm(toFormState(row));
     setCatalogPhotoFile(null);
     setSaveError("");
@@ -225,6 +258,7 @@ export default function ControlUnitsPage({
   }, []);
 
   const closeUnitDialog = useCallback((): void => {
+    savedCreation.current = null;
     setCreateOpen(false);
     setEditTarget(null);
     setUnitEditorMode("full");
@@ -284,7 +318,11 @@ export default function ControlUnitsPage({
       setSaveError("La unidad es obligatoria.");
       return;
     }
-    const identityDuplicate = findFleetIdentityDuplicate([...rows, ...retiredRows], state, editTarget?.fleet_id);
+    if (savedCreation.current && savedCreation.current.unitId !== unitId) {
+      setSaveError(`El auto ${savedCreation.current.unitId} ya se guardó. Reintenta sus adjuntos con esa nomenclatura; podrás cambiarla después desde la tabla.`);
+      return;
+    }
+    const identityDuplicate = findFleetIdentityDuplicate([...rows, ...retiredRows], state, editTarget?.fleet_id || savedCreation.current?.fleetId);
     if (identityDuplicate) {
       setSaveError(`No se puede guardar: la ${identityDuplicate.label} ${identityDuplicate.value} ya está registrada en la unidad ${identityDuplicate.unitId}.`);
       return;
@@ -368,6 +406,7 @@ export default function ControlUnitsPage({
       const saveResult = await saveControlUnit(payload);
       const fleetId = saveResult.fleet_id || editTarget?.fleet_id;
       if (!fleetId) throw new Error("No se pudo identificar el auto guardado para actualizar su ficha de catalogo.");
+      if (!editTarget) savedCreation.current = { fleetId, unitId };
       await saveFleetKeyCoded({ userId: dataOwnerUserId, fleetId, keyCoded });
       const previousPhotoPath = normalizeText(editTarget?.catalog_photo_path);
       let nextPhotoPath = previousPhotoPath || null;
@@ -398,14 +437,30 @@ export default function ControlUnitsPage({
           console.warn("La nueva foto se guardo, pero no se pudo eliminar la anterior.", error);
         });
       }
+      for (const [key, files] of Object.entries(documentDrafts)) {
+        for (const file of files ?? []) {
+          try {
+            await saveFleetDocument(dataOwnerUserId, fleetId, key as keyof FleetDocumentDrafts, file);
+            setDocumentDrafts((current) => {
+              const next = { ...current };
+              next[key as keyof FleetDocumentDrafts] = current[key as keyof FleetDocumentDrafts]?.filter(item => item !== file);
+              return next;
+            });
+          } catch (error) {
+            throw new Error(`Los datos del auto se guardaron, pero falta adjuntar ${file.name}. ${describeStatusError(error)} Puedes volver a guardar para reintentar.`);
+          }
+        }
+      }
+      setDocumentDrafts({});
       await reloadRows();
+      savedCreation.current = null;
       setCreateOpen(false);
       setEditTarget(null);
       setCatalogPhotoFile(null);
       setForm({ ...DEFAULT_FORM });
     } catch (error) {
       console.error("No se pudo guardar auto.", error);
-      setSaveError(`No se pudo guardar en Supabase (fleet_units_cloud). Detalle: ${describeStatusError(error)}`);
+      setSaveError(`No se pudo completar el guardado. Detalle: ${describeStatusError(error)}`);
     } finally {
       setSaving(false);
     }
@@ -639,7 +694,7 @@ export default function ControlUnitsPage({
   );
 
   return (
-    <section className="panel">
+    <section className="panel fleet-page">
       <div className="panel-head">
         <div>
           <h2>Autos</h2>
@@ -659,7 +714,8 @@ export default function ControlUnitsPage({
 
       <div className="cash-view-tabs fleet-view-tabs" style={{ margin: "12px 0" }} role="tablist" aria-label="Vistas de autos">
         <button type="button" className={`button ghost small ${fleetView === "catalog" ? "cash-tab-active" : ""}`} onClick={() => setFleetView("catalog")}>Catálogo ({catalogRows.length})</button>
-        <button type="button" className={`button ghost small ${fleetView === "table" ? "cash-tab-active" : ""}`} onClick={() => setFleetView("table")}>Resumen y tabla ({rows.length})</button>
+        <button type="button" className={`button ghost small ${fleetView === "summary" ? "cash-tab-active" : ""}`} onClick={() => setFleetView("summary")}>Resumen</button>
+        <button type="button" className={`button ghost small ${fleetView === "table" ? "cash-tab-active" : ""}`} onClick={() => setFleetView("table")}>Tabla ({rows.length})</button>
         <button type="button" className={`button ghost small ${fleetView === "incomplete" ? "cash-tab-active" : ""}`} onClick={() => setFleetView("incomplete")}>Pendientes ({incompleteRows.length})</button>
         <button type="button" className={`button ghost small ${fleetView === "retired" ? "cash-tab-active" : ""}`} onClick={() => setFleetView("retired")}>Dados de baja ({retiredRows.length})</button>
       </div>
@@ -687,15 +743,27 @@ export default function ControlUnitsPage({
         </div>
       )}
 
-      {fleetView === "table" && (
-        <>
+      {fleetView === "summary" && (
+        <div className="fleet-summary-view">
+          <div className="fleet-section-heading"><div><h3>La flota de un vistazo</h3><p className="hint">Selecciona un estado para ver y gestionar sus autos aquí.</p></div><button type="button" className="button ghost small" onClick={() => { clearFilters(); setFleetView("table"); }}>Ver tabla completa</button></div>
           <FleetDashboard
             kpiTotal={kpiTotal}
             pieData={pieData}
-            statusFilter={statusFilter}
-            onStatusFilterChange={setStatusFilter}
+            statusFilter={summaryStatusFilter}
+            onStatusFilterChange={setSummaryStatusFilter}
           />
-
+          <div className="fleet-section-heading fleet-summary-list-heading">
+            <div>
+              <h3>{summaryStatusFilter === "all" ? "Todos los autos" : `Autos · ${statusLabel(summaryStatusFilter)}`}</h3>
+              <p className="hint" role="status">{summaryRows.length} {summaryRows.length === 1 ? "auto" : "autos"} · Consulta la ficha técnica o abre Documentos para ver los adjuntos.</p>
+            </div>
+            {summaryStatusFilter !== "all" && <button type="button" className="button ghost small" onClick={() => setSummaryStatusFilter("all")}>Ver todos los autos</button>}
+          </div>
+        </div>
+      )}
+      {fleetView === "table" && (
+        <>
+          <div className="fleet-section-heading"><div><h3>Control de autos</h3><p className="hint">{filteredRows.length} de {kpiTotal} autos · Ficha técnica y documentos disponibles en cada auto.</p></div>{hasActiveFilters && <button type="button" className="button ghost small" onClick={clearFilters}>Limpiar filtros</button>}</div>
           <FleetFilters
             search={search}
             groupFilter={groupFilter}
@@ -756,11 +824,12 @@ export default function ControlUnitsPage({
       {(fleetView === "retired" ? retiredLoading : loading) ? (
         <p className="hint">Cargando flota...</p>
       ) : fleetView === "catalog" ? (
-        <FleetCatalog rows={catalogRows} readOnly={readOnly} showInternalDetails showFullFleet={showFullFleet} onEdit={openCatalogEditDialog} onHistory={openHistoryDialog} />
-      ) : fleetView === "table" ? (
+        <FleetCatalog rows={catalogRows} readOnly={readOnly} showInternalDetails showFullFleet={showFullFleet} onEdit={openCatalogEditDialog} onHistory={openHistoryDialog} onDocuments={setDocumentsTarget} />
+      ) : fleetView === "table" || fleetView === "summary" ? (
         <>
           <FleetTable
-            rows={filteredRows}
+            rows={visibleListRows}
+            showDirectEdit={fleetView === "summary"}
             readOnly={readOnly}
             canEditStatus={Boolean(dataOwnerUserId)}
             onToggleSort={toggleSort}
@@ -769,9 +838,10 @@ export default function ControlUnitsPage({
             onRetireUnit={openRetireDialog}
             onShowHistory={openHistoryDialog}
             onOpenStatusDialog={openStatusDialog}
+            onDocuments={setDocumentsTarget}
           />
           <FleetMobileList
-            rows={filteredRows}
+            rows={visibleListRows}
             readOnly={readOnly}
             canEditStatus={Boolean(dataOwnerUserId)}
             onEditUnit={openEditDialog}
@@ -779,14 +849,18 @@ export default function ControlUnitsPage({
             onRetireUnit={openRetireDialog}
             onShowHistory={openHistoryDialog}
             onOpenStatusDialog={openStatusDialog}
+            onDocuments={setDocumentsTarget}
           />
         </>
       ) : fleetView === "incomplete" ? (
-        <FleetIncompleteList rows={incompleteRows} totalFleet={displayRows.length} readOnly={readOnly} onEdit={openEditDialog} />
+        <FleetIncompleteList rows={incompleteRows} totalFleet={displayRows.length} readOnly={readOnly} onEdit={openCompleteDialog} />
       ) : fleetView === "retired" ? (
         <RetiredFleetList rows={filteredRetiredRows} readOnly={readOnly} onRestore={openRestoreDialog} onHistory={openHistoryDialog} />
       ) : null}
 
+      {documentsTarget && dataOwnerUserId && (
+        <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="fleet-documents-title"><div className="modal fleet-documents-modal"><div className="modal-header"><div><span className="fleet-catalog-eyebrow">{documentsTarget.brand_model || "Auto"}</span><h2 id="fleet-documents-title">Adjuntos · {documentsTarget.unit_id}</h2></div><button type="button" autoFocus className="modal-close" aria-label="Cerrar documentos" onClick={() => setDocumentsTarget(null)}>×</button></div><div className="modal-body"><FleetDocumentsPanel unitId={documentsTarget.unit_id} ownerId={dataOwnerUserId} fleetId={documentsTarget.fleet_id} readOnly={readOnly} /></div></div></div>
+      )}
       {statusTarget && !readOnly && (
         <FleetStatusModal
           unitId={statusTargetUnit}
@@ -862,6 +936,8 @@ export default function ControlUnitsPage({
           form={form}
           editTarget={editTarget}
           catalogOnly={unitEditorMode === "catalog"}
+          autoReadStoredDocuments={autoReadStoredDocuments}
+          onVehicleDataSaved={(saved) => setRows(current => current.map(row => row.fleet_id === saved.fleet_id ? { ...row, ...saved } : row))}
           companies={companyOptions}
           groups={activeFleetGroups}
           saving={saving}
@@ -871,6 +947,7 @@ export default function ControlUnitsPage({
           onFormChange={setForm}
           onUnitIdChange={changeUnitId}
           onPhotoFileChange={setCatalogPhotoFile}
+          onDocumentsChange={setDocumentDrafts}
           onCancel={closeUnitDialog}
           onSave={() => void persistUnit(form)}
         />

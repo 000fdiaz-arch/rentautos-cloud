@@ -25,6 +25,7 @@ export type NotifiedPayment = {
   routePaymentMethod?: "cash" | "bank" | "mixed";
   routeAssignment?: string;
   routeBankConfirmedAt?: string;
+  routeDeclaredBy?: CollectionDelta;
   clientPaymentNoticeId?: string;
   evidencePath?: string;
   evidenceName?: string;

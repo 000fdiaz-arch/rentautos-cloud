@@ -32,6 +32,7 @@ import usePendingCards from "./payments/usePendingCards";
 import PendingBankReview from "./payments/PendingBankReview";
 import usePendingBankWorkflow from "./payments/usePendingBankWorkflow";
 import usePaymentsNavigation from "./payments/usePaymentsNavigation";
+import { usePaymentAuditHydration } from "../app/usePaymentAuditHydration";
 import { getPaymentSaveErrorMessage } from "./payments/paymentPersistenceErrors";
 import { buildManualPaymentTransaction } from "./payments/manualPaymentWorkflow";
 import { CASH_TEAM_REQUIRED_MESSAGE, hasCollectionDelta } from "../cashTeamRules";
@@ -91,8 +92,8 @@ type Props = {
   payments: Payment[];
   onPaymentsChange: (next: Payment[]) => void | Promise<void>;
   onPersistClientPayment?: (nextClients: Client[], nextPayments: Payment[]) => Promise<boolean>;
-  onDeletePayment?: (nextClients: Client[], nextPayments: Payment[], deletedPaymentId: string) => Promise<boolean>;
-  onDeletePayments?: (nextClients: Client[], nextPayments: Payment[], deletedPaymentIds: string[]) => Promise<boolean>;
+  onDeletePayment?: (nextClients: Client[], nextPayments: Payment[], deletedPaymentId: string, historyPayments?: Payment[]) => Promise<boolean>;
+  onDeletePayments?: (nextClients: Client[], nextPayments: Payment[], deletedPaymentIds: string[], historyPayments?: Payment[]) => Promise<boolean>;
   dataOwnerUserId?: string | null;
   isPaymentHistoryLoaded?: boolean;
   onRefreshPayments?: () => Promise<void>;
@@ -132,6 +133,7 @@ export default function PaymentsPage({
   currentActor = "Usuario",
   readOnly = false
 }: Props) {
+  const navigation = usePaymentsNavigation();
   const [form, setForm] = useState<PaymentForm>({
     clientId: "",
     dateApplied: getBusinessDateKey(),
@@ -167,12 +169,14 @@ export default function PaymentsPage({
     setReopenReason,
     operationalDateKey,
     cashClosingCloudStatus,
+    cashHistoryReady,
     isDateClosed,
     verifyDateClosedInCloud,
     handleCloseCashForDate,
     openReopenDialog,
     handleConfirmReopen
   } = useCashClosing({
+    historyEnabled: navigation.isCashClosingOpen,
     clients,
     payments,
     lateFeeSettings,
@@ -215,7 +219,8 @@ export default function PaymentsPage({
     historySectionRef,
     activePaymentTab,
     selectPaymentTab
-  } = usePaymentsNavigation();
+  } = navigation;
+  const paymentAudit = usePaymentAuditHydration(dataOwnerUserId ?? undefined, isPendingOpen && !readOnly);
 
   function replacePendingBankItems(items: PendingBankItem[]): void {
     if (readOnly) return;
@@ -445,7 +450,7 @@ export default function PaymentsPage({
   const isBankPayment = BANK_PAYMENT_METHODS.has(form.paymentMethod);
   const isCardPayment = form.paymentMethod === "Tarjeta";
 
-  const { routeReviewReports, routeReviewError, routeReviewReady, upsertRouteReviewReport } = useRouteReviewNotifications(dataOwnerUserId);
+  const { routeReviewReports, routeReviewError, routeReviewReady, upsertRouteReviewReport, removeRouteReviewReport } = useRouteReviewNotifications(dataOwnerUserId);
   const [routeDeltaByReportId, setRouteDeltaByReportId] = useState<Record<string, CollectionDelta>>({});
 
   useEffect(() => {
@@ -481,7 +486,8 @@ export default function PaymentsPage({
 
   const cancelLinkedRouteReview = useCallback(async (reportId: string) => {
     await cancelRoutePaymentReport(reportId);
-  }, []);
+    removeRouteReviewReport(reportId);
+  }, [removeRouteReviewReport]);
 
   const deleteNotifiedPaymentFromCloud = useCallback(async (noticeId: string) => {
     if (!dataOwnerUserId) return;
@@ -489,10 +495,13 @@ export default function PaymentsPage({
   }, [dataOwnerUserId]);
 
   const pendingRoutePayments = useMemo(() => routeReviewReports
-    .filter((report) => report.bank_amount > report.confirmed_bank_amount)
+    .filter((report) => report.bank_amount > report.confirmed_bank_amount
+      || (Boolean(report.bank_confirmed_visually_at) && !report.bank_settled_payment_id))
     .map((report) => ({
       clientId: report.client_id,
-      amount: roundMoney(report.bank_amount - report.confirmed_bank_amount),
+      amount: roundMoney(report.bank_confirmed_visually_at && !report.bank_settled_payment_id
+        ? report.bank_amount : report.bank_amount - report.confirmed_bank_amount),
+      confirmedInBank: Boolean(report.bank_confirmed_visually_at) && !report.bank_settled_payment_id,
       routeAssignment: report.snapshot.routeAssignment
     })), [routeReviewReports]);
 
@@ -515,6 +524,7 @@ export default function PaymentsPage({
     editingNotifiedClientMatch,
     handleAddNotifiedPayment,
     handleDeleteNotifiedPayment,
+    handleDeleteNotifiedPayments,
     handleStartEditNotified,
     handleCancelEditNotified,
     handleSaveEditNotified,
@@ -554,7 +564,8 @@ export default function PaymentsPage({
       routeReportId: report.id,
       routePaymentMethod: "bank",
       routeAssignment: report.snapshot.routeAssignment,
-      routeBankConfirmedAt: report.bank_confirmed_visually_at ?? undefined
+      routeBankConfirmedAt: report.bank_confirmed_visually_at ?? undefined,
+      routeDeclaredBy: routeDeltaFromName(report.reporter_name) ?? undefined
     })), [routeReviewReports]);
 
   const {
@@ -583,6 +594,7 @@ export default function PaymentsPage({
     handleSendPendingToInsurance,
     handleSavePendingClientTravelFund
   } = usePendingBankWorkflow({
+    manualAssignmentAuditReady: paymentAudit.ready,
     clients,
     activeClients,
     bankRules,
@@ -861,7 +873,7 @@ export default function PaymentsPage({
     try {
       const { updatedClients, updatedPayments } = buildStateAfterDeletedPayments([payment]);
       if (onDeletePayment) {
-        const saved = await onDeletePayment(updatedClients, updatedPayments, payment.id);
+        const saved = await onDeletePayment(updatedClients, updatedPayments, payment.id, [payment]);
         if (!saved) {
           setErrors([`No se pudo eliminar el recibo ${payment.receiptNumber} en nube. Actualiza el historial y vuelve a intentar.`]);
           return;
@@ -891,13 +903,13 @@ export default function PaymentsPage({
       const { updatedClients, updatedPayments } = buildStateAfterDeletedPayments(selectedPayments);
       const deletedPaymentIds = selectedPayments.map((payment) => payment.id);
       if (onDeletePayments) {
-        const saved = await onDeletePayments(updatedClients, updatedPayments, deletedPaymentIds);
+        const saved = await onDeletePayments(updatedClients, updatedPayments, deletedPaymentIds, selectedPayments);
         if (!saved) {
           setErrors(["No se pudieron eliminar los recibos seleccionados en nube. Actualiza el historial y vuelve a intentar."]);
           return;
         }
       } else if (onDeletePayment && selectedPayments.length === 1) {
-        const saved = await onDeletePayment(updatedClients, updatedPayments, selectedPayments[0].id);
+        const saved = await onDeletePayment(updatedClients, updatedPayments, selectedPayments[0].id, selectedPayments);
         if (!saved) {
           setErrors([`No se pudo eliminar el recibo ${selectedPayments[0].receiptNumber} en nube. Actualiza el historial y vuelve a intentar.`]);
           return;
@@ -999,6 +1011,7 @@ export default function PaymentsPage({
         isClosingCash={isClosingCash}
         cashClosingInfo={cashClosingInfo}
         cashClosingError={cashClosingError}
+        isHistoryLoading={!cashHistoryReady}
         lastCloseReport={lastCloseReport}
         cashClosings={cashClosings}
         cashClosingAudit={cashClosingAudit}
@@ -1074,6 +1087,7 @@ export default function PaymentsPage({
         handleCancelEditNotified={handleCancelEditNotified}
         handleStartEditNotified={handleStartEditNotified}
         handleDeleteNotifiedPayment={handleDeleteNotifiedPayment}
+        handleDeleteNotifiedPayments={handleDeleteNotifiedPayments}
         />
 
         <PendingCardsPanel
@@ -1095,9 +1109,15 @@ export default function PaymentsPage({
         />
 
         {/* -- Pending bank items -- */}
+        {isPendingOpen && !paymentAudit.ready && (
+          <section className="panel" role={paymentAudit.error ? "alert" : "status"} ref={pendingSectionRef}>
+            <p className="hint">{paymentAudit.error || "Cargando auditoria de pagos..."}</p>
+            {paymentAudit.error && <button type="button" className="button ghost" onClick={paymentAudit.retry}>Volver a intentar</button>}
+          </section>
+        )}
         <PendingBankPanel
         pendingSectionRef={pendingSectionRef}
-        isPendingOpen={isPendingOpen}
+        isPendingOpen={isPendingOpen && paymentAudit.ready}
         pendingBankItems={pendingBankItems}
         pendingImportError={pendingImportError}
         pendingErrors={errors}
@@ -1135,6 +1155,7 @@ export default function PaymentsPage({
         readOnly={readOnly}
         isPaymentHistoryLoaded={isPaymentHistoryLoaded}
         routeDeltaByReportId={routeDeltaByReportId}
+        onRefreshPayments={onRefreshPayments}
       />
       <PaymentHistoryPanel
         historySectionRef={historySectionRef}

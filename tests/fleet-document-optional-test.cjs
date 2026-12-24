@@ -13,11 +13,7 @@ assert.match(
   /<small>Opcional · PDF o fotografía/,
   "La interfaz debe indicar que cargar documentos es opcional."
 );
-assert.match(
-  intake,
-  /disabled=\{saving \|\| isAnalyzing\} onClick=\{onSave\}/,
-  "Guardar auto solo debe bloquearse mientras se analiza o guarda."
-);
+// The browser tests cover pending classification and saving without documents.
 assert.doesNotMatch(
   intake,
   /disabled=\{saving \|\| isAnalyzing \|\| completedCount === 0\}/,

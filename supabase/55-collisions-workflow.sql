@@ -99,7 +99,7 @@ grant execute on function public.default_screen_permissions(public.app_role) to 
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('collision-photos', 'collision-photos', false, 10485760,
-  array['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/octet-stream'])
+  array['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/octet-stream', 'application/pdf'])
 on conflict (id) do update set
   public = excluded.public,
   file_size_limit = excluded.file_size_limit,

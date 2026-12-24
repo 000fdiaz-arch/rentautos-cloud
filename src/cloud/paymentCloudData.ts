@@ -303,6 +303,21 @@ export async function loadCloudPendingCashPayments(userId: string, throughDate: 
   });
 }
 
+export async function loadCloudActiveRoutePayments(userId: string, throughDate: string): Promise<Payment[]> {
+  return dedupeLoad(`payments-active-route:${userId}:${throughDate}`, async () => {
+    const payments: Payment[] = [];
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const { data, error } = await getCloudClient().rpc("read_active_route_payments", {
+        p_user_id: userId, p_through_date: throughDate
+      }).range(offset, offset + PAGE_SIZE - 1);
+      if (error) throw error;
+      const batch = (data ?? []) as Payment[];
+      payments.push(...batch);
+      if (batch.length < PAGE_SIZE) return payments;
+    }
+  });
+}
+
 export async function loadCloudDailyPaymentAttention(
   userId: string,
   workDate: string

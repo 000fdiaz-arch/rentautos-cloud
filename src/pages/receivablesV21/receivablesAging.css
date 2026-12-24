@@ -1,0 +1,67 @@
+.cxc-aging-dialog { width:min(1440px,calc(100vw - 32px)); max-width:calc(100vw - 32px); max-height:calc(100dvh - 32px); padding:0; border:1px solid #cbd5e1; border-radius:16px; color:#183047; background:#fff; box-shadow:0 24px 80px #0f172a40; }
+.cxc-aging-dialog::backdrop { background:#0f172a99; }
+.cxc-aging-report { width:100%; min-width:0; box-sizing:border-box; border:1px solid #dbe4ed; border-radius:12px; background:#fff; color:#183047; }
+.cxc-aging-inline-view { min-width:0; width:100%; flex-shrink:0; }
+.cxc-aging-access-view { height:100%; min-height:0; min-width:0; overflow:auto; overscroll-behavior:contain; }
+.cxc-aging-management-view:not([hidden]) { display:contents; }
+.cxc-aging-dialog .cxc-aging-report { border:0; }
+.cxc-aging-report .cxc-aging-check-cell { width:52px; min-width:52px; padding:10px; text-align:center; position:sticky; left:0; background:#fff; z-index:1; }
+.cxc-aging-report th.cxc-aging-check-cell { background:#fbfcfe; }
+.cxc-aging-check-cell input { width:20px; height:20px; margin:0; cursor:pointer; accent-color:#0f766e; }
+.cxc-aging-check-summary { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-top:8px; font-size:13px; color:#52657b; }
+.cxc-aging-list-actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+.cxc-aging-list-actions label { display:flex; align-items:center; gap:6px; }
+.cxc-aging-list-actions select { padding:6px 8px; border:1px solid #cbd5e1; border-radius:7px; background:#fff; color:#183047; font:inherit; }
+.cxc-aging-report .cxc-aging-sort { display:inline-flex; align-items:center; justify-content:inherit; gap:4px; padding:0; border:0; border-radius:3px; background:transparent; color:inherit; font:inherit; font-weight:600; text-transform:inherit; white-space:nowrap; cursor:pointer; }
+.cxc-aging-sort span { color:#64748b; }
+.cxc-aging-report th[aria-sort="ascending"],.cxc-aging-report th[aria-sort="descending"] { color:#075985; background:#e0f2fe; }
+.cxc-aging-sort:focus-visible { outline:2px solid #0f766e; outline-offset:4px; }
+.cxc-aging-report .cxc-aging-row--checked td { background:#f0fdfa; }
+.cxc-aging-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 20px; border-bottom:1px solid #dbe4ed; position:relative; background:#fff; z-index:1; }
+.cxc-aging-heading h2 { margin:0; font-size:20px; color:#153d65; }
+.cxc-aging-heading p { margin:6px 0 0; font-size:13px; color:#52657b; }
+.cxc-aging-heading button { flex-shrink:0; }
+.cxc-aging-content { padding:12px 20px 20px; }
+.cxc-aging-note { font-size:13px; line-height:1.6; color:#52657b; margin:16px 0; }
+.cxc-aging-filters { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; padding:12px; background:#f7f9fc; border:1px solid #dbe4ed; border-radius:12px; }
+.cxc-aging-filters label { display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:600; min-width:0; }
+.cxc-aging-filters input,.cxc-aging-filters select { width:100%; min-width:0; box-sizing:border-box; padding:8px; border:1px solid #cbd5e1; border-radius:7px; background:white; color:#183047; font:inherit; font-size:14px; }
+.cxc-aging-filters button { justify-self:start; }
+.cxc-aging-filter-actions { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:10px; }
+@media(min-width:1000px) { .cxc-aging-filters { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+.cxc-aging-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-top:12px; }
+.cxc-aging-summary--rent { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.cxc-aging-summary > div { display:flex; flex-direction:column; gap:6px; border:1px solid #dbe4ed; border-radius:10px; padding:10px; }
+.cxc-aging-summary span { color:#52657b; font-size:12px; }
+.cxc-aging-summary strong { color:#153d65; font-size:24px; overflow-wrap:anywhere; }
+.cxc-aging-summary > div:nth-child(2) { background:#edf7f5; border-color:#a7d7ce; }
+.cxc-aging-group { margin-top:12px; border:1px solid #dbe4ed; border-radius:10px; overflow:hidden; }
+.cxc-aging-group-heading { padding:10px 14px; background:#f1f5f9; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
+.cxc-aging-group-heading h3 { margin:0; font-size:16px; }
+.cxc-aging-group-heading span { font-size:13px; }
+.cxc-aging-table-scroll { overflow-x:auto; }
+.cxc-aging-report table { width:100%; min-width:820px; border-collapse:collapse; font-size:13px; }
+.cxc-aging-report th,.cxc-aging-report td { padding:12px 10px; text-align:left; border-bottom:1px solid #e8edf3; white-space:nowrap; }
+.cxc-aging-report th { color:#52657b; font-size:12px; background:#fbfcfe; }
+.cxc-aging-report .cxc-aging-client-cell { white-space:normal; min-width:150px; max-width:260px; overflow-wrap:anywhere; }
+.cxc-aging-report td small { display:block; color:#64748b; margin-top:4px; }
+.cxc-aging-report .cxc-aging-money-cell { text-align:right; }
+.cxc-aging-report tr:last-child td { border-bottom:0; }
+.cxc-aging-empty { padding:32px 16px; text-align:center; color:#64748b; }
+.cxc-aging-route { display:inline-block; padding:5px 9px; border-radius:999px; font-size:12px; font-weight:600; }
+.cxc-aging-route--in { background:#e0f2fe; color:#075985; }
+.cxc-aging-route--out { background:#f1f5f9; color:#475569; }
+.cxc-aging-route--unknown { background:#fef3c7; color:#92400e; }
+.cxc-aging-explanation { margin-top:16px; font-size:13px; color:#52657b; }
+.cxc-aging-explanation summary { cursor:pointer; }
+@media(max-width:700px) {
+  .cxc-aging-heading { padding:16px; gap:8px; }
+  .cxc-aging-heading h2 { font-size:19px; }
+  .cxc-aging-content { padding:12px 12px 20px; }
+  .cxc-aging-filters { grid-template-columns:repeat(2,minmax(0,1fr)); padding:12px; gap:10px; }
+  .cxc-aging-filters label:first-child { grid-column:1/-1; }
+  .cxc-aging-filters input,.cxc-aging-filters select { min-height:44px; }
+  .cxc-aging-summary { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .cxc-aging-summary > div { padding:12px; }
+  .cxc-aging-summary strong { font-size:20px; }
+}

@@ -13502,6 +13502,25 @@ button.ar-route-publish-copy.is-active {
 }
 
 /* Responsive payment workspace */
+.notified-bulk-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.notified-bulk-actions label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.notified-row-select {
+  flex: 0 0 auto;
+  margin-right: 8px;
+}
+
 .payment-tab-select-wrap {
   display: none;
 }
@@ -13706,7 +13725,7 @@ button.ar-route-publish-copy.is-active {
   #payment-panel-notified .table-scroll tbody td:nth-child(1)::before { content: "Unidad"; }
   #payment-panel-notified .table-scroll tbody td:nth-child(2)::before { content: "Cliente"; }
   #payment-panel-notified .table-scroll tbody td:nth-child(3)::before { content: "Monto"; }
-  #payment-panel-notified .table-scroll tbody td:nth-child(4)::before { content: "Hora"; }
+  #payment-panel-notified .table-scroll tbody td:nth-child(4)::before { content: "Fecha y hora"; }
   #payment-panel-notified .table-scroll tbody td:nth-child(5)::before { content: "Estado"; }
   #payment-panel-notified .table-scroll tbody td:nth-child(6)::before { content: "Equipo"; }
   #payment-panel-notified .table-scroll tbody td:nth-child(2),

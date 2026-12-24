@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import { detectFleetUnitFromFileNames } from '../src/pages/controlUnits/fleetVehicleFileNames.ts';
+const detect = names => detectFleetUnitFromFileNames(names, 100);
+assert.equal(detect(['E31 EI6793 REGISTRO UNICO.pdf', 'E31 EI6793 REVISADO.pdf', 'E31 EI6793 PANAPASS.pdf']).unitId, 'E31');
+for (const name of ['e31_registro.pdf', ' E-31 revisado.pdf', 'E 31 seguro.pdf', 'E31.pdf']) assert.equal(detect([name]).unitId, 'E31', name);
+assert.equal(detect(['A01 registro.pdf']).unitId, 'A01', 'Preserve existing zero-padded identifiers.');
+assert.equal(detect(['E100 registro.pdf']).unitId, 'E100');
+for (const name of ['EI6793 registro.pdf', 'registro E31.pdf', 'E3100.pdf', 'E31ABC.pdf', 'E0.pdf', 'E101.pdf', '2024 revisado.pdf']) assert.equal(detect([name]).unitId, null, name);
+assert.equal(detect(['registro.pdf', 'E31 revisado.pdf']).unitId, 'E31');
+assert.deepEqual(detect(['E31 registro.pdf', 'E32 revisado.pdf']), { unitId: null, conflictingUnitIds: ['E31', 'E32'] });
+console.log('PASS filename units: E31, separators/case, leading zeros, range, plate exclusion and conflicting vehicles.');

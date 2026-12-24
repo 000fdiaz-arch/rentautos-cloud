@@ -46,6 +46,27 @@ export async function readIndexedDb(key: string): Promise<unknown> {
   }
 }
 
+export async function readIndexedDbMany(keys: readonly string[]): Promise<unknown[]> {
+  if (keys.length === 0) return [];
+  const db = await openStorageDb();
+  try {
+    return await new Promise<unknown[]>((resolve, reject) => {
+      const tx = db.transaction(INDEXED_DB_STORE, "readonly");
+      const store = tx.objectStore(INDEXED_DB_STORE);
+      const values: unknown[] = new Array(keys.length);
+      keys.forEach((key, index) => {
+        const request = store.get(key);
+        request.onsuccess = () => { values[index] = request.result; };
+      });
+      tx.oncomplete = () => resolve(values);
+      tx.onerror = () => reject(tx.error ?? new Error("No se pudo leer desde IndexedDB."));
+      tx.onabort = () => reject(tx.error ?? new Error("Se aborto la lectura desde IndexedDB."));
+    });
+  } finally {
+    db.close();
+  }
+}
+
 export async function deleteIndexedDb(key: string): Promise<void> {
   const db = await openStorageDb();
   try {

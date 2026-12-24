@@ -29,7 +29,28 @@ try {
   await page.getByRole('group',{name:'Ver vista de Delta',exact:true}).getByRole('button',{name:'Delta 1',exact:true}).click();
   await logo.waitFor();assert.equal(await card.getByRole('button',{name:/marca Panapass|deuda de Panapass/}).count(),0);
   await page.goto(fixture+'?operator=delta1'+mode);await logo.waitFor();
-  assert.equal(await card.getByRole('button',{name:/marca Panapass|deuda de Panapass/}).count(),0,'Deltas see the logo but cannot change the admin reason');
+  assert.equal(await card.getByRole('button',{name:/marca Panapass|deuda de Panapass/}).count(),0,'Users without route editing permission cannot change the mark');
+  await page.goto(fixture+'?operator=operador&readonly'+mode);await logo.waitFor();
+  assert.equal(await card.getByRole('button',{name:/marca Panapass|deuda de Panapass/}).count(),0);
+  await page.goto(fixture+'?demo&readonly'+mode);await logo.waitFor();
+  assert.equal(await card.getByRole('button',{name:/marca Panapass|deuda de Panapass/}).count(),0,'Read-only applies to admins too');
+  for(const delta of ['delta1','delta2','delta3']) {
+   await page.goto(fixture+'?operator='+delta+'&routeEditor'+mode);await logo.waitFor();
+   assert.equal(await card.getByRole('button',{name:/marca Panapass|deuda de Panapass/}).count(),0,'Deltas cannot change Panapass even with route editing permission');
+   assert.equal((await page.evaluate(()=>window.__panapassEdits)).length,0);
+  }
+  for(const operator of ['operador']) {
+   await page.goto(fixture+'?operator='+operator+'&routeEditor'+mode);await logo.waitFor();
+   await card.getByText('Más acciones',{exact:true}).click();
+   await card.getByRole('button',{name:'Quitar marca Panapass',exact:true}).click();
+   await logo.waitFor({state:'hidden'});await page.reload();
+   await card.getByText('Más acciones',{exact:true}).click();
+   await card.getByRole('button',{name:'Marcar deuda de Panapass',exact:true}).click();await logo.waitFor();
+   const editorEdits=await page.evaluate(()=>window.__panapassEdits);
+   assert.equal(editorEdits.length,1);assert.equal(editorEdits[0].p_panapass,true);
+   assert.equal(editorEdits[0].p_version,mode.includes('v2')?'v2':'legacy');
+   await page.reload();await logo.waitFor();
+  }
   await page.goto(fixture+'?demo'+mode);await logo.waitFor();
   await card.getByText('Más acciones',{exact:true}).click();
   await page.evaluate(()=>{window.__failPanapass=true;});
@@ -39,5 +60,5 @@ try {
   await card.getByText('Más acciones',{exact:true}).click();await card.getByRole('button',{name:'Quitar marca Panapass',exact:true}).click();
   await logo.waitFor({state:'hidden'});await page.reload();assert.equal(await logo.count(),0);
  }
- assert.deepEqual(errors,[]);console.log('Panapass UI: two-click admin mark/removal, only marked units, exact supplied logo, persistence, Delta/preview read-only visibility, failure retry and phone/tablet/laptop OK');
+ assert.deepEqual(errors,[]);console.log('Panapass UI: admin/operators mark and remove in all three pages; Delta 1/2/3 cannot change Panapass even with route editing permission; read-only/preview restrictions and persistence OK');
 }finally{await browser.close();}

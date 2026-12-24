@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { loadPaymentAnnouncements } from "../cloud/paymentAnnouncementCloudData";
+import { buildAdditionalPaymentConfirmation } from "../paymentAnnouncementWarning";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import "./routeSearchLayout.css";
 import RoutePendingCashPanel from "./RoutePendingCashPanel";
 import RoutePaymentDeclarationDialog, { ROUTE_PAYMENT_DECLARATIONS, type RouteDeclarationMethod, type RoutePaymentInput, type RoutePaymentResult } from "./OutsideRouteCashDialog";
@@ -9,7 +11,6 @@ import RouteManagedList from "./RouteManagedList";
 import RouteManagedCompactList from "./RouteManagedCompactList";
 import RouteTeamSummary from "./RouteTeamSummary";
 import { ROUTE_SHARING_ENABLED } from "../routeFeatures";
-import { PaymentPreviewDialog } from "./payments/PaymentDialogs";
 import { applyRouteReportDelta, changeRouteAssignment, cancelRoutePaymentReport, hideRouteManagedReport, loadRoutePaymentReport, loadRoutePaymentReportForItem, loadRoutePaymentReports, loadRoutePaymentReportsPage, loadRouteReportReceipts, reportRoutePayment, routeReportDeltaFromPayload, setRouteCustody, setRouteInactiveStatus, setRouteReportManagementOutcome, type RouteBankConfirmationResult, type RouteManagementOutcome, type RoutePaymentReport, type RouteReportDelta } from "../cloud/routeReportCloudData";
 import {
   ALL_ACTIVE_ROUTE_FILTER,
@@ -36,8 +37,9 @@ import {
   type ActiveRouteDelta
 } from "../cloudData";
 import { formatCurrency, formatDate } from "../format";
-import { supabase } from "../lib/supabase";
-import { buildRouteReviewIndex, getActiveRouteReviewItems, getRouteWorkItems, isPendingCashRouteReport, routeRentAmountForDay } from "../routeReviewRules";
+import { supabase, supabaseUrl } from "../lib/supabase";
+import { readRouteSearchPreview, saveRouteSearchPreview } from "./routeSearchPreview";
+import { buildRouteReviewIndex, getActiveRouteReviewItems, getRouteWorkItems, hasAcknowledgedPartialRouteDecision, isPendingCashRouteReport, routeRentAmountSincePublication } from "../routeReviewRules";
 import { compareRouteWorkItemsByUrgency } from "../routeTimeUrgency";
 import { buildRouteDeltaIdentityMap, buildRouteManagedActions, routeDeltaForActor, routeDeltaFromName, routeDeltaLabel, ROUTE_DELTAS, type RouteDeltaIdentityMap, type RouteDeltaKey, type RouteManagedAction } from "../routeDeltaTracking";
 import type { Client, CollectionDelta, CollectionTeam, Payment } from "../types";
@@ -48,8 +50,11 @@ import { fieldManagementLabel, type FieldManagementType } from "./receivables/re
 import { confirmRouteCapture, confirmRouteRun, loadRouteCaptureEvents, loadRouteRuns, submitRouteRun, type RouteCaptureEvent, type RouteRun } from "../cloud/routeCaptureCloudData";
 import { collectionTeamForDelta } from "../cashTeamRules";
 
+const PaymentPreviewDialog = lazy(() => import("./payments/PaymentDialogs").then(module => ({ default: module.PaymentPreviewDialog })));
+
 export type RouteSearchPageProps = {
   isAdmin?: boolean;
+  canEditPanapass?: boolean;
   canDeclarePayment?: boolean;
   renderManagementFields?: (item: ActiveRouteItem) => React.ReactNode;
   paymentsLoading?: boolean;
@@ -182,25 +187,40 @@ function routeImageFileName(routeLabel: string, zoneLabel?: string): string {
   return `cobro-en-ruta-${route || "sin-ruta"}-${date}.jpg`;
 }
 
-export default function RouteSearchPage({
+export default function RouteSearchPage(props: RouteSearchPageProps) {
+  const scope = props.currentUserId && props.dataOwnerUserId
+    ? JSON.stringify([supabaseUrl, props.currentUserId, props.dataOwnerUserId]) : "";
+  return <RouteSearchContent key={scope} {...props} previewScope={scope} />;
+}
+
+function RouteSearchContent({
   isAdmin = false,
+  canEditPanapass: permittedPanapass = isAdmin,
   canDeclarePayment: permittedDeclaration = false,
   renderManagementFields,
   paymentsLoading = false,
   currentUserId,
   currentUserEmail,
   initialRouteFilter,
-  canReportPayment = false,
+  canReportPayment: permittedReportPayment = false,
   canConfirmBankPayment: permittedBankConfirmation = false,
   canConfirmCaptures: permittedCaptureConfirmation = false,
   dataOwnerUserId,
   clients,
-  payments,
+  payments: livePayments,
   readOnly: requestedReadOnly = true,
   canRemoveFromRoute: permittedRouteRemoval = false,
   onRegisterPayment,
-  onConfirmBankPayment
-}: RouteSearchPageProps) {
+  onConfirmBankPayment,
+  previewScope
+}: RouteSearchPageProps & { previewScope: string }) {
+  const [preview] = useState(() => readRouteSearchPreview(previewScope));
+  const [itemsReady, setItemsReady] = useState(false);
+  const [reportsReady, setReportsReady] = useState(false);
+  const [itemsUpdatedAt, setItemsUpdatedAt] = useState(preview?.savedAt ?? 0);
+  const dataReady = itemsReady && reportsReady && !paymentsLoading;
+  const payments = dataReady ? livePayments : preview?.payments ?? livePayments;
+  const canReportPayment = permittedReportPayment && dataReady;
   const preferredRouteFilter = initialRouteFilter
     ? activeRouteFilterValue(initialRouteFilter)
     : null;
@@ -209,12 +229,12 @@ export default function RouteSearchPage({
   const requestedDelta = routeDeltaFromName(new URLSearchParams(window.location.search).get("delta") ?? undefined);
   const [requestedAssignedDelta, setRequestedAssignedDelta] = useState<AssignedDelta | null>(() => !signedInAssignedDelta && isAssignedDelta(requestedDelta) ? requestedDelta : null);
   const isDeltaPreview = requestedAssignedDelta !== null;
-  const canDeclarePayment = permittedDeclaration && !isDeltaPreview;
-  const readOnly = requestedReadOnly || isDeltaPreview;
-  const canRemoveFromRoute = permittedRouteRemoval && !isDeltaPreview;
+  const canDeclarePayment = permittedDeclaration && !isDeltaPreview && dataReady;
+  const readOnly = requestedReadOnly || isDeltaPreview || !dataReady;
+  const canRemoveFromRoute = permittedRouteRemoval && !isDeltaPreview && dataReady;
   const canDeclareCustody = !isDeltaPreview && canReportPayment && (signedInAssignedDelta !== null || !readOnly);
-  const canConfirmBankPayment = permittedBankConfirmation && !isDeltaPreview;
-  const canConfirmCaptures = permittedCaptureConfirmation && !isDeltaPreview;
+  const canConfirmBankPayment = permittedBankConfirmation && !isDeltaPreview && dataReady;
+  const canConfirmCaptures = permittedCaptureConfirmation && !isDeltaPreview && dataReady;
   const canEditAssignedDelta = !readOnly && signedInDelta === null;
   const canEditRouteAmount = !readOnly && signedInDelta === null;
   const [businessDateKey, setBusinessDateKey] = useState(() => getBusinessDateKey());
@@ -225,8 +245,9 @@ export default function RouteSearchPage({
     return () => { window.clearInterval(timer); window.removeEventListener("focus", updateDay); };
   }, []);
   const [confirmedPeriod, setConfirmedPeriod] = useState<"today" | "previous">("today");
-  const [items, setItems] = useState<ActiveRouteItem[]>([]);
-  const [reports, setReports] = useState<RoutePaymentReport[]>([]);
+  const [items, setItems] = useState<ActiveRouteItem[]>(preview?.items ?? []);
+  const [liveReports, setReports] = useState<RoutePaymentReport[]>(preview?.reports ?? []);
+  const reports = dataReady ? liveReports : preview?.reports ?? liveReports;
   const [captureEvents, setCaptureEvents] = useState<RouteCaptureEvent[]>([]);
   const [routeRuns, setRouteRuns] = useState<RouteRun[]>([]);
   const [captureError, setCaptureError] = useState("");
@@ -265,7 +286,6 @@ export default function RouteSearchPage({
   const managementTypeLock = useRef(false);
   const [panapassSavingId, setPanapassSavingId] = useState<string | null>(null);
   const panapassLock = useRef(false);
-  const [reportsReady, setReportsReady] = useState(false);
   const [reportsHaveMore, setReportsHaveMore] = useState(false);
   const [reportsLoadingMore, setReportsLoadingMore] = useState(false);
   const [managedDeleteTarget, setManagedDeleteTarget] = useState<RouteManagedAction | null>(null);
@@ -341,7 +361,7 @@ export default function RouteSearchPage({
   }
 
   async function togglePanapass(item: ActiveRouteItem): Promise<void> {
-    if (!isAdmin || readOnly || !dataOwnerUserId || panapassLock.current) return;
+    if (!permittedPanapass || readOnly || !dataOwnerUserId || panapassLock.current) return;
     panapassLock.current = true; setPanapassSavingId(item.clientId); setError(""); setRouteActionMessage("");
     const panapass = item.panapassRoute !== true;
     try {
@@ -398,6 +418,8 @@ export default function RouteSearchPage({
       if (lockedScopeDelta && latestRouteItem.assignedDelta !== lockedScopeDelta) {
         throw new Error("La unidad cambió de Delta. Actualiza la ruta antes de declarar el pago.");
       }
+      const announcements = await loadPaymentAnnouncements(dataOwnerUserId, latestRouteItem.clientId, "legacy");
+      if (announcements.length > 0 && !window.confirm(buildAdditionalPaymentConfirmation(latestRouteItem.unitId, amount, announcements))) return;
       await reportRoutePayment(dataOwnerUserId, latestRouteItem, cashAmount, bankAmount, "collected");
       setRouteActionMessage(`${reportTarget.unitId} pasó a Pago notificado.`);
       try {
@@ -753,6 +775,8 @@ export default function RouteSearchPage({
       if (loadId !== itemLoadIdRef.current) return;
       const nextItems = pendingItemDeltasRef.current.reduce(applyActiveRouteDelta, loadedItems);
       setItems(nextItems);
+      setItemsUpdatedAt(Date.now());
+      setItemsReady(true);
       setLastRefreshAt(new Date().toLocaleTimeString("es-PA", { hour: "numeric", minute: "2-digit" }));
     } catch (loadError) {
       if (loadId !== itemLoadIdRef.current) return;
@@ -788,10 +812,19 @@ export default function RouteSearchPage({
     void reload();
     void reloadBankNotices();
     void reloadCaptures();
-    setReports([]);
+    setReports(preview?.reports ?? []);
     setReportsReady(false);
     void reloadReports();
+    return () => {
+      // Ignore reads still in flight after changing user/dataset or leaving Ruta.
+      itemLoadIdRef.current++;
+      reportLoadIdRef.current++;
+    };
   }, [dataOwnerUserId]);
+
+  useEffect(() => {
+    if (dataReady && itemsUpdatedAt) saveRouteSearchPreview(previewScope, items, itemsUpdatedAt, livePayments, liveReports);
+  }, [previewScope, items, dataReady, itemsUpdatedAt, livePayments, liveReports]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setElapsedNow(Date.now()), 30_000);
@@ -1577,7 +1610,7 @@ export default function RouteSearchPage({
           </div> : null}
           <p>{workflowView === "managed" ? visibleManagedActions.length : visibleItems.length} unidades · {workflowView === "work" ? "Trabajo" : workflowView === "review" ? "Pagos por revisar" : workflowView === "custody" ? "En custodia" : workflowView === "managed" ? "Gestionados hoy" : "Cobro en ruta"}{deltaFilter ? ` · ${routeDeltaLabel(deltaFilter)}` : ""}{publishedAt ? ` | Publicada ${publishedAt}` : ""}</p>
           <div className="route-search-cash-actions">
-          <RoutePendingCashPanel prominent payments={payments} dateKey={businessDateKey} loading={paymentsLoading} team={scopedCollectionTeam || undefined} delta={activeScopeDelta || undefined} />
+          <RoutePendingCashPanel prominent payments={livePayments} dateKey={businessDateKey} loading={paymentsLoading} team={scopedCollectionTeam || undefined} delta={activeScopeDelta || undefined} />
           {canDeclarePayment && canReportPayment ? <RoutePaymentDeclarationActions disabled={paymentsLoading || loading || !reportsReady || !dataOwnerUserId}
             onSelect={setDeclarationMethod} /> : null}
           </div>
@@ -1597,6 +1630,11 @@ export default function RouteSearchPage({
           </button>
         </div>
       </header>
+
+      {!dataReady ? <p className="hint" role="status">
+        {preview && !itemsReady ? "Mostrando la última consulta. " : ""}
+        {error || reportsError ? "No se pudo actualizar la ruta. Reintenta antes de realizar cambios." : "Actualizando ruta, saldos y pagos…"}
+      </p> : null}
 
       <div className={`route-search-workflow-tabs${isDeltaScopeLocked ? " route-search-workflow-tabs--delta" : ""}`} aria-label="Estado de las unidades">
         {([['work', 'Trabajo', workflowCounts.work], ['review', 'Pagos por revisar', workflowCounts.review], ['custody', 'En custodia', workflowCounts.custody], ['managed', 'Gestionados hoy', workflowCounts.managed]] as const).filter(([view]) => !isDeltaScopeLocked || view === 'work' || view === 'managed').map(([view, label, count]) => (
@@ -1695,19 +1733,20 @@ export default function RouteSearchPage({
         <div className={`route-search-list${workflowView === "work" ? "" : " route-search-list--rows"}`}>
           {visibleItems.map((item) => {
             const activeRoute = items.find(active => active.clientId === item.clientId && active.publishedAt === item.publishedAt);
-            const paidRent = routeRentAmountForDay(payments, item, businessDateKey, routeReviewIndex);
+            const paidRent = routeRentAmountSincePublication(payments, item, businessDateKey, routeReviewIndex);
             const cardView = workflowView === "review" && item.reviewKind === "partial" ? "partial" : workflowView;
             return <RouteCollectionCard key={workflowView + '-' + (item.reviewKind ?? 'standard') + '-' + (item.report?.id ?? item.clientId)} item={item} view={cardView}
               showAssignedDelta={!isDeltaScopeLocked}
               highlightComments={isDeltaScopeLocked}
               canEditManagementType={isAdmin && !readOnly && Boolean(dataOwnerUserId && activeRoute && !activeRoute.removedAt) && !item.report}
-              canEditPanapass={isAdmin && !readOnly && Boolean(dataOwnerUserId && activeRoute && !activeRoute.removedAt)}
+              canEditPanapass={permittedPanapass && !readOnly && Boolean(dataOwnerUserId && activeRoute && !activeRoute.removedAt)}
               panapassSaving={panapassSavingId !== null} onPanapass={() => void togglePanapass(item)}
               managementTypeSaving={managementTypeSavingId !== null} onManagementType={type => void changeManagementType(item, type)}
               dataOwnerUserId={dataOwnerUserId} managementVersion="legacy"
               capture={captureByRouteItem.get(`${item.clientId}\u0000${item.publishedAt}`)}
-              managementFields={activeRoute && !activeRoute.removedAt && cardView !== "review" && cardView !== "confirmed" ? renderManagementFields?.(activeRoute) : undefined}
-              paidRent={paidRent} balance={currentBalance(item)} travelFundBalance={travelFundBalanceByClient.get(item.clientId) ?? 0} canReport={canReportPayment} canDeclareCustody={canDeclareCustody || (isAdmin && isDeltaPreview)} canEdit={!readOnly}
+              managementFields={dataReady && activeRoute && !activeRoute.removedAt && cardView !== "review" && cardView !== "confirmed" ? renderManagementFields?.(activeRoute) : undefined}
+              partialDecisionAcknowledged={hasAcknowledgedPartialRouteDecision(payments, item, businessDateKey, routeReviewIndex)}
+              paidRent={paidRent} balance={currentBalance(item)} travelFundBalance={travelFundBalanceByClient.get(item.clientId) ?? 0} canReport={canReportPayment} canDeclareCustody={dataReady && (canDeclareCustody || (isAdmin && isDeltaPreview))} canEdit={!readOnly}
               canEditAmount={canEditRouteAmount && Boolean(activeRoute && !activeRoute.removedAt)} amountSaving={amountEditSaving && amountEditTarget?.item.clientId === item.clientId}
               canRemove={canRemoveFromRoute} canRegister={!readOnly && Boolean(onRegisterPayment) && (!item.report || (isPendingCashRouteReport(item.report) && !registeredReportIds.includes(item.report.id)))}
               hasPendingReport={reports.some(report => report.status === "review" && report.client_id === item.clientId && report.published_at === item.publishedAt)}
@@ -1867,7 +1906,9 @@ export default function RouteSearchPage({
         </div>
       ) : null}
 
-      <PaymentPreviewDialog payment={receiptPreview} onClose={() => setReceiptPreview(null)} />
+      {receiptPreview ? <Suspense fallback={<div className="modal-overlay"><div className="modal" role="status">Cargando recibo…</div></div>}>
+        <PaymentPreviewDialog payment={receiptPreview} onClose={() => setReceiptPreview(null)} />
+      </Suspense> : null}
       {managedDeleteTarget ? <div className="modal-overlay route-search-payment-overlay" onMouseDown={() => !managedDeletingId && setManagedDeleteTarget(null)}>
         <div className="modal route-search-remove-modal" role="dialog" aria-modal="true" aria-labelledby="route-managed-delete-title" onMouseDown={(event) => event.stopPropagation()}>
           <div className="modal-header"><div><h2 id="route-managed-delete-title">Eliminar de Gestionados hoy</h2><p>{managedDeleteTarget.unitId} · {managedDeleteTarget.clientName}</p></div></div>

@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import { classifyFleetVehicleDocumentContent as classify } from '../src/pages/controlUnits/fleetVehicleDocumentClassification.ts';
+assert.equal(classify('REGISTRO ÚNICO DE PROPIEDAD VEHICULAR'), 'registro');
+assert.equal(classify('REGISTRO UNICO\nDE PROPIEDAD\nVEHICULAR'), 'registro');
+assert.equal(classify('REGISTRO UNICO D| PR(\nOPIEI\nAD VEHI\nLAR'), 'registro');
+assert.equal(classify('AUTORIDAD DEL TRANSITO\nREGISTRO uNic D\n>ROPIE\nVEHICULAR'), 'registro');
+assert.equal(classify('CERTIFICADO DE INSPECCIÓN VEHICULAR - PARTICULAR\nPOLIZA DE SEGURO No: 123'), 'revisado');
+assert.equal(classify('AÑO REVISADO: 2026'), 'revisado');
+assert.equal(classify('CONTRATO DE AFILIACION AL SISTEMA PANAPASS'), 'panapass');
+assert.equal(classify('pana pass\nDatos de la cuenta'), 'panapass');
+assert.equal(classify('POLIZA DE SEGURO DE AUTOMOVILES'), 'seguro');
+assert.equal(classify('POLIZA DE AUTOMOVILES'), 'seguro');
+assert.equal(classify('SEGUROS FEDPA S.A.\nSEGURO DE ACCIDENTES PERSONALES\nCertificado # 59'), 'seguro');
+assert.equal(classify('SEGURO DE\nACCIDENTES PERSONALES'), 'seguro');
+for (const text of ['', 'REGISTRO UNICO DE CONTRIBUYENTE / CEDULA', 'NUMERO DE CUENTA: 1234567890', 'DOCUMENTO BORROSO', 'REVISADO.pdf', 'REGISTRO UNICO.pdf']) assert.equal(classify(text), null, text);
+assert.equal(classify('REGISTRO UNICO DE CONTRIBUYENTE / CEDULA GENERALES DEL VEHICULO'), null);
+console.log('PASS document content: registration/inspection/Panapass/insurance headings, accents, line breaks and no guessing from names or generic tax/policy references.');

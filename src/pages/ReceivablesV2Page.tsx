@@ -15,7 +15,7 @@ import type { FleetClientStatusSyncPayload } from "./controlUnits/controlUnitsRu
 import RouteSearchPage, { type RouteSearchPageProps } from "./RouteSearchPage";
 import "./receivablesV2/receivablesResponsive.css";
 import { getBusinessDateKey } from "../billing";
-import { getRouteWorkItems, routeRentAmountForDay } from "../routeReviewRules";
+import { getRouteWorkItems, routeRentAmountSincePublication } from "../routeReviewRules";
 import { loadRoutePaymentReports } from "../cloud/routeReportCloudData";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -177,7 +177,7 @@ type Props = {
   otherChargesRetentionByClient?: import("../types").OtherChargesRetentionByClient;
   otherChargesRetentionCheckpointsByClient?: import("../types").OtherChargesRetentionCheckpointsByClient;
   onFleetClientStatusSync?: (payload: FleetClientStatusSyncPayload) => void;
-  routePermissions?: Pick<RouteSearchPageProps, "isAdmin" | "canDeclarePayment" | "currentUserId" | "currentUserEmail" | "canReportPayment" | "canConfirmBankPayment" | "canConfirmCaptures" | "initialRouteFilter" | "readOnly" | "canRemoveFromRoute" | "onRegisterPayment" | "onConfirmBankPayment" | "paymentsLoading">;
+  routePermissions?: Pick<RouteSearchPageProps, "isAdmin" | "canEditPanapass" | "canDeclarePayment" | "currentUserId" | "currentUserEmail" | "canReportPayment" | "canConfirmBankPayment" | "canConfirmCaptures" | "initialRouteFilter" | "readOnly" | "canRemoveFromRoute" | "onRegisterPayment" | "onConfirmBankPayment" | "paymentsLoading">;
   clients: Client[];
   payments: Payment[];
   lateFeeSettings: LateFeeSettings;
@@ -400,7 +400,7 @@ function buildActiveRouteItem(row: ReceivableRow, record: CollectionStatusRecord
 }
 
 function activeRouteItemReleasedByPayment(item: ActiveRouteItem, payments: Payment[]): boolean {
-  return item.releaseAmount > 0 && routeRentAmountForDay(payments, item, getBusinessDateKey()) >= item.releaseAmount;
+  return item.releaseAmount > 0 && routeRentAmountSincePublication(payments, item, getBusinessDateKey()) >= item.releaseAmount;
 }
 
 function routeMissingAmountMessage(rows: ReceivableRow[]): string {
@@ -1403,6 +1403,7 @@ export default function ReceivablesPage({
   const isCollectionLocked = readOnly || isTodayCollectionClosed;
 
   useEffect(() => {
+    if (dataOwnerUserId && (activeRouteLoadingRef.current || activeRouteError)) return;
     const routeEntries = Object.entries(collectionStatusByClient).filter(([, record]) => (
       record.isRouteTagged === true &&
       typeof record.routeReleaseAmount === "number" &&
@@ -1412,9 +1413,12 @@ export default function ReceivablesPage({
 
     const releasedClientIds = new Set<string>();
     for (const [clientId, record] of routeEntries) {
-      const releaseAmount = record.routeReleaseAmount ?? 0;
+      const publishedItem = activeRouteItems.find(item => item.clientId === clientId);
+      if (publishedItem?.removedAt) continue;
+      const releaseAmount = publishedItem?.releaseAmount ?? record.routeReleaseAmount ?? 0;
       const routeStartedAt = record.routeTaggedAt ?? record.routeReleaseUpdatedAt ?? record.managementUpdatedAt ?? record.updatedAt;
-      const hasReleasePayment = releaseAmount > 0 && routeRentAmountForDay(payments, { clientId, routeStartedAt }, getBusinessDateKey()) >= releaseAmount;
+      const target = publishedItem ?? { clientId, routeStartedAt };
+      const hasReleasePayment = releaseAmount > 0 && routeRentAmountSincePublication(payments, target, getBusinessDateKey()) >= releaseAmount;
       if (hasReleasePayment) releasedClientIds.add(clientId);
     }
     if (releasedClientIds.size === 0) return;
@@ -1440,7 +1444,7 @@ export default function ReceivablesPage({
         }
       }
     }
-  }, [collectionStatusByClient, dataOwnerUserId, payments]);
+  }, [collectionStatusByClient, dataOwnerUserId, payments, activeRouteItems, activeRouteLoading, activeRouteError]);
 
   const filteredRows = useMemo(() => filterReceivableRows(baseRows, filters), [baseRows, filters]);
   const whatsAppGroupRowsByClient = useMemo(() => {

@@ -1,0 +1,6 @@
+.fleet-stored-document-reader { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 14px; margin-bottom: 16px; border: 1px solid #86d2c6; border-radius: 12px; background: #f0fdfa; }
+.fleet-stored-document-reader > div:first-child { flex: 1 1 240px; }
+.fleet-stored-document-reader p { margin: 4px 0 0; color: #536a66; font-size: .85rem; }
+.fleet-stored-document-reader > button { flex-shrink: 0; }
+.fleet-stored-document-status { flex-basis: 100%; font-size: .85rem; overflow-wrap: anywhere; }
+.fleet-stored-document-status progress { display: block; width: 100%; margin-top: 8px; }

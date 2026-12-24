@@ -49,6 +49,18 @@ export async function deleteCloudNotifiedPayment(userId: string, noticeId: strin
   }
 }
 
+export async function saveCloudNotifiedPayment(userId: string, notice: NotifiedPayment): Promise<void> {
+  const { data, error } = await getCloudClient()
+    .from("notified_payments_cloud")
+    .upsert({ user_id: userId, id: notice.id, data: notice }, { onConflict: "user_id,id" })
+    .select("id")
+    .maybeSingle();
+  if (error) throw error;
+  if (!data?.id) {
+    throw new Error("El aviso no quedó pendiente en la nube. Actualiza la lista para comprobar si el pago ya fue aplicado.");
+  }
+}
+
 export async function loadCloudNotifiedPayments(userId: string): Promise<NotifiedPayment[]> {
   const client = getCloudClient();
   const rows: DataRow<NotifiedPayment>[] = [];
@@ -2233,6 +2245,9 @@ export type ActiveRouteItem = {
   routeInactiveAt?: string;
   routeInactiveBy?: string;
   publishedAt: string;
+  publishedBy?: string;
+  publishedByName?: string;
+  publishedRecordedAt?: string;
   routeStartedAt: string;
   removedAt?: string;
   removedBy?: string;
@@ -2289,6 +2304,9 @@ function normalizeActiveRouteItem(value: unknown): ActiveRouteItem | null {
     routeInactiveAt: typeof row.routeInactiveAt === "string" ? row.routeInactiveAt : undefined,
     routeInactiveBy: typeof row.routeInactiveBy === "string" ? row.routeInactiveBy : undefined,
     publishedAt,
+    publishedBy: typeof row.publishedBy === "string" ? row.publishedBy : undefined,
+    publishedByName: typeof row.publishedByName === "string" ? row.publishedByName : undefined,
+    publishedRecordedAt: typeof row.publishedRecordedAt === "string" ? row.publishedRecordedAt : undefined,
     routeStartedAt,
     removedAt: typeof row.removedAt === "string" ? row.removedAt : undefined,
     removedBy: typeof row.removedBy === "string" ? row.removedBy : undefined,

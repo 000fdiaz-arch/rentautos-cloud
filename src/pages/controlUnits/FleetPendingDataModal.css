@@ -1,0 +1,13 @@
+.fleet-pending-data-overlay { z-index: 1300; }
+.fleet-pending-data-modal { width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
+.fleet-pending-data-unit { display: block; margin-bottom: 4px; color: #536a66; font-size: .8rem; }
+.fleet-pending-data-modal .modal-header h2 { margin: 0; }
+.fleet-pending-data-modal .modal-body > p:first-child { margin-top: 0; color: #536a66; }
+.fleet-pending-data-count { padding: 10px 12px; border-radius: 10px; background: #f0fdfa; color: #0f766e; font-size: .85rem; }
+.fleet-pending-data-modal .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fleet-pending-data-modal .form-grid.fleet-unified-vehicle-fields > label { grid-column: auto; }
+.fleet-pending-data-actions { flex-shrink: 0; margin: 0; padding: 16px 24px; border-top: 1px solid #dce7e5; }
+@media (max-width: 600px) {
+  .fleet-pending-data-modal .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .fleet-pending-data-actions { padding: 14px; flex-wrap: wrap; }
+}
