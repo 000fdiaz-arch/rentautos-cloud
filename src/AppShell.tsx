@@ -1,3 +1,5 @@
+import { refreshCloudDailyRouteMinimums } from "./cloud/routeDailyMinimums";
+import { useDailyRouteMinimums } from "./app/useDailyRouteMinimums";
 import { useAccountManagementDraftBackup } from "./pages/receivablesV21/managementDraftBackup";
 import { flushMirrorStorage, readStorageValue, writeStorageValue } from "./storage/mirrorStorage";
 import { registerCloudRouteBankNotice as registerV2RouteBankNotice, loadCloudActiveRouteItem as loadV2ActiveRouteItem } from "./cloud/operationsCloudDataV2";
@@ -238,6 +240,7 @@ export default function AppShell({
   }, [canViewClients, canViewControlUnits, canViewPayments, canViewReceivables, canViewRouteSearch, canViewSettingsPage]);
   // Shared dataset mode: when a data owner is configured, all roles work on that same owner dataset.
   const cloudDataUserId = effectiveOwnerUserId ?? dataOwnerUserId ?? userId;
+  useDailyRouteMinimums(cloudDataUserId, canViewReceivables || canViewRouteSearch);
   useAccountManagementDraftBackup(cloudDataUserId, userId, isSupabaseOnlyMode && !isReadOnlyReceivables);
   const operatorRouteFilter = routeFilterForOperatorEmail(userEmail);
   const [page, setPage] = useState<AppPage>(() => {
@@ -815,6 +818,7 @@ export default function AppShell({
     if (!isAdmin || !canEditPayments || !canReportRoutePayments) {
       throw new Error("Solo el administrador con acceso a Pagos y Ruta puede confirmar pagos vistos en banca.");
     }
+    if (cloudDataUserId) await refreshCloudDailyRouteMinimums(cloudDataUserId);
     return confirmRouteBankReport(input.reportId);
   }
 

@@ -1,3 +1,4 @@
+import { refreshCloudDailyRouteMinimums } from "./routeDailyMinimums";
 import type {
   Client,
   OtherChargesRetentionCheckpoint,
@@ -887,6 +888,8 @@ export async function registerCloudPaymentDeltas(
   const groups = buildPaymentDeltaGroups(previousClients, nextClients, previousPayments, nextPayments);
   if (groups.length === 0) return;
 
+  if (groups.some(group => group.nextClient.frequency === "daily")) await refreshCloudDailyRouteMinimums(userId);
+
   const rpcGroups = groups.map((group) => ({
     clientId: group.clientId,
     expectedBalanceBefore: group.payments[0]?.balanceBefore ?? group.previousClient.balance,
@@ -933,6 +936,7 @@ export async function registerCloudPaymentWithReceipt(
   nextClient: Client,
   payment: Payment
 ): Promise<{ client: Client; payment: Payment }> {
+  if (nextClient.frequency === "daily") await refreshCloudDailyRouteMinimums(userId, payment.clientId);
   const { data } = await withCloudRetry(async () => {
     const result = await getCloudClient().rpc("register_client_payment_with_receipt", {
       p_owner_user_id: userId,
@@ -963,6 +967,8 @@ export async function registerCloudPaymentGroupsWithReceipts(
 ): Promise<{ clients: Client[]; payments: Payment[] }> {
   const groups = buildPaymentDeltaGroups(previousClients, nextClients, previousPayments, nextPayments);
   if (groups.length === 0) return { clients: [], payments: [] };
+
+  if (groups.some(group => group.nextClient.frequency === "daily")) await refreshCloudDailyRouteMinimums(userId);
 
   const rpcGroups = groups.map((group) => ({
     clientId: group.clientId,

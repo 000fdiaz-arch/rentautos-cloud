@@ -1246,6 +1246,8 @@ export default function ReceivablesPage({
 
     const releasedClientIds = new Set<string>();
     for (const [clientId, record] of routeEntries) {
+      // Daily requests are reconciled against closing charges on the server.
+      if (clients.some(client => client.id === clientId && client.frequency === "daily")) continue;
       const publishedItem = activeRouteItems.find(item => item.clientId === clientId);
       if (publishedItem?.removedAt) continue;
       const releaseAmount = publishedItem?.releaseAmount ?? record.routeReleaseAmount ?? 0;
@@ -1277,7 +1279,7 @@ export default function ReceivablesPage({
         }
       }
     }
-  }, [collectionStatusByClient, dataOwnerUserId, payments, activeRouteItems, activeRouteLoading, activeRouteError]);
+  }, [collectionStatusByClient, dataOwnerUserId, payments, activeRouteItems, activeRouteLoading, activeRouteError, clients]);
 
   const filteredRows = useMemo(() => filterReceivableRows(baseRows, filters), [baseRows, filters]);
   const whatsAppGroupRowsByClient = useMemo(() => {

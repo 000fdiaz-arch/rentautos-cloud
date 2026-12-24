@@ -1,3 +1,4 @@
+import { refreshCloudDailyRouteMinimums } from "./routeDailyMinimums";
 import type { BankRule, Client, LateFeeSettings, LeadEvaluation, ManualBankAssignmentAudit, OtherChargesRetentionByClient, PaymentPromise } from "../types";
 import { dedupeLoad, getCloudClient, PAGE_SIZE, withCloudRetry, type DataRow, type SingletonDataRow } from "./cloudClient";
 import { loadControlUnitsSnapshot } from "./controlUnitsSnapshot";
@@ -2359,6 +2360,7 @@ export async function loadCloudActiveRouteItems(userId: string): Promise<ActiveR
 }
 
 async function loadCloudActiveRouteItemsUncached(userId: string): Promise<ActiveRouteItem[]> {
+  await refreshCloudDailyRouteMinimums(userId);
   const client = getCloudClient();
   const { data, error } = await client
     .from("active_route_items_cloud")
@@ -2371,6 +2373,7 @@ async function loadCloudActiveRouteItemsUncached(userId: string): Promise<Active
 }
 
 export async function loadCloudActiveRouteItem(userId: string, clientId: string): Promise<ActiveRouteItem | null> {
+  await refreshCloudDailyRouteMinimums(userId, clientId);
   const { data, error } = await getCloudClient()
     .from("active_route_items_cloud")
     .select("client_id,data,in_custody,custody_since,custody_changed_at")

@@ -37,6 +37,7 @@ try {
         body: `<style>${css}</style><div id="root"></div><script>${js.replaceAll('</script', '<\\/script')}</script>`});
       if (url.hostname !== 'route-tests.invalid') return route.abort();
       if (url.pathname.endsWith('/rpc/cxc_v2_refresh_payment_observations')) return route.fulfill({status: 204});
+      if (url.pathname.endsWith('/rpc/refresh_daily_route_minimums')) return route.fulfill({json: 0});
       if (request.method() !== 'GET') { writes.push(url.pathname); return route.abort(); }
       if (url.pathname.endsWith('/active_route_items_cloud')) return route.fulfill({json: [{client_id: 'd19', data: item, in_custody: false}]});
       if (url.pathname.endsWith('/route_payment_reports') || url.pathname.endsWith('/cxc_v2_route_payment_reports')) return route.fulfill({json:
