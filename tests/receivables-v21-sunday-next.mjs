@@ -22,7 +22,7 @@ try{
  for(const [index,actor]of ['ambar','jose','yomira'].entries()){
   const context=await browser.newContext({viewport:{width:1366,height:844},timezoneId:'America/Panama'});contexts.push(context);await harness.attach(context);
   const page=await context.newPage();pages.push(page);page.setDefaultTimeout(12_000);await page.clock.install({time:new Date('2026-12-20T15:00:00Z')});
-  await page.goto('http://127.0.0.1:5174/draft-test?actor='+actor);await page.getByRole('button',{name:'Domingo',exact:true}).click();
+  await page.goto('http://127.0.0.1:5174/draft-test?actor='+actor);await page.getByRole('button',{name:'Gestionar toda la cartera',exact:true}).click();
   if(index===0){await page.getByRole('button',{name:/^Contacto por la mañana:/}).click();await navigate(page,'B04');}
   else {await page.getByRole('searchbox',{name:'Buscar unidad o cliente',exact:true}).fill(index===1?'B05':'B06');await page.getByRole('button',{name:'Buscar',exact:true}).click();await waitUnit(page,index===1?'B05':'B06');}
   await claim(page,['B04','B05','B06'][index]);
@@ -53,13 +53,16 @@ try{
  await ambar.getByText('No hay otro auto disponible: los siguientes están reservados.',{exact:true}).waitFor();assert.equal(await unit(ambar),'B06');assert.equal(state.leases.has('B06'),false);
  await panel(yomira,'B08').getByRole('button',{name:'Liberar auto',exact:true}).click();
  await ambar.getByRole('button',{name:'Buscar siguiente disponible',exact:true}).click();await waitUnit(ambar,'B08');await panel(ambar,'B08').getByText('Estás trabajando B08',{exact:true}).waitFor();
- // Completing both operational review checks uses the same safe Sunday handoff.
+ // Completing all required operational review checks uses the same safe handoff.
  await panel(ambar,'B08').getByRole('button',{name:'Liberar auto',exact:true}).click();await navigate(ambar,'B03');await claim(ambar,'B03');await prepare(ambar,'B03');
  state.holdManagement=true;await ambar.getByRole('checkbox',{name:'GPS revisado de B03',exact:true}).click();await ambar.clock.runFor(900);await poll(()=>state.heldManagement.length===1);
  const respond=async()=>{const h=state.heldManagement.shift();for(const[id,value]of Object.entries(h.p.next))if(JSON.stringify(value)!==JSON.stringify(h.p.previous[id]))state.records[id]=value;await h.route.fulfill({json:Object.fromEntries(Object.keys(h.p.next).map(id=>[id,state.records[id]??null]))});};
  await respond();await ambar.clock.runFor(500);assert.equal(await unit(ambar),'B03','Partial review cannot advance');
  await ambar.getByRole('checkbox',{name:'Sin grupo de facturación de B03',exact:true}).click();await ambar.clock.runFor(900);await poll(()=>state.heldManagement.length===1);
- assert.equal(await unit(ambar),'B03');state.holdManagement=false;await respond();await waitUnit(ambar,'B08');
+ assert.equal(await unit(ambar),'B03');await respond();await ambar.clock.runFor(500);
+ assert.equal(await unit(ambar),'B03','Workshop confirmation is still required');
+ await ambar.getByRole('checkbox',{name:'Confirmo que el auto B03 está en el taller',exact:true}).click();await ambar.clock.runFor(900);await poll(()=>state.heldManagement.length===1);
+ state.holdManagement=false;await respond();await waitUnit(ambar,'B08');
  await ambar.setViewportSize({width:390,height:844});assert.equal(await ambar.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
  fs.mkdirSync('artifacts',{recursive:true});await ambar.screenshot({path:'artifacts/sunday-next-mobile.png',fullPage:true});
  // A late handoff must not move a collector who has changed the search.

@@ -18,7 +18,7 @@ const clients=['A01','B01','C01','D01','E01','T01'].map((unitId,i)=>({id:unitId,
  status:'activo',rentAmount:100,frequency:'monthly',installmentsAgreed:12,installmentsIssued:6,installmentsPaid:5,
  installmentsRemaining:7,balance:0,advanceBalance:0,savings:0,otherCharges:[],createdAt:'2026-01-01T12:00:00Z'}));
 function App(){const[actor,setActor]=useState(${JSON.stringify(ambar)});
-window.fixture={setActor};return <div className='cxc-v21-production'><Page clients={clients} payments={[]} routePermissions={actor}
+window.fixture={setActor};return <div className='cxc-v21-production'><Page clients={clients} payments={[]} routePermissions={actor} readOnly={actor.readOnly??false}
 lateFeeSettings={{active:false,dailyAmount:0,chargeLabel:'Mora',selectedUnits:[]}} streetManagementData={{}}
 onStreetManagementPersist={()=>true}/></div>}
 createRoot(document.getElementById('root')).render(<App/>);`;
@@ -42,9 +42,9 @@ try {
     localStorage.setItem("rentautos.cxc-v21.collector-portfolios.v1:local", JSON.stringify({ data: config, revision: 1 }));
   }, config);
   await page.goto("http://127.0.0.1:5174/sunday");
-  const sunday = () => page.getByRole("button", { name: "Domingo", exact: true });
+  const sunday = () => page.getByRole("button", { name: "Gestionar toda la cartera", exact: true });
   await sunday().waitFor();
-  assert.equal(await sunday().isDisabled(), true, "Still Saturday in Panama despite Sunday in Tokyo/UTC");
+  assert.equal(await sunday().isDisabled(), false, "Available on Saturday in Panama");
   await page.clock.runFor(1_100);
   await page.waitForFunction(() => !document.querySelector('.ar-sunday-access button').disabled);
   await sunday().click();
@@ -81,15 +81,13 @@ try {
     if (await clear.count()) await clear.click();
     await page.getByRole("button", { name: "Ver todas", exact: true }).click();
     const nav = page.getByRole("navigation", { name: "Navegación de unidades" });
-    const previous = nav.getByRole("button", { name: "Anterior", exact: true });
-    while (await previous.isEnabled()) await previous.click();
+    assert.match(await nav.innerText(), /de 6/);
     const seen = [];
-    for (let index = 0; index < 6; index++) {
-      if (index) await nav.getByRole("button", { name: "Siguiente", exact: true }).click();
+    for (const unit of ["A01", "B01", "C01", "D01", "E01", "T01"]) {
+      await search(unit);
       seen.push((await page.locator(".ar-essential-unit").innerText()).trim());
     }
     assert.deepEqual(seen, ["A01", "B01", "C01", "D01", "E01", "T01"], `${collector.name} can traverse every group`);
-    assert.equal(await nav.getByRole("button", { name: "Siguiente", exact: true }).isDisabled(), true);
   }
   await page.evaluate(actor => window.fixture.setActor(actor), jose);
   if (await sunday().getAttribute("aria-pressed") !== "true") await sunday().click();
@@ -99,25 +97,30 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
   fs.mkdirSync("artifacts", { recursive: true });
   await page.screenshot({ path: "artifacts/cxc-domingo-mobile.png", fullPage: true });
-  // Expire an open workspace exactly when Panama changes to Monday.
+  // Changing days and reloading retain the explicit full-portfolio choice.
   await page.clock.setSystemTime(new Date("2026-12-21T04:59:59Z"));
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await page.clock.runFor(1_100);
-  await page.waitForFunction(() => document.querySelector('.ar-sunday-access button')?.disabled === true);
-  await page.getByText("José · B, D", { exact: true }).waitFor();
-  assert.equal(await sunday().getAttribute("aria-pressed"), "false");
-  assert.equal(await page.getByRole("button", { name: "Volver a mi cartera", exact: true }).count(), 0);
-  await page.reload();
-  await sunday().waitFor();
-  assert.equal(await sunday().isDisabled(), true);
+  assert.equal(await sunday().isDisabled(), false);
+  assert.equal(await sunday().getAttribute("aria-pressed"), "true");
+  await page.reload();await sunday().waitFor();
+  assert.equal(await sunday().getAttribute("aria-pressed"), "true");
   await page.evaluate(() => window.fixture.setActor({ isAdmin: true, currentUserId: "admin-fixture" }));
   await page.getByRole("button", { name: "Todos", exact: true }).waitFor();
-  assert.equal(await sunday().isDisabled(), true, "Sunday entry is closed for ADMIN too");
-  await page.evaluate(actor => window.fixture.setActor(actor), jose);
-  await page.clock.setSystemTime(new Date("2026-12-27T15:00:00Z"));
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await page.waitForFunction(() => !document.querySelector('.ar-sunday-access button').disabled);
-  assert.equal(await sunday().getAttribute("aria-pressed"), "false", "A later Sunday needs a new explicit selection");
+  assert.equal(await sunday().isDisabled(), false);
+  await page.evaluate(() => window.fixture.setActor({ isAdmin: false, currentUserId: "unassigned-editor" }));
+  await page.getByText("No tienes una cartera asignada", { exact: true }).waitFor();
+  await sunday().click();await search("T01");
+  assert.equal(await page.getByRole("button", { name: "Volver a mi cartera", exact: true }).count(), 0);
+  await page.reload();
+  // An assigned readonly account cannot use a previously saved full-portfolio choice.
+  await page.evaluate(actor => window.fixture.setActor({...actor,readOnly:true}), jose);
+  await page.getByText("José · B, D", { exact: true }).waitFor();
+  assert.equal(await sunday().isDisabled(), true);
+  assert.equal(await sunday().getAttribute("aria-pressed"), "false");
+  await page.evaluate(() => window.fixture.setActor({ isAdmin: false, currentUserId: "unassigned-readonly", readOnly:true }));
+  await page.getByText("No tienes una cartera asignada", { exact: true }).waitFor();
+  assert.equal(await sunday().count(), 0);
   assert.deepEqual(errors, []); assert.deepEqual(requests, []);
-  console.log("PASS Domingo: Ambar, José and Yomira each traverse all six groups; reload, exit, mobile, Panama midnight, ADMIN weekday lock and later Sunday; no external requests.");
+  console.log("PASS full portfolio UI: every group, assigned and unassigned editors, readonly, reload, exit, mobile, Saturday and Panama midnight persistence; no external requests.");
 } finally { await browser.close(); }

@@ -1,5 +1,8 @@
 # Acceso Domingo en Cuentas por cobrar
 
+> Documento histórico. El acceso vigente se describe en
+> [Gestionar toda la cartera](cxc-gestionar-toda-la-cartera.md).
+
 El botón **Domingo** permite a los cobradores asignados trabajar todos los autos
 en el mismo listado, usando las gestiones, checks y pagos compartidos existentes.
 La cartera habitual se recupera con **Volver a mi cartera** o automáticamente

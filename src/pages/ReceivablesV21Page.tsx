@@ -25,7 +25,7 @@ import { useCollectorPortfolios } from "./receivablesV21/useCollectorPortfolios"
 import { CollectorPortfolioManager } from "./receivablesV21/CollectorPortfolioManager";
 import { CollectorPortfolioInventory, type PortfolioEditorState } from "./receivablesV21/CollectorPortfolioInventory";
 import { CollectorPortfolioHeader } from "./receivablesV21/CollectorPortfolioHeader";
-import { isSundayDate, useCollectionBusinessDate } from "./receivablesV21/sundayAccess";
+import { useCollectionBusinessDate } from "./receivablesV21/sundayAccess";
 import { useSundayUnitReservation } from "./receivablesV21/SundayUnitReservations";
 import { RoutePaymentReviewGate } from "./receivablesV21/RoutePaymentReviewGate";
 import { useRoutePaymentReviews } from "./receivablesV21/useRoutePaymentReviews";
@@ -503,14 +503,14 @@ export default function ReceivablesV21Page(props: Props) {
   const [preview, setPreview] = useState(() => ({ key: previewKey, scope: readReceivablesViewValue(previewKey) }));
   const previewScope = preview.key === previewKey && typeof preview.scope === "string" ? preview.scope : "all";
   const assigned = portfolioForUser(routePermissions?.currentUserId, routePermissions?.currentUserEmail, portfolioConfig);
-  const sundayKey = `cxc.v21.sunday:${JSON.stringify([props.dataOwnerUserId ?? "local", identity])}`;
-  const [sundaySelection, setSundaySelection] = useState(() => ({ key: sundayKey, date: readReceivablesViewValue(sundayKey) }));
-  const sundayAvailable = isSundayDate(businessDate) && (isAdmin || Boolean(assigned));
-  const sundayActive = sundayAvailable && sundaySelection.key === sundayKey && sundaySelection.date === businessDate;
+  const sundayKey = `cxc.v21.full-portfolio:${JSON.stringify([props.dataOwnerUserId ?? "local", identity])}`;
+  const [sundaySelection, setSundaySelection] = useState(() => ({ key: sundayKey, active: readReceivablesViewValue(sundayKey) === true }));
+  const sundayAvailable = !props.readOnly;
+  const sundayActive = sundayAvailable && sundaySelection.key === sundayKey && sundaySelection.active;
   const changeSunday = (active: boolean) => {
-    const date = active && isSundayDate(getBusinessDateKey()) && (isAdmin || assigned) ? getBusinessDateKey() : null;
-    writeReceivablesViewValue(sundayKey, date);
-    setSundaySelection({ key: sundayKey, date });
+    const enabled = active && sundayAvailable;
+    writeReceivablesViewValue(sundayKey, enabled);
+    setSundaySelection({ key: sundayKey, active: enabled });
   };
   const previewExists = previewScope === "all" || portfolioConfig.collectors.some(row => row.id === previewScope);
   const scope = sundayActive ? "all" : isAdmin ? previewExists ? previewScope : "all" : assigned;
@@ -535,17 +535,18 @@ export default function ReceivablesV21Page(props: Props) {
   </section>;
   if (!scope) return <section className="panel ar-ledger-panel ar-ledger-panel--essential" aria-label="Cuentas por cobrar">
     <div className="ar-empty-results" role="status"><strong>No tienes una cartera asignada</strong><span>Solicita al administrador que revise la asignación de tu usuario.</span></div>
+    {sundayAvailable ? <div className="ar-sunday-access"><button type="button" onClick={() => changeSunday(true)}>Gestionar toda la cartera</button></div> : null}
   </section>;
   return <RoutePaymentReviewGate owner={props.dataOwnerUserId} identity={reviewIdentity} scope={scope} config={portfolioConfig} admin={isAdmin} readOnly={props.readOnly} reviewRead={reviewRead}>
     <ReceivablesNavigationGate key={`${identity}:${props.dataOwnerUserId ?? "local"}:${scope}`} owner={props.dataOwnerUserId} actor={routePermissions?.currentUserId} email={routePermissions?.currentUserEmail} portfolio={scope}>
     <PortfolioReceivablesV21Page key={`${identity}:${props.dataOwnerUserId ?? "local"}:${scope}:${portfolios.revision}:${sundayActive}`} {...props}
     clients={clients} payments={payments} portfolioScope={scope} portfolioConfig={portfolioConfig} portfolioRevision={portfolios.revision} onOrganizePortfolios={canOrganize ? () => setOrganizing({ status: "loading", groups: [], attempt: 0 }) : undefined}
     defaultContactFilter={sundayActive ? "all" : "morning"}
-    sundayControl={<div className="ar-sunday-access" role="group" aria-label="Acceso de domingo">
+    sundayControl={<div className="ar-sunday-access" role="group" aria-label="Gestión de toda la cartera">
       <button type="button" aria-pressed={sundayActive} disabled={!sundayAvailable} onClick={() => changeSunday(!sundayActive)}
-        title={sundayAvailable ? "Trabajar todos los autos sin dividir por carteras" : "Disponible solo los domingos, según la hora de Panamá"}>Domingo</button>
-      <span>{sundayActive ? "Todos los autos · Sin división por carteras" : "Solo los domingos"}</span>
-      {sundayActive ? <button type="button" onClick={() => changeSunday(false)}>{isAdmin ? "Volver a carteras" : "Volver a mi cartera"}</button> : null}
+        title={sundayAvailable ? "Trabajar todos los autos sin dividir por carteras" : "Requiere permiso de editar cuentas por cobrar"}>Gestionar toda la cartera</button>
+      <span>{sundayActive ? "Todos los autos · Sin división por carteras" : "Disponible todos los días"}</span>
+      {sundayActive && (isAdmin || assigned) ? <button type="button" onClick={() => changeSunday(false)}>{isAdmin ? "Volver a carteras" : "Volver a mi cartera"}</button> : null}
     </div>}
     onPortfolioChange={value => { changeSunday(false); writeReceivablesViewValue(previewKey, value); setPreview({ key: previewKey, scope: value }); }} />
     </ReceivablesNavigationGate>
@@ -1455,7 +1456,7 @@ function PortfolioReceivablesV21Page({
     const row = baseRows.find(item => item.id === clientId);
     if (row && sundayReservation.owns(row.unitId)) return true;
     const holder = row ? sundayReservation.forUnit(row.unitId) : undefined;
-    setCollectionCutMessage(holder ? holder.collector_name + " está trabajando este auto. Puedes consultar otro." : "Reserva el auto antes de registrar la gestión de domingo.");
+    setCollectionCutMessage(holder ? holder.collector_name + " está trabajando este auto. Puedes consultar otro." : "Reserva el auto antes de registrar la gestión.");
     return false;
   }
 

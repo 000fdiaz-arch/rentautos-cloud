@@ -12,8 +12,8 @@ try{
  for(const actor of ['ambar','jose','yomira']){
   const context=await browser.newContext({viewport:{width:1366,height:844},timezoneId:'America/Panama'});contexts.push(context);await harness.attach(context);
   const page=await context.newPage();pages.push(page);page.setDefaultTimeout(12_000);
-  await page.clock.install({time:new Date('2026-12-20T15:00:00Z')});await page.goto('http://127.0.0.1:5174/draft-test?actor='+actor);
-  await page.getByRole('button',{name:'Domingo',exact:true}).click();await search(page,'B04');
+  await page.clock.install({time:new Date('2026-12-21T15:00:00Z')});await page.goto('http://127.0.0.1:5174/draft-test?actor='+actor);
+  await page.getByRole('button',{name:'Gestionar toda la cartera',exact:true}).click();await search(page,'B04');
   await panel(page).getByRole('button',{name:'Reservar y trabajar',exact:true}).waitFor();assert.equal(await note(page).isDisabled(),true);
  }
  await panel(pages[0]).getByRole('button',{name:'Reservar y trabajar',exact:true}).click();

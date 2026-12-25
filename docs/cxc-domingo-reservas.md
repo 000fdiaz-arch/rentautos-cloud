@@ -1,5 +1,8 @@
 # Reservas de autos para la gestión de domingo
 
+> Documento histórico. Las reservas ahora se aplican todos los días; véase
+> [Gestionar toda la cartera](cxc-gestionar-toda-la-cartera.md).
+
 Ambar, José y Yomira pueden consultar todos los autos. Para editar una ficha
 el domingo deben pulsar **Reservar y trabajar**. Los otros dos ven el nombre
 del cobrador y los campos bloqueados; pueden consultar o pasar a otro auto.

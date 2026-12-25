@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { supabase } from "../../lib/supabase";
 import { useManagementActivity } from "./ManagementActivityGuard";
-import { isSundayDate, useCollectionBusinessDate } from "./sundayAccess";
 import { advanceSundayReservation, readSundayReservations, sundayUnitKey, updateSundayReservation, type SundayReservation } from "./sundayReservationData";
 import "./sundayReservations.css";
 
@@ -19,8 +18,7 @@ const textError = (error: unknown) => (error as { message?: string })?.message |
 
 export function SundayUnitReservations({ owner, actor, portfolio, children }: { owner: string; actor: string; portfolio: string; children: ReactNode }) {
   const activity = useManagementActivity();
-  const day = useCollectionBusinessDate();
-  const enabled = isSundayDate(day) && Boolean(supabase && activity);
+  const enabled = Boolean(supabase && activity);
   const [state, setState] = useState<{ ready: boolean; working: boolean; advancing: boolean; message: string; rows: SundayReservation[] }>({ ready: false, working: false, advancing: false, message: "", rows: [] });
   const [target, setTarget] = useState<Target>(null);
   const targetRef = useRef(target); targetRef.current = target;
@@ -167,7 +165,7 @@ export function SundayReservationPanel({ unit }: { unit: string }) {
   const held = reservation.forUnit(unit), owned = reservation.owns(unit);
   return <section className={`ar-sunday-reservation ${owned ? "is-owned" : held ? "is-held" : ""}`} aria-label={`Reserva de ${unit}`} data-cxc-reservation-controls>
     <div role="status" aria-live="polite"><strong>{reservation.advancing ? "Buscando el siguiente auto disponible…" : owned ? `Estás trabajando ${unit}` : held ? `${held.collector_name} está trabajando ${unit}` : reservation.ready ? `${unit} disponible para trabajar` : "Comprobando la reserva…"}</strong>
-      <p>{owned ? "Los demás cobradores pueden consultar el auto, pero no gestionarlo mientras lo tengas reservado." : held ? "Este auto está bloqueado para edición. Puedes pasar a otro auto." : "Reserva el auto para registrar la gestión de domingo."}</p>
+      <p>{owned ? "Los demás cobradores pueden consultar el auto, pero no gestionarlo mientras lo tengas reservado." : held ? "Este auto está bloqueado para edición. Puedes pasar a otro auto." : "Reserva el auto para registrar la gestión."}</p>
       {reservation.message ? <p className="error-text">{reservation.message}</p> : null}</div>
     {owned ? <button type="button" onClick={() => void reservation.release()} disabled={reservation.working || reservation.target?.busy}>{reservation.target?.busy ? "Esperando a guardar…" : "Liberar auto"}</button>
       : !held || !reservation.ready ? <button type="button" onClick={() => void reservation.claim()} disabled={reservation.working}>{reservation.working ? "Reservando…" : reservation.message ? "Reintentar reserva" : "Reservar y trabajar"}</button> : null}
