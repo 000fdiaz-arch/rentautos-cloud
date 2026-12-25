@@ -24,6 +24,9 @@ export function buildCloudErrorMessage(
   options?: { includeRawFallback?: boolean }
 ): string {
   const parts = errorParts(error);
+  if (parts.normalized.includes("other_charges_retention_checkpoint_changed")) {
+    return `${baseMessage} El ultimo abono de Otros cargos cambio o no se cargo completo. Actualiza la pantalla y vuelve a registrar el pago.`;
+  }
   if (parts.normalized.includes("payments_cloud_user_receipt_number_uq") || parts.normalized.includes("receiptnumber")) {
     return `${baseMessage} El numero de recibo ya existe en Supabase; ejecuta la migracion 15-receipt-sequence-resync.sql y vuelve a intentar.`;
   }

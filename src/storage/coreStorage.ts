@@ -461,7 +461,10 @@ function normalizePayment(item: unknown): Payment | null {
               baseAmount: parseNonNegativeNumber(event.baseAmount),
               cyclesElapsed: parseNonNegativeInteger(event.cyclesElapsed),
               calculatedAmount: parseNonNegativeNumber(event.calculatedAmount),
-              appliedAmount: parseNonNegativeNumber(event.appliedAmount)
+              appliedAmount: parseNonNegativeNumber(event.appliedAmount),
+              ...(event.checkpointPaymentId === null || typeof event.checkpointPaymentId === "string"
+                ? { checkpointPaymentId: event.checkpointPaymentId }
+                : {})
             };
           })()
         : undefined,

@@ -34,6 +34,7 @@ import {
   loadCloudLeadEvaluations,
   loadCloudManualAssignmentAudit,
   loadCloudOtherChargesRetention,
+  loadCloudOtherChargesRetentionCheckpoint,
   loadCloudPayments,
   loadCloudActiveRouteItems,
   loadCloudActiveRouteItem,
@@ -727,14 +728,17 @@ export default function AppShell({
       throw new Error(otherChargesRetentionCheckpointsError || "Espera mientras se comprueba el ultimo descuento de Otros cargos.");
     }
     const localClient = clients.find((candidate) => candidate.id === input.clientId);
-    const [client, routeRetentionByClient] = cloudDataUserId
+    const [client, routeRetentionByClient, routeRetentionCheckpoint] = cloudDataUserId
       ? await Promise.all([
           loadCloudClient(cloudDataUserId, input.clientId),
           input.method === "cash"
             ? loadCloudOtherChargesRetention(cloudDataUserId).then((settings) => settings ?? {})
-            : Promise.resolve(otherChargesRetentionByClient)
+            : Promise.resolve(otherChargesRetentionByClient),
+          input.method === "cash"
+            ? loadCloudOtherChargesRetentionCheckpoint(cloudDataUserId, input.clientId)
+            : Promise.resolve(undefined)
         ])
-      : [localClient, otherChargesRetentionByClient];
+      : [localClient, otherChargesRetentionByClient, otherChargesRetentionCheckpointsByClient[input.clientId]];
     if (!client) throw new Error("No se encontro el cliente de esta ruta.");
     if (input.outsideRoute && (client.status !== "activo" || client.archivedAt)) {
       throw new Error("El cliente ya no está activo. Actualiza antes de cobrar.");
@@ -786,7 +790,7 @@ export default function AppShell({
       },
       manualOtherChargesInput: {},
       retentionByClient: routeRetentionByClient,
-      retentionCheckpoint: otherChargesRetentionCheckpointsByClient[client.id],
+      retentionCheckpoint: routeRetentionCheckpoint,
       lateFeeSettings,
       operationalDateKey,
       overrideForcedOtherCharges: false,

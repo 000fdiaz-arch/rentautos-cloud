@@ -65,7 +65,10 @@ function normalizeOtherChargesRetentionEvent(value: unknown): OtherChargesRetent
     baseAmount,
     cyclesElapsed,
     calculatedAmount,
-    appliedAmount
+    appliedAmount,
+    ...(raw.checkpointPaymentId === null || typeof raw.checkpointPaymentId === "string"
+      ? { checkpointPaymentId: raw.checkpointPaymentId }
+      : {})
   };
 }
 
@@ -89,17 +92,48 @@ export function otherChargesRetentionCheckpointFromRow(value: unknown): OtherCha
 export async function loadCloudOtherChargesRetentionCheckpoints(
   userId: string
 ): Promise<OtherChargesRetentionCheckpointsByClient> {
+  const checkpoints: OtherChargesRetentionCheckpointsByClient = {};
+  let afterClientId: string | undefined;
+  for (;;) {
+    let query = getCloudClient()
+      .from("other_charges_retention_checkpoints_cloud")
+      .select("client_id,payment_id,date_applied,payment_created_at,retention_event")
+      .eq("user_id", userId)
+      .order("client_id", { ascending: true })
+      .limit(PAGE_SIZE);
+    if (afterClientId) query = query.gt("client_id", afterClientId);
+    const { data, error } = await query;
+    if (error) throw error;
+    if (!data?.length) return checkpoints;
+    for (const row of data) {
+      const checkpoint = otherChargesRetentionCheckpointFromRow(row);
+      if (checkpoint) checkpoints[checkpoint.clientId] = checkpoint;
+    }
+    // Continue even if the API caps a page below PAGE_SIZE. Only an empty page
+    // proves that every client's checkpoint was loaded.
+    const lastClientId = data[data.length - 1].client_id;
+    if (typeof lastClientId !== "string" || (afterClientId && lastClientId <= afterClientId)) {
+      throw new Error("No se pudo completar la consulta de abonos de Otros cargos.");
+    }
+    afterClientId = lastClientId;
+  }
+}
+
+export async function loadCloudOtherChargesRetentionCheckpoint(
+  userId: string,
+  clientId: string
+): Promise<OtherChargesRetentionCheckpoint | undefined> {
   const { data, error } = await getCloudClient()
     .from("other_charges_retention_checkpoints_cloud")
     .select("client_id,payment_id,date_applied,payment_created_at,retention_event")
-    .eq("user_id", userId);
+    .eq("user_id", userId)
+    .eq("client_id", clientId)
+    .maybeSingle();
   if (error) throw error;
-  const checkpoints: OtherChargesRetentionCheckpointsByClient = {};
-  for (const row of data ?? []) {
-    const checkpoint = otherChargesRetentionCheckpointFromRow(row);
-    if (checkpoint) checkpoints[checkpoint.clientId] = checkpoint;
-  }
-  return checkpoints;
+  if (!data) return undefined;
+  const checkpoint = otherChargesRetentionCheckpointFromRow(data);
+  if (!checkpoint) throw new Error("No se pudo comprobar el ultimo abono de Otros cargos.");
+  return checkpoint;
 }
 
 function normalizeCloudFolioToken(value: string): string {

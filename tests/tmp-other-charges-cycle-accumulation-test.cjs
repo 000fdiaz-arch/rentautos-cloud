@@ -96,7 +96,8 @@ try {
     baseAmount: 5,
     cyclesElapsed: 4,
     calculatedAmount: 20,
-    appliedAmount: 20
+    appliedAmount: 20,
+    checkpointPaymentId: null
   });
 
   const partialAutomatic = rules.computeManualPaymentAllocation(client, 10, {}, weekly, [], "2026-10-05");

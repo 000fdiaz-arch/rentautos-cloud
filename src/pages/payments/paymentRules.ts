@@ -314,6 +314,7 @@ export type ConfiguredRetentionCalculation = {
   amount: number;
   cyclesElapsed: number;
   checkpointDateKey: string | null;
+  checkpointPaymentId?: string;
 };
 
 export function computeConfiguredRetentionCalculation(
@@ -353,7 +354,8 @@ export function computeConfiguredRetentionCalculation(
   return {
     amount: roundMoney(config.amount * cyclesElapsed + previousUnpaidRetention),
     cyclesElapsed,
-    checkpointDateKey
+    checkpointDateKey,
+    checkpointPaymentId: checkpointPayment?.paymentId
   };
 }
 
@@ -662,7 +664,8 @@ export function computeEffectiveOtherChargesAllocation(
       baseAmount: config.amount,
       cyclesElapsed: calculation.cyclesElapsed,
       calculatedAmount: collectibleRetention,
-      appliedAmount: totalOtherCharges
+      appliedAmount: totalOtherCharges,
+      checkpointPaymentId: calculation.checkpointPaymentId ?? null
     } : undefined
   };
 }

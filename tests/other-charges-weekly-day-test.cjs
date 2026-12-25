@@ -12,9 +12,10 @@ require.extensions[".ts"] = (module, filename) => {
 
 const rules = require("../src/pages/payments/paymentRules.ts");
 const storage = require("../src/storage/operationalStorage.ts");
+const { writeStorageValue } = require("../src/storage/mirrorStorage.ts");
 const { OTHER_CHARGES_WEEKDAYS } = require("../src/otherChargesRetention.ts");
 const cache = new Map();
-global.localStorage = { getItem: (key) => cache.get(key) ?? null, setItem: (key, value) => cache.set(key, value) };
+global.localStorage = { getItem: (key) => cache.get(key) ?? null, setItem: (key, value) => cache.set(key, value), removeItem: (key) => cache.delete(key) };
 
 const client = {
   id: "t22", unitId: "T22", name: "Cliente", frequency: "daily", rentAmount: 33,
@@ -40,7 +41,7 @@ for (const day of OTHER_CHARGES_WEEKDAYS) {
 storage.saveOtherChargesRetentionByClient({ t22: { ...settings.t22, weeklyChargeDay: "invalid" } });
 assert.deepEqual(storage.loadOtherChargesRetentionByClient(), { t22: { amount: 25, cycle: "weekly" } });
 assert.equal(rules.getConfiguredOtherChargesRetentionConfig(client, storage.loadOtherChargesRetentionByClient()).weeklyChargeDay, "monday");
-cache.set("cobrapp.settings.other_charges_retention.v1", JSON.stringify({ legacy: 8 }));
+writeStorageValue("cobrapp.settings.other_charges_retention.v1", JSON.stringify({ legacy: 8 }));
 assert.deepEqual(storage.loadOtherChargesRetentionByClient(), { legacy: { amount: 8, cycle: "daily" } });
 
 assert.equal(rules.computeConfiguredRetentionForPayment(client, settings, [], "2026-11-21", checkpoint), 0);

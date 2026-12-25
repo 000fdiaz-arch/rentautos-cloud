@@ -26,6 +26,10 @@ function errorParts(error: unknown): {
 export function getPaymentSaveErrorMessage(error: unknown): string {
   const { code, message, details, hint, normalized } = errorParts(error);
 
+  if (normalized.includes("other_charges_retention_checkpoint_changed")) {
+    return "El ultimo abono de Otros cargos cambio o no se cargo completo. Actualiza la pantalla y vuelve a registrar el pago.";
+  }
+
   if (
     normalized.includes("payments_cloud_user_receipt_number_uq") ||
     normalized.includes("receiptnumber")

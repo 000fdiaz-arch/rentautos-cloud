@@ -252,6 +252,8 @@ export type OtherChargesRetentionEvent = {
   cyclesElapsed: number;
   calculatedAmount: number;
   appliedAmount: number;
+  /** Previous retention payment used to calculate this automatic allocation. */
+  checkpointPaymentId?: string | null;
 };
 
 export type OtherChargesRetentionCheckpoint = {
