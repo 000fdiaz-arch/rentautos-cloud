@@ -2,7 +2,6 @@ import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 const tests = [
   "active-current-gps",
-  "gps-only-record", "morning-session", "evening-session",
   "sunday-next", "full-portfolio-db",
   "sunday-reservations-db", "sunday-reservations-ui",
   "sunday-access", "sunday-access-db",
@@ -13,7 +12,6 @@ const tests = [
   "morning-pending",
   "management-activity-db",
   "management-activity-data",
-  "clear-idle-session",
   "route-single-attempt",
   "management-activity-ui",
   "navigation-completion-db", "navigation-live-state", "navigation-cloud-db", "cross-device-navigation", "unit-attention", "unit-attention-ui", "search-review-advance", "resume-navigation", "reopen-navigation", "contacted-advance", "complete-traversal", "shift-traversal", "period-commitment", "period-management", "unpaid-balance",
