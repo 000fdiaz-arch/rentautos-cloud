@@ -1,3 +1,4 @@
+import { createRouteManagementRetries, type RouteManagementRetryTarget } from "./receivablesV21/routeManagementRetry";
 import { createRoutePublicationRetries } from "./receivablesV21/routePublicationRetry";
 import "./receivablesV21/productionSnapshot.css";
 import type { RouteSearchPageProps } from "./RouteSearchLegacyPage";
@@ -667,6 +668,9 @@ function PortfolioReceivablesV21Page({
     autoRouteAttempted.current.delete(key);
     setAutoRouteRetry(value => value + 1);
   });
+  const routeManagementRetryAction = useRef<(target: RouteManagementRetryTarget) => boolean>(() => false);
+  const routeManagementRetries = useRef<ReturnType<typeof createRouteManagementRetries>>();
+  if (!routeManagementRetries.current) routeManagementRetries.current = createRouteManagementRetries(target => routeManagementRetryAction.current(target));
   const autoRouteBusy = useRef(false);
   const [isRouteExportMenuOpen, setIsRouteExportMenuOpen] = useState<boolean>(false);
   const [managementRouteDraft, setManagementRouteDraft] = useState<ManagementRouteDraft | null>(null);
@@ -951,6 +955,16 @@ function PortfolioReceivablesV21Page({
       const previousSnapshot = confirmedManagementRef.current;
       let appliedSnapshot = nextSnapshot;
       let publishedRoute: ActiveRouteItem | null = null;
+      const retryRevisions: Array<[string, string]> = Object.entries(nextSnapshot).flatMap(([id, record]) => {
+        const row = baseRowsForRoutePublicationRef.current.find(row => row.id === id);
+        if (!record.isRouteTagged || !hasRouteReleaseAmount(record) || !record.routeAssignment?.trim()
+          || stableEqual(previousSnapshot[id], record) || !row || !hasActiveOperationalClient(row)
+          || portfolioScope !== "all" && !activityPortfolioIdsRef.current.has(id)
+          || routeRemovalBlocksRecord(record, activeRouteItemsRef.current.find(item => item.clientId === id))) return [];
+        return [[id, record.updatedAt] as [string, string]];
+      });
+      const routeRetryTarget: RouteManagementRetryTarget | null = ownerUserId && retryRevisions.length
+        ? { owner: ownerUserId, epoch: persistenceEpoch, revisions: retryRevisions } : null;
       try {
         if (ownerUserId) {
           const activity = managementActivityRef.current;
@@ -1048,7 +1062,12 @@ function PortfolioReceivablesV21Page({
           for (const [id, token] of Object.entries(saveTokenSnapshot)) if (saveTokenByClientRef.current[id] === token) delete next[id];
           return next;
         });
+        if (routeRetryTarget) {
+          routeManagementRetries.current?.confirmed(routeRetryTarget);
+          setCollectionCutMessage(current => current === "No se pudo guardar la gestion de cobranza. Revisa la conexion e intenta nuevamente." ? null : current);
+        }
       } catch (error) {
+        if (routeRetryTarget) routeManagementRetries.current?.failed(routeRetryTarget, error);
         if((error as {code?:string})?.code==="CXC_WRITE_CONFLICT" && ownerUserId===dataOwnerUserIdRef.current){
           persistenceEpochRef.current++;lastQueuedStreetSnapshotRef.current="";if(persistStreetTimerRef.current)window.clearTimeout(persistStreetTimerRef.current);persistStreetTimerRef.current=null;
           setManagementWriteConflict({previous:previousSnapshot,records:(error as unknown as {records:Record<string,CollectionStatusRecord|null>}).records});
@@ -1100,6 +1119,26 @@ function PortfolioReceivablesV21Page({
       onStreetManagementPersistRef.current
     );
   }, [enqueueStreetManagementPersist]);
+
+  routeManagementRetryAction.current = target => {
+    if (target.owner !== dataOwnerUserIdRef.current || target.epoch !== persistenceEpochRef.current
+      || readOnly || isClearingCollectionManagement || managementWriteConflict) return false;
+    for (const [id, revision] of target.revisions) {
+      const record = latestCollectionStatusByClientRef.current[id];
+      const row = baseRowsForRoutePublicationRef.current.find(row => row.id === id);
+      if (!record || record.updatedAt !== revision || !record.isRouteTagged || !hasRouteReleaseAmount(record)
+        || !record.routeAssignment?.trim() || !row || !hasActiveOperationalClient(row)
+        || routeRemovalBlocksRecord(record, activeRouteItemsRef.current.find(item => item.clientId === id))) return false;
+      if (sundayReservation?.enabled && !sundayReservation.owns(row.unitId)) {
+        if (sundayReservation.target?.clientId !== id) return false;
+        routeManagementRetries.current?.failed(target, { code: "08006", message: "Waiting for the unit connection" });
+        return true;
+      }
+    }
+    flushStreetManagementPersist();
+    return true;
+  };
+  useEffect(() => () => routeManagementRetries.current?.clear(), [dataOwnerUserId, readOnly]);
 
   useEffect(() => {
     const serialized = stableSerialize(collectionStatusByClient);
@@ -1940,7 +1979,7 @@ function PortfolioReceivablesV21Page({
   }, [dataOwnerUserId, preparedRouteCandidates, collectionStatusByClient, autoRouteRetry, autoRouteSending]);
 
   useEffect(() => {
-    const resume = () => { if (document.visibilityState !== "hidden") publicationRetries.current?.resume(); };
+    const resume = () => { if (document.visibilityState !== "hidden") { publicationRetries.current?.resume(); routeManagementRetries.current?.resume(); } };
     window.addEventListener("online", resume);
     window.addEventListener("focus", resume);
     document.addEventListener("visibilitychange", resume);
