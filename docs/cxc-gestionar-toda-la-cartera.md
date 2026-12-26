@@ -12,10 +12,19 @@ revisar sus pagos. El servidor exige el permiso de edición de esta pantalla y
 acceso a la cuenta propietaria. La organización de carteras y la limpieza global
 conservan sus permisos existentes.
 
-Las reservas de autos se aplican todos los días, tanto en la cartera habitual
-como en la completa. Hay que reservar un auto antes de editarlo, para evitar que
-otro usuario lo modifique desde la otra vista. Se conservan el vencimiento, la
-renovación, la liberación, los borradores y el avance al siguiente disponible.
+La ficha queda habilitada automáticamente al abrirla, tanto en la cartera
+habitual de cada cobrador como en la completa. No aparecen los botones
+**Reservar y trabajar** y **Liberar auto**, ni el aviso de disponibilidad.
+La reserva interna se toma y renueva en segundo plano para evitar cambios
+simultáneos desde otra vista o equipo; se libera al cambiar de auto o salir.
+Los usuarios de solo lectura no toman reservas. Las carteras y sus permisos
+conservan su separación.
+
+Solo se muestra un aviso si otra persona ya está gestionando el auto o si no
+se puede comprobar la conexión. La ficha se habilita automáticamente cuando
+queda disponible o se recupera la conexión, conservando los borradores.
+El avance al siguiente disponible espera la confirmación del guardado y
+no vuelve a tomar el auto terminado al llegar al final o perder una respuesta.
 Los nombres internos de RPC y tabla mantienen `sunday` por compatibilidad.
 
 Aplicar la migración y publicar el frontend como una misma entrega. Los clientes

@@ -6,7 +6,8 @@ export async function createDraftHarness({realManagement=false,sundayReservation
  window.config={version:1,collectors:[{id:'jose',name:'José',userId:'${draftActors.jose}',groups:['B','D'],emails:[]},{id:'ambar',name:'Ambar',userId:'${draftActors.ambar}',groups:['A','C'],emails:[]},...(${sundayReservations}?[{id:'yomira',name:'Yomira',userId:'${draftActors.yomira}',groups:['E','T'],emails:[]}]:[])]};
  const clients=['A','B'].flatMap(group=>Array.from({length:9},(_,i)=>{const unitId=group+String(i+1).padStart(2,'0');return{id:unitId==='B07'&&params.has('rekey')?'new-B07-client':unitId,unitId,name:'Cliente '+unitId,status:${freeReview}&&unitId==='B03'?'libre':'activo',frequency:'monthly',rentAmount:100,balance:${allDue}||unitId==='B04'?100:0,advanceBalance:0,savings:0,otherCharges:[],installmentsAgreed:12,installmentsIssued:6,installmentsPaid:${allDue}||unitId==='B04'?5:6,installmentsRemaining:unitId==='B04'?7:6,createdAt:'2026-01-01T12:00:00Z'}}));
  function BackupOnly(){useAccountManagementDraftBackup('owner',actor,!params.has('readonly'));return <p>Otra pantalla de la aplicación</p>}
- createRoot(document.getElementById('root')).render(params.has('backupOnly')?<BackupOnly/>:<div className='cxc-v21-production'><Page dataOwnerUserId='owner' clients={clients} payments={[]} routePermissions={{currentUserId:actor,isAdmin:false}} lateFeeSettings={{active:false,dailyAmount:0,chargeLabel:'Mora',selectedUnits:[]}}/></div>);`;
+ const fixtureRoot=createRoot(document.getElementById('root'));window.fixtureUnmount=()=>fixtureRoot.unmount();
+ fixtureRoot.render(params.has('backupOnly')?<BackupOnly/>:<div className='cxc-v21-production'><Page dataOwnerUserId='owner' readOnly={params.has('readonly')} clients={clients} payments={[]} routePermissions={{currentUserId:actor,isAdmin:false}} lateFeeSettings={{active:false,dailyAmount:0,chargeLabel:'Mora',selectedUnits:[]}}/></div>);`;
  const bundle=await build({stdin:{contents,resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,outdir:'virtual',format:'iife',jsx:'automatic',define:{'import.meta.env':'{"PROD":true,"DEV":false}'},loader:{'.png':'dataurl','.svg':'dataurl'},plugins:[{name:'draft-fixture',setup(b){
   b.onResolve({filter:/navigationCloudData$/},()=>({path:'navigation',namespace:'fixture'}));b.onResolve({filter:/RoutePaymentReviewGate$/},()=>({path:'gate',namespace:'fixture'}));b.onResolve({filter:/managementActivityData$/},()=>({path:'activity',namespace:'fixture'}));b.onResolve({filter:/cloudData$/},()=>({path:'data',namespace:'fixture'}));b.onResolve({filter:/cloudClient$/},()=>({path:'client',namespace:'fixture'}));b.onResolve({filter:/useCollectorPortfolios$/},()=>({path:'portfolios',namespace:'fixture'}));b.onResolve({filter:/lib\/supabase$/},()=>({path:'supabase',namespace:'fixture'}));
   b.onLoad({filter:/.*/,namespace:'fixture'},({path:p})=>({resolveDir:process.cwd(),contents:p==='navigation'?`
@@ -33,7 +34,7 @@ export async function createDraftHarness({realManagement=false,sundayReservation
   `}));
  }}]});
  const js=bundle.outputFiles.find(f=>f.path.endsWith('.js')).text,css=bundle.outputFiles.find(f=>f.path.endsWith('.css')).text,html='<meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style><div id="root"></div><script>'+js.replaceAll('</script','<\\/script')+'</script>';
- const state={drafts:new Map(),preferences:new Map(),sessions:new Map(),records:{},generation:{all:0,scope:0},holdManagement:false,heldManagement:[],holdContacts:false,heldContacts:[],draftsOffline:false,managementWrites:[],publications:[],contacts:[],contactRows:new Map(),backupWrites:0,forbidden:[],errors:[],leases:new Map(),reservationNow:Date.parse('2026-12-20T15:00:00Z'),reservationOffline:false,reservationCalls:[],advanceCalls:[],holdAdvance:false,heldAdvance:[],loseAdvanceResponse:false};
+ const state={drafts:new Map(),preferences:new Map(),sessions:new Map(),records:{},generation:{all:0,scope:0},holdManagement:false,heldManagement:[],holdContacts:false,heldContacts:[],draftsOffline:false,managementWrites:[],publications:[],contacts:[],contactRows:new Map(),backupWrites:0,forbidden:[],errors:[],leases:new Map(),reservationNow:Date.parse('2026-12-20T15:00:00Z'),reservationOffline:false,reservationCalls:[],holdReservationClaims:false,heldReservationClaims:[],advanceCalls:[],holdAdvance:false,heldAdvance:[],loseAdvanceResponse:false};
  const stamp='2026-12-18T12:00:00Z';for(const group of ['A','B'])for(let i=1;i<=9;i++)state.records[group+String(i).padStart(2,'0')]={status:'contacted',updatedAt:stamp,comment:'',supportNote:'Inicio',dailyContactAttemptsByDate:{'2026-12-18':{morning:{result:'contacted',updatedAt:stamp}}}};
  const prefix=c=>JSON.stringify([c.owner,c.actor,c.portfolio]);
  async function attach(context){
@@ -101,10 +102,13 @@ export async function createDraftHarness({realManagement=false,sundayReservation
      else if(p.p_action==='renew'){
       if(owned&&old.lease_id===p.p_reservation_id&&Date.parse(old.expires_at)>now){reservation={...old,expires_at:new Date(now+300000).toISOString()};state.leases.set(key,reservation);granted=true;}
      }else if(!reservation||owned){
+      if([...state.leases.values()].some(row=>row.actor_id===p.__actor&&row.session_id===p.p_session_id&&row.unit_key!==key&&Date.parse(row.expires_at)>now))return route.fulfill({status:409,json:{code:'55P03',message:'Libera el auto anterior antes de reservar otro'}});
       const names={[draftActors.jose]:'José',[draftActors.ambar]:'Ambar',[draftActors.yomira]:'Yomira'};
       reservation={unit_key:key,client_id:p.p_client_id,actor_id:p.__actor,session_id:p.p_session_id,lease_id:owned&&reservation?old.lease_id:crypto.randomUUID(),collector_name:names[p.__actor],expires_at:new Date(now+300000).toISOString()};state.leases.set(key,reservation);granted=true;
      }
-     return route.fulfill({json:{serverNow,granted,reservation}});
+     const result={serverNow,granted,reservation};
+     if(p.p_action==='claim'&&state.holdReservationClaims){state.heldReservationClaims.push({route,result});return;}
+     return route.fulfill({json:result});
     }
     if(state.draftsOffline)return route.fulfill({status:503,json:{message:'Respaldo temporalmente sin conexión',code:'offline'}});
     if(url.pathname.endsWith('/read_cxc_v21_management_drafts'))return route.fulfill({json:[...state.drafts.values()].filter(v=>v.owner===p.p_user_id&&v.actor===p.p_actor_id&&v.portfolio===p.p_portfolio_id)});

@@ -1456,7 +1456,7 @@ function PortfolioReceivablesV21Page({
     const row = baseRows.find(item => item.id === clientId);
     if (row && sundayReservation.owns(row.unitId)) return true;
     const holder = row ? sundayReservation.forUnit(row.unitId) : undefined;
-    setCollectionCutMessage(holder ? holder.collector_name + " está trabajando este auto. Puedes consultar otro." : "Reserva el auto antes de registrar la gestión.");
+    setCollectionCutMessage(holder ? holder.collector_name + " está gestionando este auto. Puedes consultar otro." : "Preparando la gestión de este auto. Espera un momento.");
     return false;
   }
 
@@ -2332,8 +2332,8 @@ function PortfolioReceivablesV21Page({
       || Object.values(statusSavingByClient).some(Boolean) || Object.values(managementSaveErrors).some(Boolean)
       || Object.values(dailyContactSaveStatesByClient).some(states => Object.values(states).some(state => state === "saving" || state === "error"))
       || managementReadReady && !stableEqual(collectionStatusByClient, confirmedManagement);
-    sundayReservation?.register(currentPhysicalRow ? { clientId: currentPhysicalRow.id, unitId: currentPhysicalRow.unitId, busy } : null);
-  }, [sundayReservation?.register, currentPhysicalRow?.id, currentPhysicalRow?.unitId, unitStatusSaving, autoRouteSending, isSavingCollectionCut,
+    sundayReservation?.register(!readOnly && workflowTab === "management" && currentPhysicalRow ? { clientId: currentPhysicalRow.id, unitId: currentPhysicalRow.unitId, busy } : null);
+  }, [sundayReservation?.register, readOnly, workflowTab, currentPhysicalRow?.id, currentPhysicalRow?.unitId, unitStatusSaving, autoRouteSending, isSavingCollectionCut,
     managementWriteConflict, statusSavingByClient, managementSaveErrors, dailyContactSaveStatesByClient, managementReadReady, collectionStatusByClient, confirmedManagement]);
   useLiveNavigation(viewStorageKey, {
     canComplete: () => !navigationCompletionBusy,

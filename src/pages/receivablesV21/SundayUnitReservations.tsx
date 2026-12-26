@@ -24,6 +24,7 @@ export function SundayUnitReservations({ owner, actor, portfolio, children }: { 
   const targetRef = useRef(target); targetRef.current = target;
   const stateRef = useRef(state); stateRef.current = state;
   const held = useRef<SundayReservation | null>(null);
+  const targetGeneration = useRef(0), claiming = useRef(false), pausedClient = useRef<string | null>(null);
   const sequence = useRef(0), mounted = useRef(false), reading = useRef(false);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const session = activity?.sessionId ?? "";
@@ -52,7 +53,14 @@ export function SundayUnitReservations({ owner, actor, portfolio, children }: { 
     if (held.current?.lease_id === lease.lease_id) held.current = null;
     if (mounted.current) setState(current => ({ ...current, rows: current.rows.filter(row => row.lease_id !== lease.lease_id) }));
   }), [owner, session, portfolio, serial]);
-  const register = useCallback((next: Target) => setTarget(current => current?.clientId === next?.clientId && current?.unitId === next?.unitId && current?.busy === next?.busy ? current : next), []);
+  const register = useCallback((next: Target) => {
+    if (targetRef.current?.clientId !== next?.clientId || targetRef.current?.unitId !== next?.unitId) {
+      ++targetGeneration.current;
+      pausedClient.current = null;
+    }
+    targetRef.current = next;
+    setTarget(current => current?.clientId === next?.clientId && current?.unitId === next?.unitId && current?.busy === next?.busy ? current : next);
+  }, []);
   useEffect(() => {
     if (!enabled) return;
     mounted.current = true;
@@ -90,11 +98,12 @@ export function SundayUnitReservations({ owner, actor, portfolio, children }: { 
     };
   }, [enabled, owner, actor, session, portfolio, refresh, releaseLease, serial]);
   useEffect(() => {
+    if (state.advancing || target && pausedClient.current === target.clientId) return;
     const lease = held.current;
     if (lease && (!target || sundayUnitKey(target.unitId) !== lease.unit_key)) void releaseLease(lease).catch(error => {
       if (mounted.current) setState(current => ({ ...current, ready: false, message: textError(error) }));
     });
-  }, [target?.clientId, target?.unitId, releaseLease]);
+  }, [target?.clientId, target?.unitId, state.rows, state.advancing, releaseLease]);
   const owns = useCallback((unit: string) => {
     if (!enabled) return true;
     const lease = held.current;
@@ -102,14 +111,17 @@ export function SundayUnitReservations({ owner, actor, portfolio, children }: { 
   }, [enabled]);
   const claim = useCallback(async () => {
     const selected = targetRef.current;
-    if (!enabled || !selected) return;
+    if (!enabled || !selected || claiming.current) return;
+    const generation = targetGeneration.current;
+    claiming.current = true;
     setState(current => ({ ...current, working: true, message: "" }));
     try {
       await serial(async () => {
+        if (!mounted.current || generation !== targetGeneration.current) return;
         ++sequence.current;
         const response = await updateSundayReservation(owner, session, portfolio, selected.clientId, "claim");
-        if (response.granted && response.reservation && (!mounted.current || targetRef.current?.clientId !== selected.clientId)) {
-          await updateSundayReservation(owner, session, portfolio, selected.clientId, "release", response.reservation.lease_id);
+        if (!mounted.current || generation !== targetGeneration.current) {
+          if (response.granted && response.reservation) await updateSundayReservation(owner, session, portfolio, selected.clientId, "release", response.reservation.lease_id);
           return;
         }
         held.current = response.granted ? response.reservation : null;
@@ -117,17 +129,29 @@ export function SundayUnitReservations({ owner, actor, portfolio, children }: { 
       });
     } catch (error) {
       if (mounted.current) setState(current => ({ ...current, ready: false, message: textError(error) }));
-    } finally { if (mounted.current) setState(current => ({ ...current, working: false })); }
+    } finally {
+      claiming.current = false;
+      if (mounted.current) setState(current => ({ ...current, working: false }));
+    }
   }, [enabled, owner, session, portfolio, serial]);
+  useEffect(() => {
+    if (!enabled || !target || !state.ready || state.working || state.message || pausedClient.current === target.clientId || owns(target.unitId)) return;
+    if (state.rows.some(row => row.unit_key === sundayUnitKey(target.unitId) && row.validUntil > performance.now())) return;
+    void claim();
+  }, [enabled, target?.clientId, target?.unitId, state, owns, claim]);
   const release = useCallback(async () => {
     const lease = held.current;
     if (!lease || targetRef.current?.busy) return;
+    pausedClient.current = targetRef.current?.clientId ?? null;
     setState(current => ({ ...current, working: true }));
     try { await releaseLease(lease); } catch (error) { if (mounted.current) setState(current => ({ ...current, ready: false, message: textError(error) })); }
     finally { if (mounted.current) setState(current => ({ ...current, working: false })); }
   }, [releaseLease]);
   const advance = useCallback(async (client: string, token: string, candidates: string[], current: (clientId?: string, unit?: string) => boolean) => {
     if (!enabled || targetRef.current?.clientId !== client || targetRef.current.busy || stateRef.current.working || !current()) return { status: "cancelled" as const };
+    // Do not reclaim a finished unit while awaiting the handoff, retrying a lost
+    // response, or remaining on the last unit. Navigation enables claiming again.
+    pausedClient.current = client;
     setState(value => ({ ...value, working: true, advancing: true, message: "" }));
     try {
       return await serial(async () => {
@@ -152,7 +176,7 @@ export function SundayUnitReservations({ owner, actor, portfolio, children }: { 
     authorize: () => {
       if (!enabled) return {};
       const selected = targetRef.current;
-      if (!selected || !owns(selected.unitId)) throw Object.assign(Error("Reserva este auto para continuar. Tus cambios pendientes se conservaron."), { code: "CXC_RESERVATION_REQUIRED" });
+      if (!selected || !owns(selected.unitId)) throw Object.assign(Error("La gestión de este auto aún no está disponible. Tus cambios pendientes se conservaron."), { code: "CXC_RESERVATION_REQUIRED" });
       return { reservationId: held.current!.lease_id };
     }, claim, release, advance
   }), [enabled, state, target, register, owns, claim, release, advance]);
@@ -161,13 +185,12 @@ export function SundayUnitReservations({ owner, actor, portfolio, children }: { 
 
 export function SundayReservationPanel({ unit }: { unit: string }) {
   const reservation = useSundayUnitReservation();
-  if (!reservation?.enabled) return null;
-  const held = reservation.forUnit(unit), owned = reservation.owns(unit);
-  return <section className={`ar-sunday-reservation ${owned ? "is-owned" : held ? "is-held" : ""}`} aria-label={`Reserva de ${unit}`} data-cxc-reservation-controls>
-    <div role="status" aria-live="polite"><strong>{reservation.advancing ? "Buscando el siguiente auto disponible…" : owned ? `Estás trabajando ${unit}` : held ? `${held.collector_name} está trabajando ${unit}` : reservation.ready ? `${unit} disponible para trabajar` : "Comprobando la reserva…"}</strong>
-      <p>{owned ? "Los demás cobradores pueden consultar el auto, pero no gestionarlo mientras lo tengas reservado." : held ? "Este auto está bloqueado para edición. Puedes pasar a otro auto." : "Reserva el auto para registrar la gestión."}</p>
-      {reservation.message ? <p className="error-text">{reservation.message}</p> : null}</div>
-    {owned ? <button type="button" onClick={() => void reservation.release()} disabled={reservation.working || reservation.target?.busy}>{reservation.target?.busy ? "Esperando a guardar…" : "Liberar auto"}</button>
-      : !held || !reservation.ready ? <button type="button" onClick={() => void reservation.claim()} disabled={reservation.working}>{reservation.working ? "Reservando…" : reservation.message ? "Reintentar reserva" : "Reservar y trabajar"}</button> : null}
+  if (!reservation?.enabled || !reservation.target || reservation.owns(unit) || reservation.advancing) return null;
+  const held = reservation.message ? undefined : reservation.forUnit(unit);
+  if (!held && !reservation.message) return null;
+  return <section className={`ar-sunday-reservation ${held ? "is-held" : ""}`} aria-label={`Estado de gestión de ${unit}`} data-cxc-reservation-controls>
+    <div role="status" aria-live="polite"><strong>{held ? `${held.collector_name} está gestionando ${unit}` : "No se pudo habilitar la gestión"}</strong>
+      <p>{held ? "Puedes consultar la ficha o pasar a otro auto. Se habilitará automáticamente cuando termine." : "Se reintentará automáticamente. Tus cambios pendientes se conservan."}</p>
+    </div>
   </section>;
 }
