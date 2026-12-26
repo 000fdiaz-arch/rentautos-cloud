@@ -884,6 +884,7 @@ function RouteSearchContent({
   useEffect(() => {
     if (!dataOwnerUserId) return;
     const refreshVisibleRoute = () => {
+      if (document.visibilityState === "hidden") return;
       void reload();
       void reloadReports();
     };
@@ -891,9 +892,13 @@ function RouteSearchContent({
       if (document.visibilityState === "visible") refreshVisibleRoute();
     };
     window.addEventListener("focus", refreshVisibleRoute);
+    window.addEventListener("online", refreshVisibleRoute);
+    const timer = window.setInterval(refreshVisibleRoute, 60_000);
     document.addEventListener("visibilitychange", refreshVisibleRouteWhenShown);
     return () => {
       window.removeEventListener("focus", refreshVisibleRoute);
+      window.removeEventListener("online", refreshVisibleRoute);
+      window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refreshVisibleRouteWhenShown);
     };
   }, [dataOwnerUserId]);

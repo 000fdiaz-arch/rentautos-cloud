@@ -8,6 +8,8 @@ const tests = [
   "reload-cleanup-db", "reload-cleanup-ui",
   "reload-pending-work", "reload-pending-contact-notes", "reload-review-date", "reload-retry-advance",
   "automatic-draft-model", "automatic-draft-recovery-safety",
+  "cross-device-management-sync", "cross-device-contact-sync",
+  "contact-refresh-race",
   "sunday-access", "sunday-access-db",
   "contact-save-data", "contact-save-recovery",
   "management-drafts-optional", "management-drafts-autobackup",

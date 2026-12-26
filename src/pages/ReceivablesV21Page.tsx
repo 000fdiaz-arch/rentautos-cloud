@@ -740,6 +740,7 @@ function PortfolioReceivablesV21Page({
   const dailyContactSaveTokenRef = useRef<Record<string, number>>({});
   const dailyContactSavedTimerRef = useRef<Record<string, number>>({});
   const dailyContactLoadIdRef = useRef(0);
+  const dailyContactRevisionRef = useRef(0);
   const latestCollectionStatusByClientRef = useRef<Record<string, CollectionStatusRecord>>({});
   const streetManagementDataRef = useRef<Record<string, unknown>>(streetManagementData ?? {});
   const paymentSignaturesRef = useRef<Map<string, string>>(new Map(payments.map((payment) => [payment.id, paymentRefreshSignature(payment)])));
@@ -1241,7 +1242,6 @@ function PortfolioReceivablesV21Page({
   useEffect(() => {
     if (!dataOwnerUserId || !supabase) return;
     const client = supabase;
-    let subscribed = false;
     const channel = client
       .channel(`street-management-items-live-${dataOwnerUserId}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "street_management_items_cloud", filter: `user_id=eq.${dataOwnerUserId}` }, (payload) => {
@@ -1250,8 +1250,7 @@ function PortfolioReceivablesV21Page({
       })
       .subscribe((status) => {
         if (status !== "SUBSCRIBED") return;
-        if (subscribed) void loadStreetManagementFromCloud();
-        subscribed = true;
+        void loadStreetManagementFromCloud();
       });
     return () => {
       void client.removeChannel(channel);
@@ -1261,7 +1260,6 @@ function PortfolioReceivablesV21Page({
   useEffect(() => {
     if (!dataOwnerUserId || !supabase) return;
     const client = supabase;
-    let subscribed = false;
     const channel = client
       .channel(`active-route-items-live-${dataOwnerUserId}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "active_route_items_cloud", filter: `user_id=eq.${dataOwnerUserId}` }, (payload) => {
@@ -1277,8 +1275,7 @@ function PortfolioReceivablesV21Page({
       })
       .subscribe((status) => {
         if (status !== "SUBSCRIBED") return;
-        if (subscribed) void loadActiveRouteFromCloud();
-        subscribed = true;
+        void loadActiveRouteFromCloud();
       });
     return () => {
       void client.removeChannel(channel);
@@ -1302,6 +1299,7 @@ function PortfolioReceivablesV21Page({
   const contactsReady = !dataOwnerUserId || (contactReadState.key === contactReadKey && contactReadState.status === "ready");
 
   const applyDailyContactCloudAttempt = useCallback((attempt: CloudDailyContactAttempt): void => {
+    dailyContactRevisionRef.current++;
     setDailyContactCloudAttemptsByClient((current) => ({
       ...current,
       [attempt.clientId]: {
@@ -1311,8 +1309,10 @@ function PortfolioReceivablesV21Page({
     }));
   }, []);
 
-  const loadDailyContactAttemptsFromCloud = useCallback(async (refresh = false): Promise<void> => {
+  const loadDailyContactAttemptsFromCloud = useCallback(async (refresh = false, deferIfEditing = false): Promise<void> => {
     const loadId = ++dailyContactLoadIdRef.current;
+    const revision = dailyContactRevisionRef.current;
+    const deferRead = () => deferIfEditing && (managementActivityRef.current?.isProtected() || revision !== dailyContactRevisionRef.current);
     if (!dataOwnerUserId) {
       setDailyContactCloudAttemptsByClient({});
       return;
@@ -1323,6 +1323,7 @@ function PortfolioReceivablesV21Page({
         "daily contact attempts load",
         () => loadCloudDailyContactAttempts(dataOwnerUserId, todayDateKey, refresh)
       );
+      if (deferRead()) { deferredManagementRef.current = true; return; }
       const grouped: Record<string, DailyContactCloudAttempts> = {};
       for (const attempt of attempts) {
         grouped[attempt.clientId] = {
@@ -1334,6 +1335,7 @@ function PortfolioReceivablesV21Page({
       setDailyContactCloudAttemptsByClient(grouped);
       setContactReadState({ key: `${dataOwnerUserId}:${todayDateKey}`, status: "ready" });
     } catch (error) {
+      if (deferRead()) { deferredManagementRef.current = true; return; }
       if (loadId === dailyContactLoadIdRef.current) setContactReadState({ key: `${dataOwnerUserId}:${todayDateKey}`, status: "error" });
       throw error;
     }
@@ -1380,7 +1382,6 @@ function PortfolioReceivablesV21Page({
     }
     if (!supabase) return;
     const client = supabase;
-    let subscribed = false;
     const channel = client
       .channel(`daily-contact-attempts-live-${dataOwnerUserId}-${todayDateKey}`)
       .on("postgres_changes", {
@@ -1398,6 +1399,7 @@ function PortfolioReceivablesV21Page({
           applyDailyContactCloudAttempt(attempt);
           return;
         }
+        dailyContactRevisionRef.current++;
         setDailyContactCloudAttemptsByClient((current) => {
           const clientAttempts = { ...(current[attempt.clientId] ?? {}) };
           delete clientAttempts[attempt.shift];
@@ -1409,13 +1411,36 @@ function PortfolioReceivablesV21Page({
       })
       .subscribe((status) => {
         if (status !== "SUBSCRIBED") return;
-        if (subscribed) void loadDailyContactAttemptsFromCloud();
-        subscribed = true;
+        if (managementActivityRef.current?.isProtected()) { deferredManagementRef.current = true; return; }
+        void loadDailyContactAttemptsFromCloud(false, true).catch(() => undefined);
       });
     return () => {
       void client.removeChannel(channel);
     };
   }, [applyDailyContactCloudAttempt, dataOwnerUserId, loadDailyContactAttemptsFromCloud, todayDateKey]);
+
+  useEffect(() => {
+    if (!dataOwnerUserId || !supabase || isLocalContactCopy()) return;
+    // Realtime can miss changes while a device sleeps or reconnects. Keep
+    // confirmed data fresh without replacing an unfinished local management.
+    const refresh = () => {
+      if (document.visibilityState === "hidden") return;
+      void loadStreetManagementFromCloud();
+      if (managementActivityRef.current?.isProtected()) deferredManagementRef.current = true;
+      else void loadDailyContactAttemptsFromCloud(true, true).catch(() => undefined);
+      void loadActiveRouteFromCloud();
+    };
+    window.addEventListener("online", refresh);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    const timer = window.setInterval(refresh, 60_000);
+    return () => {
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+      window.clearInterval(timer);
+    };
+  }, [dataOwnerUserId, loadStreetManagementFromCloud, loadDailyContactAttemptsFromCloud, loadActiveRouteFromCloud]);
 
   const receivablesDate = useMemo(() => dateFromDateKey(todayDateKey, now), [now, todayDateKey]);
   const receivablesDateLabel = useMemo(() => formatDate(receivablesDate), [receivablesDate]);
