@@ -84,7 +84,7 @@ export function ReceivablesNavigationGate({ owner, actor, email, portfolio, chil
   </div> : null}</NavigationLiveContext.Provider>;
   return owner && actor && owner !== "local" ? <ManagementActivityGuard owner={owner} actor={actor} portfolio={portfolio} editable={editable}>
     <SundayUnitReservations owner={owner} actor={actor} portfolio={portfolio}>
-    <ManagementDraftGate owner={owner} actor={actor} portfolio={portfolio}>{workspace}</ManagementDraftGate>
+    <ManagementDraftGate owner={owner} actor={actor} portfolio={portfolio} editable={editable}>{workspace}</ManagementDraftGate>
     </SundayUnitReservations>
   </ManagementActivityGuard> : workspace;
 }

@@ -59,25 +59,22 @@ try {
     assert.ok(before.length);
     assert.notEqual(state.records[pendingId].supportNote, pendingNote);
     assert.notEqual(state.records[pendingId].operationalReviewChecks?.whatsAppBalancesReviewed, true);
+    state.heldManagement.length = 0;
     // Reload immediately: no debounce or successful backup is needed for safety.
     await page.reload(); await page.locator('.ar-sunday-reservation-fields:enabled').waitFor();
     const after = await copies(page, pendingNote);
     assert.ok(after.some(row => before.some(old => old.id === row.id)), 'Original pending copy survives the reload');
-    const saved = page.getByRole('button', { name: 'Ver gestiones guardadas', exact: true });
-    await saved.waitFor();
-    assert.equal(await saved.isEnabled(), true, 'Saved pending work must remain available to resume');
-    await saved.click();
     const chooser = page.getByRole('dialog', { name: 'Retomar gestión pendiente', exact: true });
-    const choice = chooser.locator('article').filter({ has: page.getByText('Unidad ' + pendingId, { exact: true }) });
-    await choice.waitFor();
-    state.heldManagement.length = 0;
-    await choice.getByRole('button', { name: 'Retomar gestión', exact: true }).click();
-    await chooser.waitFor({ state: 'detached' }); await ready(page, pendingId); await showNote(page, pendingId);
+    await page.waitForFunction(({ id, text }) => document.querySelector(`textarea[aria-label="Notas de ${id}"]`)?.value === text
+      || [...document.querySelectorAll('textarea,input')].some(input => input.getAttribute('aria-label') === 'Notas de ' + id && input.value === text), { id: pendingId, text: pendingNote });
+    assert.equal(await chooser.count(), 0, 'Reload restores the draft without the manual recovery dialog');
+    await ready(page, pendingId); await showNote(page, pendingId);
     assert.equal(await note(page, pendingId).inputValue(), pendingNote, 'Pending note is restored exactly');
     assert.equal(await check(page, pendingId).isChecked(), true, 'Pending balance check is restored');
     assert.notEqual(state.leases.get(pendingId).lease_id, oldLease.lease_id);
-    await drive(page, () => state.heldManagement.length > 0, 'Recovered work did not request a confirmed save');
-    const request = state.heldManagement.shift();
+    const freshRequest = () => state.heldManagement.findIndex(row => row.p.session.reservationId === state.leases.get(pendingId)?.lease_id && row.p.next[pendingId]?.supportNote === pendingNote);
+    await drive(page, () => freshRequest() >= 0, 'Recovered work did not request a confirmed save with the new lease');
+    const request = state.heldManagement.splice(freshRequest(), 1)[0];
     assert.equal(request.p.session.reservationId, state.leases.get(pendingId).lease_id, 'Recovery saves with the new lease');
     state.holdManagement = false;
     for (const [id, value] of Object.entries(request.p.next)) if (JSON.stringify(value) !== JSON.stringify(request.p.previous[id])) state.records[id] = value;
@@ -85,7 +82,7 @@ try {
     await drive(page, () => state.records[pendingId].supportNote === pendingNote && state.records[pendingId].operationalReviewChecks?.whatsAppBalancesReviewed === true, 'Recovered work was not confirmed');
     assert.equal(before[0].actor, draftActors[test.actor]);
     await context.close();
-    console.log('PASS ' + test.actor + ': saved checks and notes persist; immediate reload with pending check/note and backup offline preserves and restores both using the new lease');
+    console.log('PASS ' + test.actor + ': automatic reload restores pending balance checks and notes without recovery buttons, even with backup offline, using the new lease');
   }
   assert.deepEqual(state.errors, []); assert.deepEqual(state.forbidden, []);
 } catch (error) {

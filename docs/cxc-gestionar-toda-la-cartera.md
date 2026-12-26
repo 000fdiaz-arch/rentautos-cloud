@@ -48,12 +48,19 @@ cobradores se mantienen. Los usuarios de solo lectura no ejecutan la preparació
 
 Liberar la reserva no elimina checks ni notas. Los cambios confirmados se vuelven
 a leer desde la nube; los pendientes se conservan como borradores del usuario y
-de su cartera, aun si el respaldo en la cuenta está sin conexión. Después de
-recargar, se pueden recuperar con **Ver gestiones guardadas → Retomar gestión**.
+de su cartera, aun si el respaldo en la cuenta está sin conexión. Al recargar,
+los checks y notas pendientes de esa pestaña se recuperan automáticamente,
+sin entrar en **Ver gestiones guardadas**. La pantalla espera la carga de los
+datos y la nueva reserva antes de aplicarlos; no mezcla borradores de otros
+usuarios ni aplica una respuesta atrasada encima de trabajo nuevo.
 La recuperación usa la reserva nueva y mantiene la fecha y el turno originales
 de los contactos pendientes. Las notas escritas mientras había otro guardado en
 curso conservan su versión más reciente. Los conflictos con cambios de otro
 equipo requieren revisión antes de reemplazar lo confirmado.
+Si la cartera se limpió o cambió la unidad o su estado, el borrador se conserva para revisión
+manual. Los formularios que solo contienen una ruta pendiente siguen siendo
+opcionales y nunca se publican automáticamente. Una unidad ocupada espera su
+liberación; también se puede continuar sin recuperar y revisar el borrador después.
 
 Aplicar la migración y publicar el frontend como una misma entrega. Los clientes
 anteriores que intenten guardar sin reserva recibirán un rechazo del servidor y

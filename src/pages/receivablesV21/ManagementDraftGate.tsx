@@ -5,6 +5,7 @@ import { readManagementDrafts } from "./managementDraftData";
 import { useManagementDraftBackup } from "./managementDraftBackup";
 import { describeManagementDraft, mergeDraftCopies, readLocalDrafts, writeLocalDraft, type DraftIdentity, type DraftSection, type ManagementDraft } from "./managementDraftModel";
 import "./managementDraft.css";
+import { consumeReloadSnapshot, reloadDraftSnapshot } from "./automaticDraftRecovery";
 
 const Context = createContext<ManagementDraftStore | null>(null);
 export function useManagementDraft() {
@@ -29,7 +30,7 @@ export function useManagementDraftSection(key: string, value: DraftSection, read
   });
 }
 const errorMessage = (e: unknown) => (e as { message?: string })?.message ?? "No se pudieron recuperar los borradores de la cuenta.";
-export function ManagementDraftGate({ owner, actor, portfolio, children }: DraftIdentity & { children: ReactNode }) {
+export function ManagementDraftGate({ owner, actor, portfolio, children, editable = true }: DraftIdentity & { children: ReactNode; editable?: boolean }) {
   const identity = useMemo(() => ({ owner, actor, portfolio }), [owner, actor, portfolio]), activity = useManagementActivity();
   const [revision, setRevision] = useState(0), [phase, setPhase] = useState<"loading" | "choose" | "active">("active");
   const [choices, setChoices] = useState<ManagementDraft[]>([]), [readError, setReadError] = useState("");
@@ -37,7 +38,10 @@ export function ManagementDraftGate({ owner, actor, portfolio, children }: Draft
   const phaseRef = useRef(phase); phaseRef.current = phase;
   const backup = useManagementDraftBackup(owner, actor), backupError = backup?.error ?? false, backupRevision = backup?.revision() ?? 0;
   const activityRef = useRef(activity); activityRef.current = activity;
-  const store = useMemo(() => createManagementDraftStore(identity, () => setRevision(v => v + 1), row => backup?.enqueue(row)), [identity, backup]);
+  const workspaceHost = useRef<HTMLDivElement>(null);
+  const store = useMemo(() => createManagementDraftStore(identity, () => setRevision(v => v + 1), row => backup?.enqueue(row), editable ? reloadDraftSnapshot(identity) : null), [identity, backup, editable]);
+  useLayoutEffect(() => { if (workspaceHost.current) workspaceHost.current.inert = Boolean(store.automaticRecovery); });
+  useEffect(() => { consumeReloadSnapshot(identity); }, [identity]);
   useEffect(() => {
     let closed = false; const controller = new AbortController();
     // Recovery is optional: keep protecting new work while older copies load.
@@ -77,7 +81,12 @@ export function ManagementDraftGate({ owner, actor, portfolio, children }: Draft
     return unit ? `Unidad ${unit}` : "Gestión pendiente";
   };
   void revision;
-  return <Context.Provider value={store}>{children}
+  return <Context.Provider value={store}>
+    <div ref={workspaceHost} className="cxc-draft-workspace" aria-busy={Boolean(store.automaticRecovery)}>{children}</div>
+    {store.automaticRecovery ? <aside className="cxc-auto-recovery" role="status" data-cxc-draft-recovery>
+      <span>Recuperando checks y notas pendientes…</span>
+      <button type="button" onClick={() => store.deferAutomaticRecovery()}>Continuar sin recuperar</button>
+    </aside> : null}
     {phase !== "active" || store.recoveryError ? <div className="cxc-draft-overlay"><section className="cxc-draft-dialog" role="dialog" aria-modal="true" aria-label="Retomar gestión pendiente" data-cxc-draft-recovery>
       <h2>{phase === "loading" ? "Comprobando gestiones pendientes…" : "Gestiones pendientes guardadas"}</h2>
       {phase === "choose" ? <p>Puedes retomar los cambios y formularios que dejaste abiertos. Las rutas pendientes se recuperan para revisarlas antes de enviarlas.</p> : null}
@@ -94,7 +103,7 @@ export function ManagementDraftGate({ owner, actor, portfolio, children }: Draft
         <button type="button" onClick={() => { if (store.recoveryError) store.deferRecovery(); else store.enable(); setPhase("active"); }}>Continuar sin retomar</button></div> : null}
     </section></div> : <aside className="cxc-draft-status" aria-live="polite">
       {store.error ? <span role="alert">{store.error}</span> : store.pending ? <span>{backupError ? "Borrador guardado en este equipo. Respaldo en la cuenta pendiente." : "Cambios pendientes protegidos."}</span> : null}
-      {choices.length || readError ? <button type="button" disabled={store.pending} onClick={() => { try { setChoices(store.list(choices)); } catch { setReadError("No se pudo leer el respaldo de este equipo."); } setPhase("choose"); }}>Ver gestiones guardadas</button> : null}
+      {choices.length || readError ? <button type="button" disabled={store.pending || Boolean(store.automaticRecovery)} onClick={() => { try { setChoices(store.list(choices)); } catch { setReadError("No se pudo leer el respaldo de este equipo."); } setPhase("choose"); }}>Ver gestiones guardadas</button> : null}
     </aside>}
   </Context.Provider>;
 }

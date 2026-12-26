@@ -1,11 +1,13 @@
 import { stableSerialize } from "../../stableSerialize";
 import { mergeDraftCopies, newDraftId, readLocalDrafts, writeLocalDraft, type DraftIdentity, type DraftSection, type ManagementDraft } from "./managementDraftModel";
 import type { ManagementGeneration } from "./managementActivityData";
+import { rememberDraftForReload } from "./automaticDraftRecovery";
 
-export function createManagementDraftStore(identity: DraftIdentity, changed: () => void, upload: (row: ManagementDraft) => void) {
+export function createManagementDraftStore(identity: DraftIdentity, changed: () => void, upload: (row: ManagementDraft) => void, initialAutomaticRecovery: ManagementDraft | null = null) {
   let id = newDraftId(), sequence = 0, enabled = false, restored: ManagementDraft | null = null;
   let sections: Record<string, DraftSection> = {}, sources: ManagementDraft["data"]["sources"] = [], generation: ManagementGeneration | null = null;
   let latest: ManagementDraft | null = null, storageError = "", recoveryError = "", revision = 0;
+  let automaticRecovery = initialAutomaticRecovery;
   const applied = new Set<string>(), listeners = new Set<() => void>();
   const notify = () => { revision++; changed(); for (const listener of listeners) listener(); };
   const pending = () => Object.values(sections).some(v => v.pending);
@@ -14,13 +16,15 @@ export function createManagementDraftStore(identity: DraftIdentity, changed: () 
     const row: ManagementDraft = { ...identity, id, sequence: ++sequence, done: !pending(), updatedAt: new Date().toISOString(),
       data: { version: 1, sections: { ...sections }, generation, sources } };
     latest = row;
-    try { writeLocalDraft(row); storageError = ""; } catch { storageError = "No se pudo guardar el borrador en este equipo. Mantén esta pantalla abierta hasta confirmar el respaldo."; }
+    try { writeLocalDraft(row); rememberDraftForReload(row); storageError = ""; } catch { storageError = "No se pudo guardar el borrador en este equipo. Mantén esta pantalla abierta hasta confirmar el respaldo."; }
     upload(row); notify();
   };
   return {
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     revision: () => revision,
-    enable: () => { enabled = true; notify(); },
+    enable: () => { enabled = !automaticRecovery; notify(); },
+    get automaticRecovery() { return automaticRecovery; },
+    deferAutomaticRecovery() { automaticRecovery = null; enabled = true; notify(); },
     get pending() { return pending(); }, get error() { return storageError; }, get recovery() { return restored; },
     get latest() { return latest; }, get sections() { return sections; },
     get recoveryError() { return recoveryError; },
@@ -42,6 +46,7 @@ export function createManagementDraftStore(identity: DraftIdentity, changed: () 
       persist();
     },
     recover(value: ManagementDraft, currentGeneration: ManagementGeneration | null) {
+      automaticRecovery = null;
       id = newDraftId(); sequence = 0; restored = value; applied.clear(); recoveryError = "";
       sections = JSON.parse(JSON.stringify(value.data.sections)); generation = currentGeneration;
       sources = [...new Map([...value.data.sources, { id: value.id, sequence: value.sequence }].map(v => [v.id, v])).values()].slice(-100);

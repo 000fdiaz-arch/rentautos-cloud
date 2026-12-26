@@ -15,7 +15,7 @@ const drive = async (page, condition, message) => {
   assert.fail(message);
 };
 try {
-  for (const test of cases) {
+  for (const test of cases.filter(test => !process.env.CXC_ACTOR || test.actor === process.env.CXC_ACTOR)) {
     const context = await browser.newContext({ viewport: { width: test.width, height: 844 }, timezoneId: 'America/Panama' });
     contexts.push(context); await fixture.attach(context);
     const page = await context.newPage(); page.setDefaultTimeout(12_000);
@@ -43,17 +43,18 @@ try {
         && row.data.sections.workspace?.value?.contacts?.some(contact => contact.clientId === id && contact.date === '2026-12-26' && contact.shift === 'morning' && contact.result === 'contacted')), { id, text: final });
     assert.notEqual(state.records[id].supportNote, final);
     assert.equal(state.contactRows.has(id + '2026-12-26morning'), false);
+    state.heldManagement.length = 0; state.heldContacts.length = 0;
     await page.reload(); await ready(page, id);
     assert.notEqual(state.leases.get(id).lease_id, oldToken);
-    await page.getByRole('button', { name: 'Ver gestiones guardadas', exact: true }).click();
     const chooser = page.getByRole('dialog', { name: 'Retomar gestión pendiente', exact: true });
-    const choice = chooser.locator('article').filter({ has: page.getByText('Unidad ' + id, { exact: true }) });
-    await choice.waitFor(); state.heldManagement.length = 0; state.heldContacts.length = 0;
-    await choice.getByRole('button', { name: 'Retomar gestión', exact: true }).click();
-    await chooser.waitFor({ state: 'detached' }); await ready(page, id);
+    await drive(page, async () => await note().inputValue() === final, 'Latest note must recover automatically');
+    assert.equal(await chooser.count(), 0, 'No manual recovery is needed');
+    await ready(page, id);
     assert.equal(await note().inputValue(), final, 'Latest typing survives the older in-flight note request');
-    await drive(page, () => state.heldContacts.length > 0 && state.heldManagement.length > 0, 'Both pending operations must be recoverable');
-    const contact = state.heldContacts.shift(), management = state.heldManagement.shift();
+    const newContact = () => state.heldContacts.findIndex(row => row.p.session.reservationId === state.leases.get(id)?.lease_id);
+    const newManagement = () => state.heldManagement.findIndex(row => row.p.session.reservationId === state.leases.get(id)?.lease_id && row.p.next[id]?.supportNote === final);
+    await drive(page, () => newContact() >= 0 && newManagement() >= 0, 'Both pending operations must recover using the new lease');
+    const contact = state.heldContacts.splice(newContact(), 1)[0], management = state.heldManagement.splice(newManagement(), 1)[0];
     assert.equal(contact.p.clientId, id); assert.equal(contact.p.date, '2026-12-26');
     assert.equal(contact.p.shift, 'morning'); assert.equal(contact.p.result, 'contacted');
     assert.equal(contact.p.session.reservationId, state.leases.get(id).lease_id);
@@ -71,7 +72,7 @@ try {
     assert.equal(await note().inputValue(), final);
     assert.equal(await page.getByRole('checkbox', { name: 'Mañana: contactado con ' + id, exact: true }).isChecked(), true);
     await context.close();
-    console.log('PASS ' + test.actor + ': pending contact retains date/shift/result, latest note survives in-flight save and offline backup, both recover with the new lease and persist after another reload');
+    console.log('PASS ' + test.actor + ': automatic contact/note recovery retains date, shift and latest typing, uses the new lease and persists after another reload without recovery buttons');
   }
   assert.deepEqual(state.errors, []); assert.deepEqual(state.forbidden, []);
 } catch (error) {

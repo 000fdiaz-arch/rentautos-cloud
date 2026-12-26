@@ -579,6 +579,9 @@ function PortfolioReceivablesV21Page({
   const managementActivity = useManagementActivity();
   const sundayReservation = useSundayUnitReservation();
   const managementDraft = useManagementDraft();
+  const automaticRecovery = managementDraft?.automaticRecovery ?? null;
+  const automaticRecoveryAttempt = useRef<string | null>(null), recoveryMounted = useRef(false);
+  useEffect(() => { recoveryMounted.current = true; return () => { recoveryMounted.current = false; }; }, []);
   const [draftResumeRowId, setDraftResumeRowId] = useState<string | null>(null);
   const [pendingContactDrafts, setPendingContactDrafts] = useState<Record<string, PendingContactDraft>>({});
   const [recoveredRouteDrafts, setRecoveredRouteDrafts] = useState<Record<string, RecoveredRouteDraft>>({});
@@ -2300,7 +2303,58 @@ function PortfolioReceivablesV21Page({
     setDraftFieldConflicts(current=>current.filter((_,i)=>i!==index));
   }
 
-  const editingNavigation = !fleetUnitsLoaded || !collectionsReady || !contactsReady || !paymentsToday.ready
+  useEffect(() => {
+    if (!automaticRecovery || !managementDraft || readOnly || !managementReadReady || !contactsReady || !fleetUnitsLoaded || !paymentsToday.ready || managementWriteConflict) return;
+    const saved = automaticRecovery.data.sections.workspace?.value as ReceivablesWorkspaceDraft | undefined;
+    const targetId = saved?.navigation?.rowId || Object.keys(saved?.changes ?? {})[0] || saved?.contacts?.[0]?.clientId;
+    const target = baseRows.find(row => row.id === targetId);
+    const defer = (message: string) => { managementDraft.deferAutomaticRecovery(); setCollectionCutMessage(message); };
+    if (!saved?.navigation || !saved.forms || !saved.changes || !target || !portfolioClientIds.has(target.id)) {
+      defer("El borrador sigue guardado. Revisa la unidad y la cartera desde Ver gestiones guardadas."); return;
+    }
+    if (saved.navigation.unitId && physicalUnitKey(saved.navigation.unitId) !== physicalUnitKey(target.unitId)) {
+      defer("La unidad cambió desde que se guardó el borrador. Los datos se conservaron para revisarlos en Ver gestiones guardadas."); return;
+    }
+    const statusOperation = saved.changes[target.id]?.find(operation => operation.path?.[0] === "operationalReviewChecks" && operation.path[1] === "status");
+    if (typeof statusOperation?.value === "string" && normalizeReviewValue(statusOperation.value) !== normalizeReviewValue(target.operationalStatus ?? "activo")) {
+      defer("El estado de la unidad cambió desde la revisión pendiente. El borrador se conservó para revisarlo antes de aplicar los checks."); return;
+    }
+    const restoredSearch = typeof saved.navigation.search === "string" ? saved.navigation.search : "";
+    const savedFilter = saved.navigation.filter;
+    const restoredFilter: CollectionContactFilter = savedFilter === "all" || Object.prototype.hasOwnProperty.call(COLLECTION_CONTACT_FILTER_LABELS, savedFilter) ? savedFilter as CollectionContactFilter : "all";
+    if (workflowTab !== "management" || currentPhysicalRow?.id !== target.id || essentialSearch !== restoredSearch || requestedContactFilter !== restoredFilter) {
+      setWorkflowTab("management"); setDraftResumeRowId(target.id);
+      setEssentialSearch(restoredSearch); setEssentialSearchDraft(restoredSearch);
+      setContactCounterFilter(restoredFilter);
+      setContactNavigationTarget(current => ({ id: target.id, request: (current?.request ?? 0) + 1 }));
+      return;
+    }
+    if (sundayReservation?.enabled && !sundayReservation.owns(target.unitId) || automaticRecoveryAttempt.current) return;
+    automaticRecoveryAttempt.current = automaticRecovery.id;
+    void (async () => {
+      try {
+        const session = await managementActivity?.recoverDraft();
+        if (!recoveryMounted.current || managementDraft.automaticRecovery?.id !== automaticRecovery.id) return;
+        const before = automaticRecovery.data.generation, current = session?.generation ?? null;
+        if (!before || !current) {
+          defer("No se pudo comprobar la versión del borrador. Los datos se conservaron para revisarlos en Ver gestiones guardadas."); return;
+        }
+        if (before.all !== current.all || before.scope !== current.scope) {
+          defer("La cartera se limpió mientras la pantalla estaba cerrada. El borrador se conservó; revísalo en Ver gestiones guardadas antes de retomarlo."); return;
+        }
+        managementDraft.recover({ ...automaticRecovery, data: { ...automaticRecovery.data, sections: { ...automaticRecovery.data.sections,
+          workspace: { ...automaticRecovery.data.sections.workspace, value: { ...saved, navigation: { ...saved.navigation,
+            rowId: target.id, unitId: target.unitId, search: restoredSearch, searchDraft: restoredSearch, filter: restoredFilter, workflowTab: "management" } } }
+        } } }, current);
+      } catch (error) {
+        if (recoveryMounted.current && managementDraft.automaticRecovery?.id === automaticRecovery.id)
+          defer((error as { message?: string })?.message || "El borrador se conservó. Reintenta desde Ver gestiones guardadas.");
+      } finally { automaticRecoveryAttempt.current = null; }
+    })();
+  }, [automaticRecovery, managementDraft, readOnly, managementReadReady, contactsReady, fleetUnitsLoaded, paymentsToday.ready, managementWriteConflict,
+    workflowTab, currentPhysicalRow?.id, essentialSearch, requestedContactFilter, baseRows, portfolioClientIds, sundayReservation, managementActivity]);
+
+  const editingNavigation = Boolean(automaticRecovery) || !fleetUnitsLoaded || !collectionsReady || !contactsReady || !paymentsToday.ready
     || workflowTab !== "management"
     || essentialSearchDraft !== essentialSearch || Boolean(selectedDetailRow || unitStatusTarget || fieldManagementModalClientId || managementRouteDraft)
     || isAddPublishedRouteOpen || isClearManagementConfirmOpen || Boolean(isSavingCollectionCut) || isClearingCollectionManagement || isExporting || isExportConfigOpen
