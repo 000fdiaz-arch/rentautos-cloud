@@ -6,7 +6,7 @@ const tests = [
   "sunday-reservations-db", "sunday-reservations-ui",
   "reservation-recovery", "collector-session-recovery",
   "reload-cleanup-db", "reload-cleanup-ui",
-  "reload-pending-work", "reload-pending-contact-notes", "reload-review-date",
+  "reload-pending-work", "reload-pending-contact-notes", "reload-review-date", "reload-retry-advance",
   "automatic-draft-model", "automatic-draft-recovery-safety",
   "sunday-access", "sunday-access-db",
   "contact-save-data", "contact-save-recovery",

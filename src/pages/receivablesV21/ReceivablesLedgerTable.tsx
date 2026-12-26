@@ -25,6 +25,8 @@ import { readReceivablesSelection, receivablesSelectionKey, writeReceivablesView
 import { normalizeReviewValue, operationalReviewProgress } from "./operationalReview";
 import { useSundayUnitReservation } from "./SundayUnitReservations";
 import { sundayUnitKey } from "./sundayReservationData";
+import { useManagementDraft } from "./ManagementDraftGate";
+import type { ReceivablesWorkspaceDraft } from "./receivablesDraftRecovery";
 import {
   COLLECTION_CUT_OPTIONS,
   COLLECTION_STATUS_HELP,
@@ -250,6 +252,9 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   onClearFilters
 }: Props) {
   const sundayReservation = useSundayUnitReservation();
+  const managementDraft = useManagementDraft(), recoveredDraft = managementDraft?.recovery;
+  const workspaceRecovered = managementDraft?.hasRecovered("workspace") === true;
+  const recoveredAdvance = useRef<string | null>(null);
   const [sundayAdvance, setSundayAdvance] = useState<SundayAdvanceSource | null>(null);
   const rows = useMemo(() => {
     if (!sundayReservation?.enabled || !sundayAdvance || sundayAdvance.group !== navigationGroupKey || sundayAdvance.date !== todayDateKey
@@ -300,10 +305,12 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   liveNavigation.current = { group: navigationGroupKey, date: todayDateKey, client: currentSelection.rowId, rows };
   const armSundayAdvance = useStableEvent((clientId: string, kind: SundayAdvanceSource["kind"]) => {
     const row = rows.find(item => item.id === clientId);
-    if (!autoAdvanceOnContact || !row || !sundayReservation?.enabled || !sundayReservation.owns(row.unitId)) return;
+    if (!autoAdvanceOnContact || !row || !sundayReservation?.enabled || !sundayReservation.owns(row.unitId)) return false;
     let token: string | undefined;
-    try { token = sundayReservation.authorize().reservationId; } catch { return; }
-    if (token) setSundayAdvance({ row, group: navigationGroupKey, date: todayDateKey, token, kind, phase: "waiting" });
+    try { token = sundayReservation.authorize().reservationId; } catch { return false; }
+    if (!token) return false;
+    setSundayAdvance({ row, group: navigationGroupKey, date: todayDateKey, token, kind, phase: "waiting" });
+    return true;
   });
   const advanceConfirmedSunday = useStableEvent(() => {
     if (!sundayAdvance || !sundayReservation?.enabled || sundayMove.current || sundayReservation.working || sundayReservation.target?.busy
@@ -328,6 +335,34 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
     if (sundayAdvance && (!sundayReservation?.enabled || sundayAdvance.group !== navigationGroupKey || sundayAdvance.date !== todayDateKey
       || currentSelection.rowId !== sundayAdvance.row.id)) setSundayAdvance(null);
   }, [sundayAdvance, sundayReservation?.enabled, navigationGroupKey, todayDateKey, currentSelection.rowId]);
+  useEffect(() => {
+    if (!autoAdvanceOnContact || !navigationReady || viewMode !== "cartera" || workflowTab !== "management" || !recoveredDraft || !workspaceRecovered) return;
+    const saved = recoveredDraft.data.sections.workspace?.value as ReceivablesWorkspaceDraft | undefined;
+    const row = rows.find(item => item.id === saved?.navigation?.rowId);
+    if (!saved || !row || currentSelection.rowId !== row.id || sundayAdvance
+      || saved.navigation.unitId && sundayUnitKey(saved.navigation.unitId) !== sundayUnitKey(row.unitId)) return;
+    const key = JSON.stringify([recoveredDraft.id, row.id, todayDateKey]);
+    const pending = managementDraft?.sections.workspace?.value as ReceivablesWorkspaceDraft | undefined;
+    const rowForm = recoveredDraft.data.sections[`row:${row.id}`]?.value as { isRouteModalOpen?: boolean; isRouteRemovalOpen?: boolean; routePreparationDraft?: unknown } | undefined;
+    if (recoveredAdvance.current === key || pending?.conflicts?.some(conflict => conflict.clientId === row.id)
+      || saved.forms?.managementRouteDraft || Object.keys(saved.forms?.recoveredRoutes ?? {}).length
+      || saved.forms?.fieldManagementModalClientId || saved.forms?.unitStatusRowId || saved.forms?.isAddPublishedRouteOpen
+      || rowForm?.isRouteModalOpen || rowForm?.isRouteRemovalOpen || rowForm?.routePreparationDraft) return;
+    const contact = saved.contacts?.find(item => item.clientId === row.id && item.date === todayDateKey && item.result === "contacted");
+    const operations = saved.changes?.[row.id] ?? [];
+    const status = normalizeReviewValue(row.operationalStatus ?? "activo");
+    const review = operations.some(operation => operation.path?.[0] === "operationalReviewChecks")
+      && operationalReviewProgress(collectionStatusByClient[row.id], row.unitId, status, todayDateKey).complete;
+    const contacted = operations.some(operation => operation.path?.join(".") === "status" && operation.value === "contacted")
+      && collectionStatusByClient[row.id]?.status === "contacted";
+    const kind = contact ? "daily" : review ? "review" : contacted ? "contact" : null;
+    if (!kind || sundayReservation?.enabled && !armSundayAdvance(row.id, kind)) return;
+    recoveredAdvance.current = key;
+    if (contact) setDailyContactAdvance({ clientId: row.id, group: navigationGroupKey, date: todayDateKey, shift: contact.shift });
+    else if (review) setReviewAdvance({ clientId: row.id, unitId: row.unitId, status, group: navigationGroupKey });
+    else setContactAdvance({ clientId: row.id, group: navigationGroupKey });
+  }, [autoAdvanceOnContact, navigationReady, viewMode, workflowTab, recoveredDraft, workspaceRecovered, rows, currentSelection.rowId,
+    sundayAdvance, navigationGroupKey, todayDateKey, collectionStatusByClient, sundayReservation, armSundayAdvance, managementDraft, managementDraft?.sections]);
   useEffect(() => {
     if (navigationReady) onVisibleUnitChange?.(visibleRows[0]?.id ?? null, visibleRows[0]?.unitId);
   }, [navigationReady, visibleRows[0]?.id, visibleRows[0]?.unitId, onVisibleUnitChange]);
