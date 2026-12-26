@@ -30,7 +30,7 @@ export async function createDraftHarness({realManagement=false,sundayReservation
    export{PAGE_SIZE,withCloudRetry,dedupeLoad,hasRowChanged}from ${JSON.stringify(path.resolve('src/cloud/cloudClient.ts'))};
    export function getCloudClient(){return{rpc(name,args){if(name==='read_cxc_v21_payment_snapshot')return{abortSignal(){return Promise.resolve({data:{version:1,owner:args.p_user_id,dateFrom:args.p_date_from,dateTo:args.p_today,commitments:args.p_commitments,payments:[],total:0},error:null})}};
     if(name==='read_payment_history_page')return{abortSignal(){return Promise.resolve({data:{payments:[],total:0},error:null})}};
-    if(['read_cxc_sunday_unit_reservations','update_cxc_sunday_unit_reservation','advance_cxc_sunday_unit_reservation','read_cxc_v21_management_drafts','save_cxc_v21_management_draft'].includes(name))return{abortSignal(signal){return fetch('/fixture/rpc/'+name,{method:'POST',body:JSON.stringify(name.includes('sunday_unit_reservation')?{...args,__actor:window.fixtureActor}:args),signal}).then(async r=>{const v=await r.json();return r.ok?{data:v,error:null}:{data:null,error:v}})}};
+    if(['prepare_cxc_v21_management_session','read_cxc_sunday_unit_reservations','update_cxc_sunday_unit_reservation','advance_cxc_sunday_unit_reservation','read_cxc_v21_management_drafts','save_cxc_v21_management_draft'].includes(name))return{abortSignal(signal){return fetch('/fixture/rpc/'+name,{method:'POST',body:JSON.stringify(name.includes('sunday_unit_reservation')||name==='prepare_cxc_v21_management_session'?{...args,__actor:window.fixtureActor}:args),signal}).then(async r=>{const v=await r.json();return r.ok?{data:v,error:null}:{data:null,error:v}})}};
     if(['save_cxc_v21_management_protected','save_cxc_v21_management_and_publish_route'].includes(name))return{abortSignal(signal){return fetch('/fixture/protected-management',{method:'POST',body:JSON.stringify(args),signal}).then(async r=>{const v=await r.json();return r.ok?{data:v,error:null}:{data:null,error:v}})}};
     throw Error('Unexpected RPC '+name)},from(table){if(table!=='street_management_items_cloud')throw Error('Unexpected table '+table);const q={select(){return q},eq(){return q},in(key,ids){q.ids=ids;return q},abortSignal(signal){return fetch('/fixture/management-read',{method:'POST',body:JSON.stringify({ids:q.ids}),signal}).then(async r=>({data:await r.json(),error:null}))}};return q}}}
   `}));
@@ -38,6 +38,7 @@ export async function createDraftHarness({realManagement=false,sundayReservation
  const js=bundle.outputFiles.find(f=>f.path.endsWith('.js')).text,css=bundle.outputFiles.find(f=>f.path.endsWith('.css')).text,html='<meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style><div id="root"></div><script>'+js.replaceAll('</script','<\\/script')+'</script>';
  const state={drafts:new Map(),preferences:new Map(),sessions:new Map(),records:{},generation:{all:0,scope:0},holdManagement:false,heldManagement:[],holdContacts:false,heldContacts:[],draftsOffline:false,managementWrites:[],publications:[],contacts:[],contactRows:new Map(),backupWrites:0,forbidden:[],errors:[],leases:new Map(),reservationNow:Date.parse('2026-12-20T15:00:00Z'),reservationOffline:false,reservationCalls:[],holdReservationClaims:false,heldReservationClaims:[],advanceCalls:[],holdAdvance:false,heldAdvance:[],loseAdvanceResponse:false};
  const stamp='2026-12-18T12:00:00Z';for(const group of groups)for(let i=1;i<=9;i++)state.records[group+String(i).padStart(2,'0')]={status:'contacted',updatedAt:stamp,comment:'',supportNote:'Inicio',dailyContactAttemptsByDate:{'2026-12-18':{morning:{result:'contacted',updatedAt:stamp}}}};
+ state.lifecycle=new Map();state.preparations=[];state.prepareOffline=false;state.losePrepareResponse=false;
  const prefix=c=>JSON.stringify([c.owner,c.actor,c.portfolio]);
  async function attach(context){
   context.on('page',p=>p.on('pageerror',e=>state.errors.push(e.message)));
@@ -74,6 +75,22 @@ export async function createDraftHarness({realManagement=false,sundayReservation
     const k=keyPrefix+p.key,old=state.preferences.get(k);if((old?.revision??0)!==p.revision)return route.fulfill({json:{saved:false,row:old}});const row={key:p.key,value:p.value,revision:p.revision+1};state.preferences.set(k,row);return route.fulfill({json:{saved:true,row}});
    }
    if(url.pathname.startsWith('/fixture/rpc/')){
+    if(url.pathname.endsWith('/prepare_cxc_v21_management_session')){
+     state.preparations.push(structuredClone(p));
+     if(state.prepareOffline)return route.fulfill({status:503,json:{code:'offline',message:'No se pudo preparar la gestión'}});
+     const key=p.__actor+'|'+p.p_session_id,previous=state.lifecycle.get(key);
+     if(previous?.epoch>p.p_epoch)return route.fulfill({status:409,json:{code:'55000',message:'La sesión se recuperó en otra pantalla'}});
+     if(previous?.epoch!==p.p_epoch||previous.retired){
+      state.lifecycle.set(key,{epoch:p.p_epoch,retired:false});
+      for(const[unit,row]of state.leases)if(row.actor_id===p.__actor){
+       const oldKey=row.actor_id+'|'+row.session_id;
+       if(!state.lifecycle.has(oldKey))state.lifecycle.set(oldKey,{epoch:0,retired:true});
+       if(row.session_id===p.p_session_id||state.lifecycle.get(oldKey).retired){state.leases.delete(unit);state.sessions.delete(row.session_id);}
+      }
+     }
+     if(state.losePrepareResponse){state.losePrepareResponse=false;return route.fulfill({status:503,json:{code:'offline',message:'Se perdió la confirmación'}});}
+     return route.fulfill({json:{prepared:true,epoch:p.p_epoch}});
+    }
     if(url.pathname.endsWith('cxc_sunday_unit_reservations')||url.pathname.endsWith('cxc_sunday_unit_reservation')){
      state.reservationCalls.push(p);
      if(state.reservationOffline)return route.fulfill({status:503,json:{message:'Sin conexión para renovar la reserva',code:'offline'}});

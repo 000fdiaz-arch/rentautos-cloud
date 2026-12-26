@@ -538,7 +538,7 @@ export default function ReceivablesV21Page(props: Props) {
     {sundayAvailable ? <div className="ar-sunday-access"><button type="button" onClick={() => changeSunday(true)}>Gestionar toda la cartera</button></div> : null}
   </section>;
   return <RoutePaymentReviewGate owner={props.dataOwnerUserId} identity={reviewIdentity} scope={scope} config={portfolioConfig} admin={isAdmin} readOnly={props.readOnly} reviewRead={reviewRead}>
-    <ReceivablesNavigationGate key={`${identity}:${props.dataOwnerUserId ?? "local"}:${scope}`} owner={props.dataOwnerUserId} actor={routePermissions?.currentUserId} email={routePermissions?.currentUserEmail} portfolio={scope}>
+    <ReceivablesNavigationGate key={`${identity}:${props.dataOwnerUserId ?? "local"}:${scope}`} owner={props.dataOwnerUserId} actor={routePermissions?.currentUserId} email={routePermissions?.currentUserEmail} portfolio={scope} editable={!props.readOnly}>
     <PortfolioReceivablesV21Page key={`${identity}:${props.dataOwnerUserId ?? "local"}:${scope}:${portfolios.revision}:${sundayActive}`} {...props}
     clients={clients} payments={payments} portfolioScope={scope} portfolioConfig={portfolioConfig} portfolioRevision={portfolios.revision} onOrganizePortfolios={canOrganize ? () => setOrganizing({ status: "loading", groups: [], attempt: 0 }) : undefined}
     defaultContactFilter={sundayActive ? "all" : "morning"}

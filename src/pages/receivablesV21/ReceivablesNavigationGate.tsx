@@ -9,8 +9,8 @@ import { ManagementActivityGuard, MANAGEMENT_TEXT_INPUT_SELECTOR } from "./Manag
 import { ManagementDraftGate } from "./ManagementDraftGate";
 import { SundayUnitReservations } from "./SundayUnitReservations";
 
-export function ReceivablesNavigationGate({ owner, actor, email, portfolio, children }: {
-  owner?: string | null; actor?: string; email?: string; portfolio: string; children: ReactNode;
+export function ReceivablesNavigationGate({ owner, actor, email, portfolio, children, editable = true }: {
+  owner?: string | null; actor?: string; email?: string; portfolio: string; children: ReactNode; editable?: boolean;
 }) {
   const date = NAVIGATION_EPOCH;
   const key = receivablesViewKey(owner, actor, email, portfolio, date);
@@ -82,7 +82,7 @@ export function ReceivablesNavigationGate({ owner, actor, email, portfolio, chil
     {syncStatus === "saving" ? "Guardando posición…" : syncStatus === "conflict" || syncStatus === "deferred" ? "Hay un avance de otro equipo. Se aplicará al terminar la gestión actual."
       : <>Posición pendiente de sincronizar. <button type="button" onClick={retrySave}>Reintentar</button></>}
   </div> : null}</NavigationLiveContext.Provider>;
-  return owner && actor && owner !== "local" ? <ManagementActivityGuard owner={owner} actor={actor} portfolio={portfolio}>
+  return owner && actor && owner !== "local" ? <ManagementActivityGuard owner={owner} actor={actor} portfolio={portfolio} editable={editable}>
     <SundayUnitReservations owner={owner} actor={actor} portfolio={portfolio}>
     <ManagementDraftGate owner={owner} actor={actor} portfolio={portfolio}>{workspace}</ManagementDraftGate>
     </SundayUnitReservations>

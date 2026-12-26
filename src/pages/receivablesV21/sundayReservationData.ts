@@ -5,6 +5,13 @@ export type SundayReservation = {
   lease_id: string; collector_name: string; expires_at: string; validUntil: number;
 };
 export const sundayUnitKey = (unit: string) => unit.replace(/[^a-z0-9]/gi, "").toUpperCase();
+export async function prepareManagementSession(owner: string, session: string, portfolio: string, epoch: number): Promise<void> {
+  const { data, error } = await getCloudClient().rpc("prepare_cxc_v21_management_session", {
+    p_user_id: owner, p_session_id: session, p_portfolio_id: portfolio, p_epoch: epoch
+  }).abortSignal(AbortSignal.timeout(15_000));
+  if (error) throw error;
+  if (data?.prepared !== true || data?.epoch !== epoch) throw Error("No se pudo preparar la sesión de gestión. Reintenta sin cerrar esta pantalla.");
+}
 function parseLease(value: unknown, now: string): SundayReservation | null {
   if (!value) return null;
   const row = value as SundayReservation;

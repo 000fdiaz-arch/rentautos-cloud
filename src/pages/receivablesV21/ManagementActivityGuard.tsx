@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import { supabase } from "../../lib/supabase";
 import { OTHER_MANAGEMENT, updateManagementActivity, type ManagementGeneration, type ManagementSession } from "./managementActivityData";
-import { createManagementSession } from "./managementSession";
+import { createManagementSession, type ManagementSessionIdentity } from "./managementSession";
+import { prepareManagementSession } from "./sundayReservationData";
 
 type Consumer = { busy: boolean; editable: boolean; refresh: (force?: boolean) => Promise<void>;
   reservationRequired?: boolean; authorizeReservation?: () => { reservationId?: string } };
@@ -17,20 +18,26 @@ export function useReportManagementActivity(activity: Activity | null, consumer:
   useLayoutEffect(() => { activity?.register(consumer); });
 }
 const errorText = (e: unknown) => typeof (e as { message?: unknown })?.message === "string" ? (e as { message: string }).message : "No se pudo comprobar la gestión. Reintenta sin cerrar esta pantalla.";
-type GuardProps = { owner: string; actor: string; portfolio: string; children: ReactNode };
+type GuardProps = { owner: string; actor: string; portfolio: string; children: ReactNode; editable?: boolean };
 export function ManagementActivityGuard(props: GuardProps) {
-  const { owner, actor, portfolio } = props;
-  const key = JSON.stringify([owner, actor, portfolio]);
-  const pending = useRef<{ key: string; promise: Promise<string> } | null>(null);
+  const { owner, actor, portfolio, editable = true } = props;
+  const key = JSON.stringify([owner, actor, portfolio, editable]);
+  const pending = useRef<{ key: string; promise: Promise<ManagementSessionIdentity> } | null>(null);
   const [session, setSession] = useState({ key: "", id: "" });
+  const [error, setError] = useState(""), [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let current = true;
     // Reuse the same acquisition during React StrictMode's effect replay.
     if (pending.current?.key !== key) pending.current = { key, promise: createManagementSession(owner, actor, portfolio) };
-    void pending.current.promise.then(id => { if (current) setSession({ key, id }); });
+    setError("");
+    void pending.current.promise.then(async identity => {
+      if (!current) return;
+      if (editable) await prepareManagementSession(owner, identity.id, portfolio, identity.epoch);
+      if (current) setSession({ key, id: identity.id });
+    }).catch(error => { if (current) setError(errorText(error)); });
     return () => { current = false; };
-  }, [owner, actor, portfolio, key]);
-  if (session.key !== key) return <p role="status">Preparando gestión…</p>;
+  }, [owner, actor, portfolio, editable, key, attempt]);
+  if (session.key !== key) return error ? <section role="alert"><p>{error}</p><button type="button" onClick={() => setAttempt(value => value + 1)}>Reintentar preparación</button></section> : <p role="status">Preparando gestión…</p>;
   return <ActiveManagementActivityGuard key={key} {...props} session={session.id} />;
 }
 

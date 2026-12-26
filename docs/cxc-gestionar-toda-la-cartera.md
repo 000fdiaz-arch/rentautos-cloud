@@ -32,8 +32,19 @@ pestaña para reconocer su reserva anterior. Un bloqueo del navegador que dura
 hasta cerrar el documento evita compartir esa sesión si se duplica la pestaña.
 Si el navegador no admite ese bloqueo, se mantiene una sesión nueva y exclusiva.
 Una pestaña o equipo distinto conserva su propia sesión y espera a que la otra
-libere la unidad; una pestaña abierta sigue renovando su reserva. Si se cierra
-sin poder liberarla, la reserva vence en cinco minutos.
+libere la unidad; una pestaña abierta sigue renovando su reserva.
+
+La migración `20261226000100_cxc_reload_session_recovery.sql` prepara la sesión
+antes de habilitar la edición. Al recargar, libera la reserva del ciclo anterior
+y limpia su actividad, sin esperar el vencimiento de cinco minutos. La nueva
+reserva usa otro token y un número de recarga creciente rechaza respuestas viejas.
+Reintentar una preparación ya confirmada no vuelve a liberar la reserva nueva.
+
+Las sesiones del mismo usuario que pertenecen a versiones anteriores se retiran
+una sola vez: se liberan sus reservas y no pueden renovar, volver a reservar ni
+reactivar actividad. Esas pantallas deben recargarse y conservan sus borradores.
+Las sesiones ya registradas de otras pestañas o equipos y las reservas de otros
+cobradores se mantienen. Los usuarios de solo lectura no ejecutan la preparación.
 
 Aplicar la migración y publicar el frontend como una misma entrega. Los clientes
 anteriores que intenten guardar sin reserva recibirán un rechazo del servidor y

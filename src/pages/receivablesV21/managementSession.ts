@@ -8,8 +8,10 @@ function sessionIdentifier() {
 // A reload must recover its own server lease. sessionStorage alone is insufficient:
 // browsers can copy it into a duplicated tab. A document-lifetime Web Lock keeps
 // those tabs exclusive; the browser releases it even when unload cleanup is lost.
-export function createManagementSession(owner: string, actor: string, portfolio: string): Promise<string> {
-  if (!navigator.locks?.request) return Promise.resolve(sessionIdentifier());
+export type ManagementSessionIdentity = { id: string; epoch: number };
+export function createManagementSession(owner: string, actor: string, portfolio: string): Promise<ManagementSessionIdentity> {
+  const fresh = () => ({ id: sessionIdentifier(), epoch: 1 });
+  if (!navigator.locks?.request) return Promise.resolve(fresh());
   const key = `cxc.v21.management-session:${JSON.stringify([owner, actor, portfolio])}`;
   let candidate = "";
   try { candidate = sessionStorage.getItem(key) ?? ""; } catch { /* Editing still works without storage. */ }
@@ -18,12 +20,19 @@ export function createManagementSession(owner: string, actor: string, portfolio:
     const acquire = (id: string) => {
       void navigator.locks.request(`rentautos:${key}:${id}`, { ifAvailable: true }, async lock => {
         if (!lock) { acquire(sessionIdentifier()); return; }
-        try { sessionStorage.setItem(key, id); } catch { /* Keep the unique in-memory session. */ }
-        resolve(id);
+        let epoch = 1;
+        try {
+          const epochKey = `cxc.v21.management-session-epoch:${JSON.stringify([owner, actor, portfolio, id])}`, previous = Number(sessionStorage.getItem(epochKey) ?? 0);
+          if (!Number.isSafeInteger(previous) || previous < 0 || previous >= Number.MAX_SAFE_INTEGER) { acquire(sessionIdentifier()); return; }
+          epoch = previous + 1;
+          sessionStorage.setItem(epochKey, String(epoch));
+          sessionStorage.setItem(key, id);
+        } catch { resolve(fresh()); return; }
+        resolve({ id, epoch });
         // Keep the lock for the document, including while this workspace is
         // unmounted. Its delayed release RPC must not affect a remounted workspace.
         await new Promise<void>(() => {});
-      }).catch(() => resolve(sessionIdentifier()));
+      }).catch(() => resolve(fresh()));
     };
     acquire(candidate);
   });
