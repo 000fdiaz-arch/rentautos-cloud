@@ -387,10 +387,10 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
     const { clientId, group, date, shift } = dailyContactAdvance;
     const saveState = dailyContactSaveStatesByClient[clientId]?.[shift];
     if (!autoAdvanceOnContact || group !== navigationGroupKey || date !== todayDateKey
-      || currentSelection.rowId !== clientId || saveState === "error") {
+      || currentSelection.rowId !== clientId) {
       setDailyContactAdvance(null); return;
     }
-    if (saveState === "saving" || dailyContactCloudAttemptsByClient[clientId]?.[shift]?.result !== "contacted"
+    if (saveState === "saving" || saveState === "error" || dailyContactCloudAttemptsByClient[clientId]?.[shift]?.result !== "contacted"
       || attention?.blocked) return;
     if (sundayReservation?.enabled) { if (sundayAdvance) advanceConfirmedSunday(); return; }
     const nextRow = rows[rows.findIndex(row => row.id === clientId) + 1];
