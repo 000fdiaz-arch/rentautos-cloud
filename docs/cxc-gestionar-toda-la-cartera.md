@@ -27,6 +27,14 @@ El avance al siguiente disponible espera la confirmación del guardado y
 no vuelve a tomar el auto terminado al llegar al final o perder una respuesta.
 Los nombres internos de RPC y tabla mantienen `sunday` por compatibilidad.
 
+Al recargar, la sesión de gestión se recupera desde el almacenamiento de la
+pestaña para reconocer su reserva anterior. Un bloqueo del navegador que dura
+hasta cerrar el documento evita compartir esa sesión si se duplica la pestaña.
+Si el navegador no admite ese bloqueo, se mantiene una sesión nueva y exclusiva.
+Una pestaña o equipo distinto conserva su propia sesión y espera a que la otra
+libere la unidad; una pestaña abierta sigue renovando su reserva. Si se cierra
+sin poder liberarla, la reserva vence en cinco minutos.
+
 Aplicar la migración y publicar el frontend como una misma entrega. Los clientes
 anteriores que intenten guardar sin reserva recibirán un rechazo del servidor y
 deberán actualizar la aplicación.
@@ -34,3 +42,10 @@ deberán actualizar la aplicación.
 Validación local: `receivables-v21-full-portfolio-db.mjs`,
 `receivables-v21-sunday-access.mjs`, `receivables-v21-sunday-reservations-ui.mjs`
 y `receivables-v21-sunday-next.mjs`. Los ensayos usan bases y transportes aislados.
+`receivables-v21-reservation-recovery.mjs` reproduce la recarga de Ambar y verifica
+la recuperación, el guardado de saldos, el avance automático y la exclusión de
+una pestaña que haya copiado el almacenamiento de la original.
+`receivables-v21-collector-session-recovery.mjs` mantiene abiertos los tres
+cobradores con sus grupos A/T, C/E y B/D. Verifica recarga, checks, guardados
+confirmados y avance en los seis grupos, aislamiento de pestañas duplicadas y
+reintento de guardado fallido con Yomira en formato móvil.

@@ -4,6 +4,7 @@ const tests = [
   "active-current-gps",
   "sunday-next", "full-portfolio-db",
   "sunday-reservations-db", "sunday-reservations-ui",
+  "reservation-recovery", "collector-session-recovery",
   "sunday-access", "sunday-access-db",
   "contact-save-data", "contact-save-recovery",
   "management-drafts-optional", "management-drafts-autobackup",

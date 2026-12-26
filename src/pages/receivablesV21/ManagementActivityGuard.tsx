@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import { supabase } from "../../lib/supabase";
 import { OTHER_MANAGEMENT, updateManagementActivity, type ManagementGeneration, type ManagementSession } from "./managementActivityData";
+import { createManagementSession } from "./managementSession";
 
 type Consumer = { busy: boolean; editable: boolean; refresh: (force?: boolean) => Promise<void>;
   reservationRequired?: boolean; authorizeReservation?: () => { reservationId?: string } };
@@ -16,15 +17,24 @@ export function useReportManagementActivity(activity: Activity | null, consumer:
   useLayoutEffect(() => { activity?.register(consumer); });
 }
 const errorText = (e: unknown) => typeof (e as { message?: unknown })?.message === "string" ? (e as { message: string }).message : "No se pudo comprobar la gestión. Reintenta sin cerrar esta pantalla.";
-function sessionIdentifier() {
-  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
-  const bytes = crypto.getRandomValues(new Uint8Array(16)); bytes[6] = (bytes[6] & 15) | 64; bytes[8] = (bytes[8] & 63) | 128;
-  const hex = [...bytes].map(v => v.toString(16).padStart(2, "0")).join("");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+type GuardProps = { owner: string; actor: string; portfolio: string; children: ReactNode };
+export function ManagementActivityGuard(props: GuardProps) {
+  const { owner, actor, portfolio } = props;
+  const key = JSON.stringify([owner, actor, portfolio]);
+  const pending = useRef<{ key: string; promise: Promise<string> } | null>(null);
+  const [session, setSession] = useState({ key: "", id: "" });
+  useEffect(() => {
+    let current = true;
+    // Reuse the same acquisition during React StrictMode's effect replay.
+    if (pending.current?.key !== key) pending.current = { key, promise: createManagementSession(owner, actor, portfolio) };
+    void pending.current.promise.then(id => { if (current) setSession({ key, id }); });
+    return () => { current = false; };
+  }, [owner, actor, portfolio, key]);
+  if (session.key !== key) return <p role="status">Preparando gestión…</p>;
+  return <ActiveManagementActivityGuard key={key} {...props} session={session.id} />;
 }
 
-export function ManagementActivityGuard({ owner, actor, portfolio, children }: { owner: string; actor: string; portfolio: string; children: ReactNode }) {
-  const [session] = useState(sessionIdentifier);
+function ActiveManagementActivityGuard({ owner, actor, portfolio, children, session }: GuardProps & { session: string }) {
   const [state, setState] = useState({ ready: false, blocked: false, message: "", starting: false });
   const host = useRef<HTMLDivElement>(null), consumer = useRef<Consumer | null>(null), generation = useRef<ManagementGeneration | null>(null);
   const until = useRef(0), starting = useRef(false), mounted = useRef(true), queue = useRef<Promise<unknown>>(Promise.resolve());
