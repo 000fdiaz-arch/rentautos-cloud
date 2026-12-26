@@ -1811,6 +1811,7 @@ function PortfolioReceivablesV21Page({
         const next = { ...current };
         let changedStatus = false;
         for (const clientId of inactiveClientIds) {
+          if (sundayReservation?.enabled && !sundayReservation.owns(baseRows.find(row => row.id === clientId)?.unitId ?? "")) continue;
           const previous = next[clientId];
           if (!isRouteManagementRecord(previous)) continue;
           const updatedRecord = buildPendingRouteRecord(previous, removedAt);
@@ -1828,7 +1829,7 @@ function PortfolioReceivablesV21Page({
         console.error("No se pudo sacar de la Ruta en calle por estado inactivo.", error);
       });
     }
-  }, [dataOwnerUserId, inactiveVisibleRouteItems, readOnly]);
+  }, [dataOwnerUserId, inactiveVisibleRouteItems, readOnly, baseRows, sundayReservation]);
   useEffect(() => {
     if (removedRouteClientIds.size === 0 || isCollectionLocked) return;
     const nowIso = new Date().toISOString();
@@ -1836,6 +1837,7 @@ function PortfolioReceivablesV21Page({
     setCollectionStatusByClient((current) => {
       const next = { ...current };
       for (const clientId of removedRouteClientIds) {
+        if (sundayReservation?.enabled && !sundayReservation.owns(baseRows.find(row => row.id === clientId)?.unitId ?? "")) continue;
         const previous = next[clientId];
         if (!isRouteManagementRecord(previous)) continue;
         const removedItem = removedRouteItemByClient.get(clientId);
@@ -1848,7 +1850,7 @@ function PortfolioReceivablesV21Page({
       }
       return changedStatus ? next : current;
     });
-  }, [collectionStatusByClient, isCollectionLocked, removedRouteClientIds, removedRouteItemByClient]);
+  }, [collectionStatusByClient, isCollectionLocked, removedRouteClientIds, removedRouteItemByClient, baseRows, sundayReservation]);
   const routeWorkflowRowsCount = useMemo(
     () => baseRows.filter((row) => isRouteReadyToSendRow(row)).length,
     [activeVisibleRouteClientIds, baseRows, blockingRemovedRouteClientIds, collectionStatusByClient, todayCollectionCuts]

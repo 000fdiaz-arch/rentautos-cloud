@@ -25,7 +25,7 @@ export async function createDraftHarness({realManagement=false,sundayReservation
    ${realManagement ? `export {saveProtectedManagement} from ${JSON.stringify(path.resolve('src/pages/receivablesV21/managementActivityData.ts'))};` : `export const saveProtectedManagement=async(session,previous,next)=>({applied:await call('management',{session,previous,next})});`}
    export const saveProtectedContact=(session,clientId,date,shift,result)=>call('contact',{session,clientId,date,shift,result});
   `:p==='data'?`
-   export * from ${JSON.stringify(path.resolve('src/cloudData.ts'))};export async function loadControlUnits(){return []}export const loadCloudStreetManagement=()=>fetch('/fixture/records').then(r=>r.json());export const loadCloudDailyContactAttempts=()=>fetch('/fixture/contacts').then(r=>r.json());export async function loadCloudActiveRouteItems(){return []}export async function loadCloudCollectionClosures(){return {}}export async function loadCloudLatestPaymentsForReceivableTargets(){return []}export async function syncCloudStreetManagementDelta(){throw Error('Unguarded management write')}
+   export * from ${JSON.stringify(path.resolve('src/cloudData.ts'))};export async function loadControlUnits(){return []}export const loadCloudStreetManagement=()=>fetch('/fixture/records').then(r=>r.json());export const loadCloudDailyContactAttempts=()=>fetch('/fixture/contacts').then(r=>r.json());export const loadCloudActiveRouteItems=()=>fetch('/fixture/routes').then(r=>r.json());export async function loadCloudCollectionClosures(){return {}}export async function loadCloudLatestPaymentsForReceivableTargets(){return []}export async function syncCloudStreetManagementDelta(){throw Error('Unguarded management write')}
   `:`
    export{PAGE_SIZE,withCloudRetry,dedupeLoad,hasRowChanged}from ${JSON.stringify(path.resolve('src/cloud/cloudClient.ts'))};
    export function getCloudClient(){return{rpc(name,args){if(name==='read_cxc_v21_payment_snapshot')return{abortSignal(){return Promise.resolve({data:{version:1,owner:args.p_user_id,dateFrom:args.p_date_from,dateTo:args.p_today,commitments:args.p_commitments,payments:[],total:0},error:null})}};
@@ -39,12 +39,14 @@ export async function createDraftHarness({realManagement=false,sundayReservation
  const state={drafts:new Map(),preferences:new Map(),sessions:new Map(),records:{},generation:{all:0,scope:0},holdManagement:false,heldManagement:[],holdContacts:false,heldContacts:[],draftsOffline:false,managementWrites:[],publications:[],contacts:[],contactRows:new Map(),backupWrites:0,forbidden:[],errors:[],leases:new Map(),reservationNow:Date.parse('2026-12-20T15:00:00Z'),reservationOffline:false,reservationCalls:[],holdReservationClaims:false,heldReservationClaims:[],advanceCalls:[],holdAdvance:false,heldAdvance:[],loseAdvanceResponse:false};
  const stamp='2026-12-18T12:00:00Z';for(const group of groups)for(let i=1;i<=9;i++)state.records[group+String(i).padStart(2,'0')]={status:'contacted',updatedAt:stamp,comment:'',supportNote:'Inicio',dailyContactAttemptsByDate:{'2026-12-18':{morning:{result:'contacted',updatedAt:stamp}}}};
  state.lifecycle=new Map();state.preparations=[];state.prepareOffline=false;state.losePrepareResponse=false;
+ state.routeRows=[];
  const prefix=c=>JSON.stringify([c.owner,c.actor,c.portfolio]);
  async function attach(context){
   context.on('page',p=>p.on('pageerror',e=>state.errors.push(e.message)));
   await context.route('**/*',async route=>{const url=new URL(route.request().url());if(url.pathname==='/draft-test')return route.fulfill({contentType:'text/html',body:html});
    if(url.pathname==='/fixture/records')return route.fulfill({json:state.records});if(!url.pathname.startsWith('/fixture/')){state.forbidden.push(url.href);return route.abort()}
    if(url.pathname==='/fixture/contacts')return route.fulfill({json:[...state.contactRows.values()]});
+   if(url.pathname==='/fixture/routes')return route.fulfill({json:state.routeRows});
    const p=route.request().postDataJSON();
    if(url.pathname==='/fixture/management-read')return route.fulfill({json:p.ids.filter(id=>state.records[id]).map(id=>({client_id:id,data:state.records[id]}))});
    if(url.pathname==='/fixture/protected-management'){
