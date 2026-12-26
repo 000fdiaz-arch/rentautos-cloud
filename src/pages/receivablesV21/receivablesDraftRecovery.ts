@@ -22,7 +22,10 @@ export function recoverReceivablesRecords(confirmed: Record<string, CollectionSt
     if (!units.has(id) || !Array.isArray(ops)) continue;
     const base = confirmed[id] ?? { status: "unassigned", comment: "", updatedAt: stamp };
     const safe=ops.filter(op=>{
-      if(!Array.isArray(op.path)||!op.path.length || op.path[op.path.length-1].endsWith("At"))return false;
+      if(!Array.isArray(op.path)||!op.path.length)return false;
+      const reviewClock=op.path.length===2 && op.path[0]==="operationalReviewChecks" && op.path[1]==="updatedAt";
+      if(op.path[op.path.length-1].endsWith("At") && !reviewClock)return false;
+      if(reviewClock && (!op.present || typeof op.value!=="string" || !Number.isFinite(Date.parse(op.value))))return false;
       if(ROUTE_DRAFT_FIELDS.has(op.path[0]) || op.path[0]==="status" && ["route","route_collection","route_not_sent"].includes(String(op.value)))return false;
       let current:unknown=base;for(const key of op.path)current=current&&typeof current==="object"?(current as Record<string,unknown>)[key]:undefined;
       if(stableSerialize(current)===stableSerialize(op.present?op.value:undefined))return false;
@@ -40,7 +43,8 @@ export function recoverReceivablesRecords(confirmed: Record<string, CollectionSt
     }
     if (restored.operationalReviewChecks && safe.some(op=>op.path?.[0]==="operationalReviewChecks")) restored.operationalReviewChecks={
       ...restored.operationalReviewChecks,unitId:units.get(id)!.unitId,status:units.get(id)!.status ?? restored.operationalReviewChecks.status ?? "activo",
-      gpsReviewed:Boolean(restored.operationalReviewChecks.gpsReviewed),billingGroupAbsent:Boolean(restored.operationalReviewChecks.billingGroupAbsent),updatedAt:stamp};
+      gpsReviewed:Boolean(restored.operationalReviewChecks.gpsReviewed),billingGroupAbsent:Boolean(restored.operationalReviewChecks.billingGroupAbsent),
+      updatedAt:safe.some(op=>op.path?.join(".")==="operationalReviewChecks.updatedAt") ? restored.operationalReviewChecks.updatedAt : stamp};
     records[id] = restored; if(safe.length)changed.push(id);
     if (ops.some(op => ROUTE_DRAFT_FIELDS.has(op.path?.[0]) || op.path?.[0]==="status" && ["route","route_collection","route_not_sent"].includes(String(op.value)))) {
       const values = applyDraftOperations(base, ops, true), unit = units.get(id)!;
