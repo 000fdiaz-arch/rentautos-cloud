@@ -35,7 +35,7 @@ const urgencyRank: Record<RouteTimeUrgency, number> = {
 
 export function routeElapsedMinutes(publishedAt: string, now: number): number {
   const startedAt = Date.parse(publishedAt);
-  if (!Number.isFinite(startedAt)) return 0;
+  if (!Number.isFinite(startedAt) || !Number.isFinite(now)) return 0;
   return Math.max(0, Math.floor((now - startedAt) / 60_000));
 }
 

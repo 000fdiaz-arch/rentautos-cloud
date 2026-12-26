@@ -1,0 +1,13 @@
+# Publicación inmediata y reloj compartido de Ruta
+
+El envío de preparaciones completas podía quedar pendiente tras un fallo de red: la pantalla guardaba la revisión en `autoRouteAttempted` antes del envío y no liberaba ese intento fallido. También se podía guardar una preparación sin su publicación al ejecutar `flushStreetManagementPersist`, porque la intención de publicar se calculaba exclusivamente en el efecto de edición. Si había varias preparaciones en una cola, únicamente la primera participaba en la transacción de publicación.
+
+La cola de persistencia ahora deriva todas las publicaciones del snapshot exacto que va a guardar, también al salir de la pantalla, reintentar o recuperar una copia pendiente. Una preparación usa la RPC atómica existente; varias usan `save_cxc_v21_management_and_publish_routes`. Esta RPC ejecuta el guardado protegido existente y confirma todas las publicaciones dentro de la misma transacción. Si una falla, se revierte el conjunto. Conserva sesión, reserva, cartera, CAS, permisos, retiros, custodia y atribución del servidor. Los acuses perdidos pueden reintentarse sin reiniciar `publishedAt`.
+
+Las preparaciones que ya estaban guardadas se recuperan ante errores temporales con esperas de 1, 2, 4, 8, 16 y hasta 30 segundos. Los fallos de permisos, conflictos y datos inválidos mantienen su error explícito. Volver a la pantalla o recuperar conexión adelanta el reintento pendiente. El cambio de propietario o la salida de la pantalla cancela los temporizadores y descarta respuestas del contexto anterior.
+
+Los contadores de Ruta usan `read_route_server_time`, accesible únicamente a sesiones autenticadas. Su referencia es `clock_timestamp()` de PostgreSQL y avanza mediante `performance.now()`, sin usar el reloj del equipo. Se sincroniza al abrir, cada minuto y al volver a la pantalla o recuperar conexión. Antes de la primera sincronización se muestra «Sincronizando hora…». Un fallo temporal conserva la última referencia válida.
+
+Aplicar `supabase/migrations/20261226000100_route_clock_atomic_batch.sql` antes de publicar el frontend. La migración añade funciones y permisos; no cambia rutas, pagos, importes ni horas históricas.
+
+Validación: `node scripts/test-route-publication.mjs`, `node tests/receivables-v21-route-sync-reservation.mjs`, `node tests/receivables-v21-reload-retry-advance.mjs` y `npm run build`. Las pruebas nuevas cubren recuperación sin recarga, envío atómico simple y múltiple, reintentos al vaciar la cola, rollback e idempotencia y tarjetas reales con relojes de equipo separados por ocho minutos. El test PostgreSQL nuevo utiliza una dependencia protegida simulada de forma explícita; las regresiones existentes conservan la cobertura de sesión y reservas.

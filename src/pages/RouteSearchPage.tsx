@@ -1,3 +1,4 @@
+import { useRouteClock } from "./useRouteClock";
 import { loadPaymentAnnouncements } from "../cloud/paymentAnnouncementCloudData";
 import { buildAdditionalPaymentConfirmation } from "../paymentAnnouncementWarning";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -573,7 +574,7 @@ function RouteSearchContent({
   const [routeCreateError, setRouteCreateError] = useState("");
   const [inactiveSavingByClient, setInactiveSavingByClient] = useState<Record<string, boolean>>({});
   const [inactiveError, setInactiveError] = useState("");
-  const [elapsedNow, setElapsedNow] = useState(() => Date.now());
+  const { elapsedNow, refreshRouteClock } = useRouteClock();
   async function changeTeam(item: ActiveRouteItem, routeValue: string, isUndo = false): Promise<boolean> {
     const route = normalizeRouteAssignment(routeValue);
     const previous = normalizeRouteAssignment(item.routeAssignment ?? "") ?? "";
@@ -657,7 +658,7 @@ function RouteSearchContent({
         ? { ...row, routeInactiveAt: inactive ? (changedAt ?? new Date().toISOString()) : undefined,
           routeInactiveBy: inactive ? currentUserId : undefined }
         : row));
-      setElapsedNow(Date.now());
+      refreshRouteClock();
       setRouteActionMessage(inactive ? `${item.unitId} quedó marcado como Inactivo.` : `${item.unitId} volvió a estar disponible.`);
     } catch (cause) {
       setInactiveError(buildCloudErrorMessage("No se pudo cambiar el estado Inactivo.", cause, { includeRawFallback: true }));
@@ -826,10 +827,7 @@ function RouteSearchContent({
     if (dataReady && itemsUpdatedAt) saveRouteSearchPreview(previewScope, items, itemsUpdatedAt, livePayments, liveReports);
   }, [previewScope, items, dataReady, itemsUpdatedAt, livePayments, liveReports]);
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setElapsedNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
+
 
   useEffect(() => {
     if (!routeUndo) return;

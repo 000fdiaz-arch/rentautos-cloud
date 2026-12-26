@@ -14,7 +14,6 @@ assert.match(card, /if \(minutes < 60\) return `\$\{minutes\} min`/,
   "El tiempo debe expresarse en minutos durante la primera hora.");
 assert.match(card, /return `\$\{days\} d\$\{remainingHours/,
   "El tiempo debe expresarse en días para rutas prolongadas.");
-assert.match(page, /setInterval\(\(\) => setElapsedNow\(Date\.now\(\)\), 30_000\)/,
-  "El contador visible debe actualizarse automáticamente cada 30 segundos.");
+assert.match(page, /useRouteClock\(\)/, "El contador usa la hora del servidor compartida.");
 
 console.log("OK ruta: tiempo visible desde la publicación y actualización automática.");

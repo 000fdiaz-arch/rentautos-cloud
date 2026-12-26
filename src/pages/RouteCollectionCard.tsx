@@ -80,6 +80,7 @@ type Props = {
 };
 
 function elapsedSince(value: string, now: number): string {
+  if (!Number.isFinite(now)) return "Sincronizando hora…";
   const started = Date.parse(value);
   if (!Number.isFinite(started)) return "Tiempo no disponible";
   const minutes = Math.max(0, Math.floor((now - started) / 60_000));
@@ -94,6 +95,7 @@ function elapsedSince(value: string, now: number): string {
 }
 
 function routeElapsedSince(value: string, now: number): string {
+  if (!Number.isFinite(now)) return "Sincronizando hora…";
   const started = Date.parse(value);
   if (!Number.isFinite(started)) return "Tiempo no disponible";
   const minutes = Math.max(0, Math.floor((now - started) / 60_000));

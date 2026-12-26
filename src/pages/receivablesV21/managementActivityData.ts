@@ -64,8 +64,8 @@ export async function saveProtectedManagement(
   session: ManagementSession,
   previous: Record<string, unknown>,
   next: Record<string, unknown>,
-  routePublication?: { item: Record<string, unknown>; expectedUpdatedAt: string }
-): Promise<{ applied: Record<string, unknown | null>; routeConfirmation?: unknown }> {
+  routePublication?: { item: Record<string, unknown>; expectedUpdatedAt: string } | { item: Record<string, unknown>; expectedUpdatedAt: string }[]
+): Promise<{ applied: Record<string, unknown | null>; routeConfirmation?: unknown; routeConfirmations?: unknown[] }> {
   const ids = [...new Set([...Object.keys(previous), ...Object.keys(next)])].filter(id => !stableEqual(previous[id], next[id]));
   if (!ids.length) return { applied: {} };
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -82,17 +82,36 @@ export async function saveProtectedManagement(
       return{id,expected:current.get(id)??null,data:merged.value};
     }).filter(row=>!stableEqual(row.expected,row.data));
     if(Object.keys(conflictRecords).length)throw Object.assign(new Error("La gestión cambió en otro equipo. Tus cambios pendientes se conservaron para revisarlos."),{code:"CXC_WRITE_CONFLICT",records:Object.fromEntries([...current])});
+    const publications = Array.isArray(routePublication) ? routePublication : routePublication ? [routePublication] : [];
+    // An acknowledgement may be lost after commit. Include an exact no-op CAS
+    // for already saved preparations so their publication can be reconfirmed.
+    for (const publication of publications) {
+      const id = String(publication.item.clientId);
+      if (!changes.some(change => change.id === id)) changes.push({id,expected:current.get(id) ?? null,data:current.has(id) ? record(current.get(id)) : null});
+    }
     const persistedChanges = changes.map(change => session.reservationId ? { ...change, reservationId: session.reservationId } : change);
-    if (routePublication) {
+    if (Array.isArray(routePublication) && routePublication.length > 1) {
+      const { data, error } = await getCloudClient().rpc("save_cxc_v21_management_and_publish_routes", {
+        ...args(session), p_changes: persistedChanges, p_routes: routePublication
+      }).abortSignal(AbortSignal.timeout(25_000));
+      if (!error) {
+        if (!Array.isArray(data) || data.length !== routePublication.length) throw new Error("No se confirmó el envío completo a Ruta.");
+        return { applied: Object.fromEntries(ids.map(id=>[id,changes.find(row=>row.id===id)?.data ?? (next[id]?current.get(id) ?? null:null)])), routeConfirmations: data };
+      }
+      if (error.code !== "40001" || !error.message.includes("reintenta el guardado") || attempt === 2) throw error;
+      continue;
+    }
+    const publication = Array.isArray(routePublication) ? routePublication[0] : routePublication;
+    if (publication) {
       const { data, error } = await getCloudClient().rpc("save_cxc_v21_management_and_publish_route", {
         ...args(session),
         p_changes: persistedChanges,
-        p_item: routePublication.item,
-        p_expected_updated_at: routePublication.expectedUpdatedAt
+        p_item: publication.item,
+        p_expected_updated_at: publication.expectedUpdatedAt
       }).abortSignal(AbortSignal.timeout(25_000));
       if (!error) return {
         applied: Object.fromEntries(ids.map(id=>[id,changes.find(row=>row.id===id)?.data ?? (next[id]?current.get(id) ?? null:null)])),
-        routeConfirmation: data
+        routeConfirmation: data, routeConfirmations: [data]
       };
       if (error.code !== "40001" || !error.message.includes("reintenta el guardado") || attempt === 2) throw error;
       continue;

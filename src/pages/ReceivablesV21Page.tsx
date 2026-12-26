@@ -1,3 +1,4 @@
+import { createRoutePublicationRetries } from "./receivablesV21/routePublicationRetry";
 import "./receivablesV21/productionSnapshot.css";
 import type { RouteSearchPageProps } from "./RouteSearchLegacyPage";
 import "./receivablesV21/receivablesResponsive.css";
@@ -660,6 +661,11 @@ function PortfolioReceivablesV21Page({
   const [autoRouteErrors, setAutoRouteErrors] = useState<Record<string, string>>({});
   const [autoRouteRetry, setAutoRouteRetry] = useState(0);
   const autoRouteAttempted = useRef(new Set<string>());
+  const publicationRetries = useRef<ReturnType<typeof createRoutePublicationRetries>>();
+  if (!publicationRetries.current) publicationRetries.current = createRoutePublicationRetries(key => {
+    autoRouteAttempted.current.delete(key);
+    setAutoRouteRetry(value => value + 1);
+  });
   const autoRouteBusy = useRef(false);
   const [isRouteExportMenuOpen, setIsRouteExportMenuOpen] = useState<boolean>(false);
   const [managementRouteDraft, setManagementRouteDraft] = useState<ManagementRouteDraft | null>(null);
@@ -965,8 +971,7 @@ function PortfolioReceivablesV21Page({
     nextSnapshot: Record<string, CollectionStatusRecord>,
     serialized: string,
     ownerUserId: string | null | undefined,
-    localPersist: Props["onStreetManagementPersist"],
-    routePublication?: { item: ActiveRouteItem; expectedUpdatedAt: string }
+    localPersist: Props["onStreetManagementPersist"]
   ): Promise<void> => {
     const queueKey = `${ownerUserId ?? "local"}:${serialized}`;
     if (serialized === stableSerialize(confirmedManagementRef.current) || queueKey === lastQueuedStreetSnapshotRef.current) {
@@ -998,25 +1003,39 @@ function PortfolioReceivablesV21Page({
               if(!nextSnapshot[id])delete intended[id];
               else intended[id]=applyDraftOperations((previousSnapshot[id]??{}) as Record<string,unknown>,operations,true) as CollectionStatusRecord;
             }
-            const publicationRevision = routePublication ? activeRouteRevisionRef.current.get(routePublication.item.clientId) ?? 0 : 0;
-            const itemBeforePublication = routePublication
-              ? activeRouteItemsRef.current.find(item => item.clientId === routePublication.item.clientId)
-              : undefined;
+            const publications = Object.entries(intended).flatMap(([clientId, record]) => {
+              if (!record.isRouteTagged || !hasRouteReleaseAmount(record) || !record.routeAssignment?.trim()
+                || stableEqual(previousSnapshot[clientId], record)
+                || activeRouteItemsRef.current.some(item => item.clientId === clientId && !item.removedAt)) return [];
+              const row = baseRowsForRoutePublicationRef.current.find(row => row.id === clientId);
+              if (!row || !hasActiveOperationalClient(row)) return [];
+              const existing = activeRouteItemsRef.current.find(item => item.clientId === clientId);
+              if (routeRemovalBlocksRecord(record, existing)) return [];
+              const item = buildActiveRouteItem(row, record, new Date().toISOString());
+              return item ? [{ item, expectedUpdatedAt: record.updatedAt }] : [];
+            });
+            const publicationRevisions = new Map(publications.map(({item}) => [item.clientId, {
+              revision: activeRouteRevisionRef.current.get(item.clientId) ?? 0,
+              before: activeRouteItemsRef.current.find(row => row.clientId === item.clientId)
+            }]));
             const result=await saveProtectedManagement(
-              session,
-              scoped(previousSnapshot),
-              scoped(intended),
-              routePublication ? { item: routePublication.item as unknown as Record<string, unknown>, expectedUpdatedAt: routePublication.expectedUpdatedAt } : undefined
+              session, scoped(previousSnapshot), scoped(intended),
+              publications.map(({item,expectedUpdatedAt}) => ({item: item as unknown as Record<string,unknown>,expectedUpdatedAt}))
             );
+            if (persistenceEpoch !== persistenceEpochRef.current || ownerUserId !== dataOwnerUserIdRef.current) return;
             const applied=result.applied;
             appliedSnapshot={...intended};for(const[id,value]of Object.entries(applied))if(Object.prototype.hasOwnProperty.call(intended,id)||Object.prototype.hasOwnProperty.call(previousSnapshot,id)){
               if(value&&typeof value==="object")appliedSnapshot[id]=value as CollectionStatusRecord;else if(value===null)delete appliedSnapshot[id];
             }
-            if(routePublication && result.routeConfirmation) {
-              const delta = routePublicationConfirmation(result.routeConfirmation, routePublication.item.clientId, routePublication.item.unitId);
-              if (publicationRevision === (activeRouteRevisionRef.current.get(delta.clientId) ?? 0)
-                && activeRouteItemsRef.current.find(item => item.clientId === delta.clientId) === itemBeforePublication) {
-                activeRouteRevisionRef.current.set(delta.clientId, publicationRevision + 1);
+            const confirmations = result.routeConfirmations ?? (result.routeConfirmation ? [result.routeConfirmation] : []);
+            for (const preparation of publications) {
+              const confirmation = confirmations.find(value => value && typeof value === "object"
+                && (value as Record<string, unknown>).client_id === preparation.item.clientId);
+              const delta = routePublicationConfirmation(confirmation, preparation.item.clientId, preparation.item.unitId);
+              const captured = publicationRevisions.get(delta.clientId)!;
+              if (captured.revision === (activeRouteRevisionRef.current.get(delta.clientId) ?? 0)
+                && activeRouteItemsRef.current.find(item => item.clientId === delta.clientId) === captured.before) {
+                activeRouteRevisionRef.current.set(delta.clientId, captured.revision + 1);
                 if(activeRouteLoadingRef.current) activeRoutePendingDeltasRef.current.push(delta);
                 activeRouteItemsRef.current = applyActiveRouteDelta(activeRouteItemsRef.current, delta);
                 setActiveRouteItems(activeRouteItemsRef.current);
@@ -1136,19 +1155,11 @@ function PortfolioReceivablesV21Page({
     ));
     if (hasPreparedRouteToSave) {
       persistStreetTimerRef.current = null;
-      const routeEntry = Object.entries(collectionStatusByClient).find(([clientId, record]) => (
-        record.isRouteTagged && hasRouteReleaseAmount(record) && !!record.routeAssignment?.trim()
-        && record.updatedAt !== confirmedManagementRef.current[clientId]?.updatedAt
-        && !activeRouteItemsRef.current.some(item => item.clientId === clientId && !item.removedAt)
-      ));
-      const routeRow = routeEntry ? baseRowsForRoutePublicationRef.current.find(row => row.id === routeEntry[0]) : undefined;
-      const routeItem = routeEntry && routeRow ? buildActiveRouteItem(routeRow, routeEntry[1], new Date().toISOString()) : null;
       void enqueueStreetManagementPersist(
         collectionStatusByClient,
         serialized,
         dataOwnerUserId,
-        onStreetManagementPersist,
-        routeEntry && routeItem ? { item: routeItem, expectedUpdatedAt: routeEntry[1].updatedAt } : undefined
+        onStreetManagementPersist
       );
       return;
     }
@@ -1861,7 +1872,11 @@ function PortfolioReceivablesV21Page({
   const canDownloadPublishedRoute = activeVisibleRouteItems.length > 0;
   useEffect(() => {
     routePublicationScopeRef.current += 1;
-    return () => { routePublicationScopeRef.current += 1; };
+    return () => {
+      routePublicationScopeRef.current += 1;
+      publicationRetries.current?.clear();
+      autoRouteAttempted.current.clear();
+    };
   }, [dataOwnerUserId, readOnly, isCollectionLocked]);
 
   const preparedRouteCandidates = useMemo(() => {
@@ -1883,7 +1898,7 @@ function PortfolioReceivablesV21Page({
   useEffect(() => {
     if (autoRouteBusy.current || !dataOwnerUserId) return;
     const candidates = preparedRouteCandidates.filter(row => !autoRouteAttempted.current.has(
-      JSON.stringify([dataOwnerUserId, row.id, collectionStatusByClient[row.id].updatedAt, autoRouteRetry])
+      JSON.stringify([dataOwnerUserId, row.id, collectionStatusByClient[row.id].updatedAt])
     ));
     if (!candidates.length) return;
     const scope = routePublicationScopeRef.current;
@@ -1901,7 +1916,7 @@ function PortfolioReceivablesV21Page({
           if (!currentPreparation || !stableEqual(currentPreparation.record,record)
             || latestCollectionStatusByClientRef.current[row.id]?.updatedAt !== record.updatedAt
             || confirmedManagementRef.current[row.id]?.updatedAt !== record.updatedAt) continue;
-          const key = JSON.stringify([dataOwnerUserId, row.id, record.updatedAt, autoRouteRetry]);
+          const key = JSON.stringify([dataOwnerUserId, row.id, record.updatedAt]);
           autoRouteAttempted.current.add(key);
           const item = buildActiveRouteItem(currentPreparation.row, record, new Date().toISOString());
           if (!item) continue;
@@ -1910,7 +1925,7 @@ function PortfolioReceivablesV21Page({
             // route, a later custody change or a withdrawal before HTTP returns.
             const revision = activeRouteRevisionRef.current.get(row.id) ?? 0;
             const itemBeforePublication = activeRouteItemsRef.current.find(item => item.clientId === row.id);
-            const { data, error } = await supabase!.rpc("publish_prepared_route_item_with_confirmation", { p_user_id: dataOwnerUserId, p_item: item, p_expected_updated_at: record.updatedAt });
+            const { data, error } = await supabase!.rpc("publish_prepared_route_item_with_confirmation", { p_user_id: dataOwnerUserId, p_item: item, p_expected_updated_at: record.updatedAt }).abortSignal(AbortSignal.timeout(15_000));
             if (error) throw error;
             if (!isCurrentScope()) return;
             const delta = routePublicationConfirmation(data, row.id, currentPreparation.row.unitId);
@@ -1920,12 +1935,14 @@ function PortfolioReceivablesV21Page({
               activeRouteItemsRef.current = applyActiveRouteDelta(activeRouteItemsRef.current, delta);
               setActiveRouteItems(activeRouteItemsRef.current);
             }
+            publicationRetries.current?.confirmed(key);
             setAutoRouteErrors(current => { const next = { ...current }; delete next[row.id]; return next; });
             if (activeRouteItemsRef.current.some(item => item.clientId === row.id && !item.removedAt)) {
               setRouteExportMessage(row.unitId + " · Enviada a ruta.");
             }
           } catch (cause) {
             if (!isCurrentScope()) return;
+            publicationRetries.current?.failed(key, cause);
             console.error("No se pudo enviar la unidad a ruta.", cause);
             setAutoRouteErrors(current => ({ ...current, [row.id]: row.unitId }));
           }
@@ -1936,6 +1953,18 @@ function PortfolioReceivablesV21Page({
       } finally { autoRouteBusy.current = false; setAutoRouteSending(false); }
     })();
   }, [dataOwnerUserId, preparedRouteCandidates, collectionStatusByClient, autoRouteRetry, autoRouteSending]);
+
+  useEffect(() => {
+    const resume = () => { if (document.visibilityState !== "hidden") publicationRetries.current?.resume(); };
+    window.addEventListener("online", resume);
+    window.addEventListener("focus", resume);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      window.removeEventListener("online", resume);
+      window.removeEventListener("focus", resume);
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, []);
 
   async function retryAutoRoutePublication(): Promise<void> {
     if (!dataOwnerUserId || readOnly || autoRouteBusy.current) return;
