@@ -39,7 +39,8 @@ try {
     .map(([, value]) => JSON.parse(value)).find(row => !row.done && JSON.stringify(row.data).includes(text)), pendingText);
   baseline = structuredClone(state.records.B01); await producer.context().close();
 
-  for (const mode of ['conflict', 'cleared', 'unit-changed', 'state-changed', 'readonly', 'other-actor', 'route-only', 'mixed-route', 'occupied']) {
+  const modes = process.argv.slice(2);
+  for (const mode of modes.length ? modes : ['conflict', 'cleared', 'unit-changed', 'state-changed', 'readonly', 'other-actor', 'route-only', 'mixed-route', 'occupied', 'slow-loading', 'delayed-response']) {
     state.generation = { all: 0, scope: 0 }; state.records.B01 = structuredClone(baseline);
     state.leases.clear(); state.sessions.clear(); state.heldManagement.length = 0; state.managementWrites.length = 0;
     const row = structuredClone(original);
@@ -57,6 +58,18 @@ try {
     if (mode === 'cleared') state.generation = { all: 0, scope: 1 };
     if (mode === 'occupied') state.leases.set('B01', { unit_key: 'B01', client_id: 'B01', actor_id: draftActors.ambar,
       session_id: randomUUID(), lease_id: randomUUID(), collector_name: 'Ambar', expires_at: new Date(state.reservationNow + 300_000).toISOString() });
+    let releaseRead;
+    if (mode === 'slow-loading' || mode === 'delayed-response') {
+      let holding = true; const held = [];
+      await page.route(mode === 'slow-loading' ? '**/fixture/records' : '**/fixture/activity', route => {
+        if (holding && (mode === 'slow-loading' || route.request().postDataJSON().active === true)) {
+          held.push(route);
+          releaseRead = async () => { holding = false; await Promise.all(held.map(route => route.fallback())); };
+          return;
+        }
+        return route.fallback();
+      });
+    }
     state.managementWrites.length = 0;
     await page.reload(); await page.locator('.ar-essential-unit').waitFor();
     if (mode === 'conflict') {
@@ -78,12 +91,42 @@ try {
       await page.getByRole('dialog',{name:'B01 · Cliente B01',exact:true}).waitFor();
       assert.equal(await note(page).inputValue(),pendingText);
       assert.equal(await page.getByRole('dialog',{name:'Retomar gestión pendiente',exact:true}).count(),0);
+    } else if (mode === 'slow-loading' || mode === 'delayed-response') {
+      await drive(page, async () => Boolean(releaseRead));
+      assert.equal(await page.locator('.cxc-draft-workspace').evaluate(element => element.inert), true);
+      await page.clock.runFor(20_001);
+      await page.getByText(/La recuperación tardó demasiado/).waitFor();
+      assert.equal(await page.getByText('Recuperando checks y notas pendientes…', { exact: true }).count(), 0);
+      assert.equal(await page.locator('.cxc-draft-workspace').evaluate(element => element.inert), false);
+      const preserved = await page.evaluate(id => Object.entries(localStorage).filter(([key]) => key.startsWith('cxc.v21.draft.v1:'))
+        .map(([, value]) => JSON.parse(value)).some(row => row.id === id && !row.done), row.id);
+      assert.equal(preserved, true, 'Timeout preserves the original pending copy');
+      const search = page.getByRole('searchbox', { name: 'Buscar unidad o cliente', exact: true });
+      await search.fill('B02');
+      await releaseRead(); await ready(page);
+      assert.equal(await search.inputValue(), 'B02', 'A late response preserves navigation typed after the deadline');
+      if (!await note(page).isVisible()) await page.getByText('Registrar contacto opcional', { exact: true }).click();
+      assert.notEqual(await note(page).inputValue(), pendingText, 'Late reads cannot replay a deferred draft');
+      assert.equal(state.managementWrites.length, 0);
+      const newText = 'Trabajo nuevo después de posponer la recuperación';
+      await note(page).fill(newText);
+      await page.clock.runFor(1000);
+      assert.equal(await note(page).inputValue(), newText);
+      assert.equal(await page.getByRole('searchbox', { name: 'Buscar unidad o cliente', exact: true }).isEnabled(), true);
     } else if (mode === 'occupied') {
       await page.getByText('Ambar está gestionando B01', { exact: true }).waitFor();
       assert.equal(state.managementWrites.length, 0);
-      assert.equal(await page.getByText('Recuperando checks y notas pendientes…', { exact: true }).count(), 1);
+      await page.getByText(/El borrador se conservó porque Ambar está gestionando B01/).first().waitFor();
+      assert.equal(await page.getByText('Recuperando checks y notas pendientes…', { exact: true }).count(), 0);
+      assert.equal(await page.locator('.cxc-draft-workspace').evaluate(element => element.inert), false);
+      assert.equal(await page.getByRole('searchbox', { name: 'Buscar unidad o cliente', exact: true }).isEnabled(), true);
       state.leases.delete('B01');
       await page.evaluate(() => { for (const signal of window.fixtureSignals ?? []) if (signal.table === 'cxc_sunday_unit_reservations') signal.callback({}); });
+      await drive(page, () => page.locator('.ar-sunday-reservation-fields').isEnabled());
+      assert.notEqual(await note(page).inputValue(), pendingText, 'Releasing another collector’s lease cannot replay a deferred draft');
+      await page.getByRole('button', { name: 'Ver gestiones guardadas', exact: true }).click();
+      await page.getByRole('dialog', { name: 'Retomar gestión pendiente', exact: true })
+        .getByRole('button', { name: 'Retomar gestión', exact: true }).first().click();
       await drive(page, async () => await note(page).inputValue() === pendingText);
     } else {
       await page.clock.runFor(750);

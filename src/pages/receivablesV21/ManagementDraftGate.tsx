@@ -41,6 +41,17 @@ export function ManagementDraftGate({ owner, actor, portfolio, children, editabl
   const workspaceHost = useRef<HTMLDivElement>(null);
   const store = useMemo(() => createManagementDraftStore(identity, () => setRevision(v => v + 1), row => backup?.enqueue(row), editable ? reloadDraftSnapshot(identity) : null), [identity, backup, editable]);
   useLayoutEffect(() => { if (workspaceHost.current) workspaceHost.current.inert = Boolean(store.automaticRecovery); });
+  const automaticRecovery = store.automaticRecovery;
+  useEffect(() => {
+    if (!automaticRecovery) return;
+    // Readiness, reservation acquisition and refresh can all stall. Keep the
+    // original copy for manual review and never replay it after this deadline.
+    const timer = window.setTimeout(() => {
+      if (store.automaticRecovery?.id === automaticRecovery.id)
+        store.deferAutomaticRecovery("La recuperación tardó demasiado. El borrador sigue guardado; puedes continuar y revisarlo en Ver gestiones guardadas.");
+    }, 20_000);
+    return () => window.clearTimeout(timer);
+  }, [store, automaticRecovery]);
   useEffect(() => { consumeReloadSnapshot(identity); }, [identity]);
   useEffect(() => {
     let closed = false; const controller = new AbortController();
@@ -102,6 +113,7 @@ export function ManagementDraftGate({ owner, actor, portfolio, children, editabl
       {phase === "choose" || store.recoveryError ? <div className="cxc-draft-actions">{readError ? <button type="button" onClick={() => { setPhase("loading"); setAttempt(v => v + 1); }}>Reintentar</button> : null}
         <button type="button" onClick={() => { if (store.recoveryError) store.deferRecovery(); else store.enable(); setPhase("active"); }}>Continuar sin retomar</button></div> : null}
     </section></div> : <aside className="cxc-draft-status" aria-live="polite">
+      {store.automaticRecoveryNotice ? <span>{store.automaticRecoveryNotice}</span> : null}
       {store.error ? <span role="alert">{store.error}</span> : store.pending ? <span>{backupError ? "Borrador guardado en este equipo. Respaldo en la cuenta pendiente." : "Cambios pendientes protegidos."}</span> : null}
       {choices.length || readError ? <button type="button" disabled={store.pending || Boolean(store.automaticRecovery)} onClick={() => { try { setChoices(store.list(choices)); } catch { setReadError("No se pudo leer el respaldo de este equipo."); } setPhase("choose"); }}>Ver gestiones guardadas</button> : null}
     </aside>}

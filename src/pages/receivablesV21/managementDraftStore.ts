@@ -7,7 +7,7 @@ export function createManagementDraftStore(identity: DraftIdentity, changed: () 
   let id = newDraftId(), sequence = 0, enabled = false, restored: ManagementDraft | null = null;
   let sections: Record<string, DraftSection> = {}, sources: ManagementDraft["data"]["sources"] = [], generation: ManagementGeneration | null = null;
   let latest: ManagementDraft | null = null, storageError = "", recoveryError = "", revision = 0;
-  let automaticRecovery = initialAutomaticRecovery;
+  let automaticRecovery = initialAutomaticRecovery, automaticRecoveryNotice = "";
   const applied = new Set<string>(), listeners = new Set<() => void>();
   const notify = () => { revision++; changed(); for (const listener of listeners) listener(); };
   const pending = () => Object.values(sections).some(v => v.pending);
@@ -24,7 +24,8 @@ export function createManagementDraftStore(identity: DraftIdentity, changed: () 
     revision: () => revision,
     enable: () => { enabled = !automaticRecovery; notify(); },
     get automaticRecovery() { return automaticRecovery; },
-    deferAutomaticRecovery() { automaticRecovery = null; enabled = true; notify(); },
+    get automaticRecoveryNotice() { return automaticRecoveryNotice; },
+    deferAutomaticRecovery(message = "") { automaticRecovery = null; automaticRecoveryNotice = message; enabled = true; notify(); },
     get pending() { return pending(); }, get error() { return storageError; }, get recovery() { return restored; },
     get latest() { return latest; }, get sections() { return sections; },
     get recoveryError() { return recoveryError; },
@@ -46,7 +47,7 @@ export function createManagementDraftStore(identity: DraftIdentity, changed: () 
       persist();
     },
     recover(value: ManagementDraft, currentGeneration: ManagementGeneration | null) {
-      automaticRecovery = null;
+      automaticRecovery = null; automaticRecoveryNotice = "";
       id = newDraftId(); sequence = 0; restored = value; applied.clear(); recoveryError = "";
       sections = JSON.parse(JSON.stringify(value.data.sections)); generation = currentGeneration;
       sources = [...new Map([...value.data.sources, { id: value.id, sequence: value.sequence }].map(v => [v.id, v])).values()].slice(-100);

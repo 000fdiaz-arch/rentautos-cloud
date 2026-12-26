@@ -59,8 +59,13 @@ curso conservan su versión más reciente. Los conflictos con cambios de otro
 equipo requieren revisión antes de reemplazar lo confirmado.
 Si la cartera se limpió o cambió la unidad o su estado, el borrador se conserva para revisión
 manual. Los formularios que solo contienen una ruta pendiente siguen siendo
-opcionales y nunca se publican automáticamente. Una unidad ocupada espera su
-liberación; también se puede continuar sin recuperar y revisar el borrador después.
+opcionales y nunca se publican automáticamente. Si otra sesión tiene la unidad
+ocupada, la recuperación automática se pospone y se explica quién la gestiona,
+sin bloquear la navegación. El borrador sigue disponible en **Ver gestiones guardadas**.
+La espera automática tiene un límite de veinte segundos, también si faltan datos
+o una respuesta de conexión. Al vencer, la pantalla permite continuar y conserva
+el borrador para revisión manual. Una respuesta tardía o la liberación de la unidad
+no aplica el borrador encima del trabajo nuevo.
 
 Aplicar la migración y publicar el frontend como una misma entrega. Los clientes
 anteriores que intenten guardar sin reserva recibirán un rechazo del servidor y
@@ -76,3 +81,6 @@ una pestaña que haya copiado el almacenamiento de la original.
 cobradores con sus grupos A/T, C/E y B/D. Verifica recarga, checks, guardados
 confirmados y avance en los seis grupos, aislamiento de pestañas duplicadas y
 reintento de guardado fallido con Yomira en formato móvil.
+`receivables-v21-automatic-draft-recovery-safety.mjs` comprueba que una unidad
+ocupada y una carga detenida no bloquean la pantalla, que el borrador se puede
+retomar después y que las respuestas tardías no reemplazan una búsqueda nueva.

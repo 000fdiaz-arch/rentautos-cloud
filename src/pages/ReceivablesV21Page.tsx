@@ -2337,7 +2337,7 @@ function PortfolioReceivablesV21Page({
     const saved = automaticRecovery.data.sections.workspace?.value as ReceivablesWorkspaceDraft | undefined;
     const targetId = saved?.navigation?.rowId || Object.keys(saved?.changes ?? {})[0] || saved?.contacts?.[0]?.clientId;
     const target = baseRows.find(row => row.id === targetId);
-    const defer = (message: string) => { managementDraft.deferAutomaticRecovery(); setCollectionCutMessage(message); };
+    const defer = (message: string) => managementDraft.deferAutomaticRecovery(message);
     if (!saved?.navigation || !saved.forms || !saved.changes || !target || !portfolioClientIds.has(target.id)) {
       defer("El borrador sigue guardado. Revisa la unidad y la cartera desde Ver gestiones guardadas."); return;
     }
@@ -2358,7 +2358,13 @@ function PortfolioReceivablesV21Page({
       setContactNavigationTarget(current => ({ id: target.id, request: (current?.request ?? 0) + 1 }));
       return;
     }
-    if (sundayReservation?.enabled && !sundayReservation.owns(target.unitId) || automaticRecoveryAttempt.current) return;
+    if (sundayReservation?.enabled && !sundayReservation.owns(target.unitId)) {
+      const holder = sundayReservation.forUnit(target.unitId);
+      if (sundayReservation.ready && holder && holder.session_id !== managementActivity?.sessionId)
+        defer(`El borrador se conservó porque ${holder.collector_name} está gestionando ${target.unitId}. Puedes pasar a otro auto y retomarlo desde Ver gestiones guardadas cuando quede disponible.`);
+      return;
+    }
+    if (automaticRecoveryAttempt.current) return;
     automaticRecoveryAttempt.current = automaticRecovery.id;
     void (async () => {
       try {
