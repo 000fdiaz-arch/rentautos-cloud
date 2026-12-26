@@ -17,7 +17,6 @@ export async function updateManagementActivity(owner: string, portfolio: string,
 const args = (s: ManagementSession) => ({ p_user_id: s.owner, p_portfolio_id: s.portfolio, p_session_id: s.session, p_generation: s.generation });
 const record = (v: unknown): Record<string, unknown> => v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {};
 const stamp = (v: unknown) => typeof v === "string" ? Date.parse(v) || 0 : 0;
-function timestamp(v: unknown) { const r = record(v); return Math.max(0, ...["updatedAt", "managementUpdatedAt", "routeReleaseUpdatedAt", "supportNoteUpdatedAt", "contactTimeUpdatedAt", "routeUrgencyUpdatedAt", "whatsAppMessageCopiedAt", "whatsAppMessageSentAt", "paymentPromiseUpdatedAt", "gpsLocationReviewedAt"].map(k => stamp(r[k]))); }
 export function mergeProtectedManagement(current: unknown, patch: unknown): unknown {
   if (!current || !patch) return patch;
   const a = record(current), b = record(patch), next = { ...a, ...b };
@@ -77,7 +76,7 @@ export async function saveProtectedManagement(
     }
     const conflictRecords:Record<string,unknown>={};
     const changes = ids.map(id=>{
-      if(!next[id]){if(current.has(id)&&!stableEqual(current.get(id),previous[id])&&timestamp(current.get(id))>timestamp(previous[id]))conflictRecords[id]=current.get(id);return{id,expected:current.get(id)??null,data:null};}
+      if(!next[id]){if(current.has(id)&&!stableEqual(current.get(id),previous[id]))conflictRecords[id]=current.get(id);return{id,expected:current.get(id)??null,data:null};}
       const merged=mergeOwnManagementChanges(current.get(id),previous[id],next[id]);if(merged.conflict)conflictRecords[id]=current.get(id)??null;
       return{id,expected:current.get(id)??null,data:merged.value};
     }).filter(row=>!stableEqual(row.expected,row.data));
@@ -129,14 +128,18 @@ function uncertainContactWrite(error: unknown): boolean {
   if (code) return false;
   return /abort|timeout|timed out|network|fetch|failed to load|connection|service unavailable|bad gateway/i.test(`${value.name ?? ""} ${value.message ?? ""} ${value.details ?? ""}`);
 }
-export async function saveProtectedContact(session: ManagementSession, client: string, date: string, shift: CloudDailyContactAttempt["shift"], result: CloudDailyContactAttempt["result"]) {
+export type ContactVersion = { result: CloudDailyContactAttempt["result"]; updatedAt: string };
+export async function saveProtectedContact(session: ManagementSession, client: string, date: string, shift: CloudDailyContactAttempt["shift"], result: CloudDailyContactAttempt["result"], expected: ContactVersion | null = null) {
   const matches = (row: CloudDailyContactAttempt | null): row is CloudDailyContactAttempt => Boolean(row && row.userId === session.owner && row.clientId === client
     && row.contactDate === date && row.shift === shift && row.result === result);
   for (let attempt = 0; ; attempt++) {
     try {
-      const { data, error } = await getCloudClient().rpc("save_cxc_v21_contact_protected", { ...args(session), p_client_id: client, p_date: date, p_shift: shift, p_result: result,
-        ...(session.reservationId ? { p_reservation_id: session.reservationId } : {}) }).abortSignal(AbortSignal.timeout(25_000));
-      if (error) throw error;
+      const { data, error } = await getCloudClient().rpc("save_cxc_v21_contact_checked", { ...args(session), p_client_id: client, p_date: date, p_shift: shift, p_result: result,
+        p_expected: expected }).abortSignal(AbortSignal.timeout(25_000));
+      if (error) {
+        if (error.code === "40001" && error.message.includes("El check cambió")) throw Object.assign(new Error("El check cambió en otra pestaña. Tu cambio pendiente se conservó; revisa lo guardado antes de reemplazarlo."), { code: "CXC_CONTACT_CONFLICT" });
+        throw error;
+      }
       const row = cloudDailyContactAttemptFromRow(data);
       if (!matches(row)) throw Object.assign(new Error("No se confirmó el guardado del contacto."), { code: "CXC_CONTACT_UNCONFIRMED" });
       return row;

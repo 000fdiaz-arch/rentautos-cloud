@@ -23,7 +23,7 @@ function setup(next, stored = row, error = null) {
   writes = []; reads = []; responses = [...next]; confirmed = stored; readFailure = error;
   globalThis.contactClient = {
     rpc(name, args) {
-      assert.equal(name, 'save_cxc_v21_contact_protected'); writes.push(structuredClone(args));
+      assert.equal(name, 'save_cxc_v21_contact_checked'); writes.push(structuredClone(args));
       return { async abortSignal() { const response = responses.shift(); if (response instanceof Error) throw response; return response; } };
     },
     from(table) {
@@ -68,4 +68,11 @@ assert.equal((await save()).clientId, 'B01', 'A mismatched receipt requires conf
 
 setup([{ data: row, error: null }]);
 assert.equal((await save()).contactDate, '2026-12-19'); assert.equal(reads.length, 0);
+const expected = { result: 'pending', updatedAt: '2026-12-19T13:00:00.123456Z' };
+setup([{ data: row, error: null }]);
+await saveProtectedContact(session, 'B01', '2026-12-19', 'morning', 'contacted', expected);
+assert.deepEqual(writes[0].p_expected, expected, 'Expected server timestamps retain their full precision');
+setup([{ error: { code: '40001', message: 'El check cambió en otra pestaña.' } }]);
+await assert.rejects(save(), error => error.code === 'CXC_CONTACT_CONFLICT');
+assert.equal(writes.length, 1);assert.equal(reads.length, 0, 'A conflicting check is never retried with a refreshed baseline');
 console.log('PASS contact save data: real row parser, lost-response confirmation, bounded same-generation retry, exact contact matching and no reset/permission/session bypass. No real requests.');

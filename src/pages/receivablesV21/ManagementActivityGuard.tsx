@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { supabase } from "../../lib/supabase";
 import { OTHER_MANAGEMENT, updateManagementActivity, type ManagementGeneration, type ManagementSession } from "./managementActivityData";
 import { createManagementSession, type ManagementSessionIdentity } from "./managementSession";
@@ -135,20 +135,12 @@ function ActiveManagementActivityGuard({ owner, actor, portfolio, children, sess
       void controls.current.send(false).catch(() => undefined);
     };
   }, [owner, actor, portfolio, session]);
-  const intercept = (event: SyntheticEvent, replay: boolean) => {
-    const target = event.target instanceof Element ? event.target : null;
-    if (!target || excluded(target) || consumer.current?.editable === false || !releasing.current && until.current > performance.now()) return;
-    const control = target.closest<HTMLElement>("button,input,textarea,select,a,summary,[role='button'],[contenteditable='true']");
-    if (!control) return;
-    event.preventDefault();event.stopPropagation();
-    void ensure().then(() => { if (!control.isConnected) return; control.focus(); if (replay) control.click(); }).catch(() => undefined);
-  };
+  // Activity protects a portfolio reset, not entry into a form. Writes acquire
+  // their session in ensure(); typing and clicks never wait for that request.
   return <Context.Provider value={api}><div ref={host} style={{ display: "contents" }}
-    onPointerDownCapture={event => intercept(event, false)} onClickCapture={event => intercept(event, true)}
-    onKeyDownCapture={event => { if (event.key !== "Tab" && event.key !== "Escape" && !(event.ctrlKey || event.metaKey)) intercept(event, false); }}
-    onBeforeInputCapture={event => intercept(event, false)} onFocusCapture={event => { if (!excluded(event.target as Element) && consumer.current?.editable !== false) void ensure().catch(() => undefined); }}
+    onFocusCapture={event => { if (!excluded(event.target as Element) && consumer.current?.editable !== false) void ensure().catch(() => undefined); }}
     onBlurCapture={scheduleRelease}>
     {children}
-    {state.starting || state.message ? <p role="status" style={{ position: "fixed", bottom: 42, right: 12, zIndex: 65, background: "white", padding: 8, maxWidth: "calc(100vw - 24px)" }}>{state.starting ? "Preparando gestión…" : state.message}</p> : null}
+    {state.message ? <p role="status" style={{ position: "fixed", bottom: 42, right: 12, zIndex: 65, background: "white", padding: 8, maxWidth: "calc(100vw - 24px)" }}>{state.message}</p> : null}
   </div></Context.Provider>;
 }

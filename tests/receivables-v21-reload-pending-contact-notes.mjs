@@ -26,7 +26,7 @@ try {
     state.holdManagement = true; state.holdContacts = true; state.draftsOffline = true;
     state.heldManagement.length = 0; state.heldContacts.length = 0;
     await note().click();
-    await drive(page, () => state.sessions.get(state.leases.get(id)?.session_id)?.active === true, 'Editing session was not confirmed');
+    await drive(page, () => [...state.sessions.values()].some(session => session.active && session.portfolio === test.actor), 'Editing session was not confirmed');
     const initial = 'Primera parte en tránsito de ' + test.actor;
     await note().fill(initial);
     assert.equal(await note().inputValue(), initial);
@@ -37,7 +37,7 @@ try {
     await note().fill(final);
     await page.getByRole('checkbox', { name: 'Mañana: contactado con ' + id, exact: true }).click();
     await drive(page, () => state.heldContacts.length === 1, 'Contact did not enter the in-flight save');
-    const oldToken = state.leases.get(id).lease_id;
+    const before = state.preparations.at(-1);
     await page.waitForFunction(({ id, text }) => Object.entries(localStorage).filter(([key]) => key.startsWith('cxc.v21.draft.v1:'))
       .map(([, value]) => JSON.parse(value)).some(row => !row.done && JSON.stringify(row.data).includes(text)
         && row.data.sections.workspace?.value?.contacts?.some(contact => contact.clientId === id && contact.date === '2026-12-26' && contact.shift === 'morning' && contact.result === 'contacted')), { id, text: final });
@@ -45,20 +45,23 @@ try {
     assert.equal(state.contactRows.has(id + '2026-12-26morning'), false);
     state.heldManagement.length = 0; state.heldContacts.length = 0;
     await page.reload(); await ready(page, id);
-    assert.notEqual(state.leases.get(id).lease_id, oldToken);
+    const prepared = state.preparations.at(-1), session = prepared.p_session_id;
+    assert.equal(session, before.p_session_id);
+    assert.equal(prepared.p_epoch, before.p_epoch + 1);
+    assert.equal(state.reservationCalls.length, 0);
     const chooser = page.getByRole('dialog', { name: 'Retomar gestión pendiente', exact: true });
     await drive(page, async () => await note().inputValue() === final, 'Latest note must recover automatically');
     assert.equal(await chooser.count(), 0, 'No manual recovery is needed');
     await ready(page, id);
     assert.equal(await note().inputValue(), final, 'Latest typing survives the older in-flight note request');
-    const newContact = () => state.heldContacts.findIndex(row => row.p.session.reservationId === state.leases.get(id)?.lease_id);
-    const newManagement = () => state.heldManagement.findIndex(row => row.p.session.reservationId === state.leases.get(id)?.lease_id && row.p.next[id]?.supportNote === final);
-    await drive(page, () => newContact() >= 0 && newManagement() >= 0, 'Both pending operations must recover using the new lease');
+    const newContact = () => state.heldContacts.findIndex(row => row.p.session.session === session);
+    const newManagement = () => state.heldManagement.findIndex(row => row.p.session.session === session && row.p.next[id]?.supportNote === final);
+    await drive(page, () => newContact() >= 0 && newManagement() >= 0, 'Both pending operations must recover without a unit reservation');
     const contact = state.heldContacts.splice(newContact(), 1)[0], management = state.heldManagement.splice(newManagement(), 1)[0];
     assert.equal(contact.p.clientId, id); assert.equal(contact.p.date, '2026-12-26');
     assert.equal(contact.p.shift, 'morning'); assert.equal(contact.p.result, 'contacted');
-    assert.equal(contact.p.session.reservationId, state.leases.get(id).lease_id);
-    assert.equal(management.p.session.reservationId, state.leases.get(id).lease_id);
+    assert.equal(contact.p.session.reservationId, undefined);
+    assert.equal(management.p.session.reservationId, undefined);
     assert.equal(management.p.next[id].supportNote, final);
     state.holdManagement = false; state.holdContacts = false;
     for (const [client, value] of Object.entries(management.p.next)) if (JSON.stringify(value) !== JSON.stringify(management.p.previous[client])) state.records[client] = value;
@@ -67,12 +70,13 @@ try {
     state.contactRows.set(id + row.contactDate + row.shift, row); await contact.route.fulfill({ json: row });
     await drive(page, () => state.records[id].supportNote === final && state.contactRows.get(id + '2026-12-26morning')?.result === 'contacted', 'Recovered values must be confirmed');
     await page.reload(); await page.locator('.ar-essential-unit').waitFor();
+    await drive(page, () => page.locator('.cxc-draft-workspace').evaluate(element => !element.inert), 'Confirmed recovery did not finish before consultation');
     await page.getByRole('searchbox', { name: 'Buscar unidad o cliente', exact: true }).fill(id);
     await page.getByRole('button', { name: 'Buscar', exact: true }).click(); await ready(page, id);
     assert.equal(await note().inputValue(), final);
     assert.equal(await page.getByRole('checkbox', { name: 'Mañana: contactado con ' + id, exact: true }).isChecked(), true);
     await context.close();
-    console.log('PASS ' + test.actor + ': automatic contact/note recovery retains date, shift and latest typing, uses the new lease and persists after another reload without recovery buttons');
+    console.log('PASS ' + test.actor + ': automatic contact/note recovery retains date, shift and latest typing without unit reservations, and persists after another reload without recovery buttons');
   }
   assert.deepEqual(state.errors, []); assert.deepEqual(state.forbidden, []);
 } catch (error) {

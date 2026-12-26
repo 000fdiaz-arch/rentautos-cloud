@@ -23,14 +23,16 @@ export async function createDraftHarness({realManagement=false,sundayReservation
    async function call(kind,body){const r=await fetch('/fixture/'+kind,{method:'POST',body:JSON.stringify(body)}),v=await r.json();if(!r.ok)throw v;return v}
    export const updateManagementActivity=(owner,portfolio,session,active,generation)=>call('activity',{owner,portfolio,session,active,generation});
    ${realManagement ? `export {saveProtectedManagement} from ${JSON.stringify(path.resolve('src/pages/receivablesV21/managementActivityData.ts'))};` : `export const saveProtectedManagement=async(session,previous,next)=>({applied:await call('management',{session,previous,next})});`}
-   export const saveProtectedContact=(session,clientId,date,shift,result)=>call('contact',{session,clientId,date,shift,result});
+   ${realManagement ? `export {saveProtectedContact} from ${JSON.stringify(path.resolve('src/pages/receivablesV21/managementActivityData.ts'))};` : `export const saveProtectedContact=(session,clientId,date,shift,result,expected)=>call('contact',{session,clientId,date,shift,result,expected});`}
   `:p==='data'?`
    export * from ${JSON.stringify(path.resolve('src/cloudData.ts'))};export async function loadControlUnits(){return []}export const loadCloudStreetManagement=()=>fetch('/fixture/records').then(r=>r.json());export const loadCloudDailyContactAttempts=()=>fetch('/fixture/contacts').then(r=>r.json());export const loadCloudActiveRouteItems=()=>fetch('/fixture/routes').then(r=>r.json());export async function loadCloudCollectionClosures(){return {}}export async function loadCloudLatestPaymentsForReceivableTargets(){return []}export async function syncCloudStreetManagementDelta(){throw Error('Unguarded management write')}
   `:`
    export{PAGE_SIZE,withCloudRetry,dedupeLoad,hasRowChanged}from ${JSON.stringify(path.resolve('src/cloud/cloudClient.ts'))};
    export function getCloudClient(){return{rpc(name,args){if(name==='read_cxc_v21_payment_snapshot')return{abortSignal(){return Promise.resolve({data:{version:1,owner:args.p_user_id,dateFrom:args.p_date_from,dateTo:args.p_today,commitments:args.p_commitments,payments:[],total:0},error:null})}};
     if(name==='read_payment_history_page')return{abortSignal(){return Promise.resolve({data:{payments:[],total:0},error:null})}};
+    if(name==='clear_cxc_v21_portfolio_management_protected')return fetch('/fixture/rpc/'+name,{method:'POST',body:JSON.stringify(args)}).then(async r=>{const v=await r.json();return r.ok?{data:v,error:null}:{data:null,error:v}});
     if(['prepare_cxc_v21_management_session','read_cxc_sunday_unit_reservations','update_cxc_sunday_unit_reservation','advance_cxc_sunday_unit_reservation','read_cxc_v21_management_drafts','save_cxc_v21_management_draft'].includes(name))return{abortSignal(signal){return fetch('/fixture/rpc/'+name,{method:'POST',body:JSON.stringify(name.includes('sunday_unit_reservation')||name==='prepare_cxc_v21_management_session'?{...args,__actor:window.fixtureActor}:args),signal}).then(async r=>{const v=await r.json();return r.ok?{data:v,error:null}:{data:null,error:v}})}};
+    if(name==='save_cxc_v21_contact_checked')return{abortSignal(signal){return fetch('/fixture/protected-contact',{method:'POST',body:JSON.stringify(args),signal}).then(async r=>{const v=await r.json();return r.ok?{data:v,error:null}:{data:null,error:v}})}};
     if(['save_cxc_v21_management_protected','save_cxc_v21_management_and_publish_route','save_cxc_v21_management_and_publish_routes'].includes(name))return{abortSignal(signal){return fetch('/fixture/protected-management',{method:'POST',body:JSON.stringify(args),signal}).then(async r=>{const v=await r.json();return r.ok?{data:v,error:null}:{data:null,error:v}})}};
     throw Error('Unexpected RPC '+name)},from(table){if(table!=='street_management_items_cloud')throw Error('Unexpected table '+table);const q={select(){return q},eq(){return q},in(key,ids){q.ids=ids;return q},abortSignal(signal){return fetch('/fixture/management-read',{method:'POST',body:JSON.stringify({ids:q.ids}),signal}).then(async r=>({data:await r.json(),error:null}))}};return q}}}
   `}));
@@ -51,6 +53,7 @@ export async function createDraftHarness({realManagement=false,sundayReservation
    if(url.pathname==='/fixture/management-read')return route.fulfill({json:p.ids.filter(id=>state.records[id]).map(id=>({client_id:id,data:state.records[id]}))});
    if(url.pathname==='/fixture/protected-management'){
     state.managementWrites.push(structuredClone(p));
+    if(state.holdManagement){state.heldManagement.push({p,route,protected:true});return;}
     for(const change of p.p_changes){
      if(JSON.stringify(change.expected)!==JSON.stringify(state.records[change.id]??null))return route.fulfill({status:409,json:{code:'40001',message:'La gestión cambió; reintenta el guardado.'}});
     }
@@ -70,6 +73,14 @@ export async function createDraftHarness({realManagement=false,sundayReservation
     state.managementWrites.push(structuredClone(p));if(state.holdManagement){state.heldManagement.push({p,route});return;}
     for(const[id,value]of Object.entries(p.next))if(JSON.stringify(value)!==JSON.stringify(p.previous[id]))state.records[id]=value;
     return route.fulfill({json:Object.fromEntries(Object.keys(p.next).map(id=>[id,state.records[id]??null]))});
+   }
+   if(url.pathname==='/fixture/protected-contact'){
+    state.contacts.push(p);if(state.holdContacts){state.heldContacts.push({p,route,protected:true});return;}
+    const key=p.p_client_id+p.p_date+p.p_shift,old=state.contactRows.get(key);
+    if(old&&old.result!==p.p_result&&(!p.p_expected||old.result!==p.p_expected.result||Date.parse(old.updatedAt)!==Date.parse(p.p_expected.updatedAt)))return route.fulfill({status:409,json:{code:'40001',message:'El check cambió en otra pestaña.'}});
+    if(!old&&p.p_expected)return route.fulfill({status:409,json:{code:'40001',message:'El check cambió en otra pestaña.'}});
+    const row=old?.result===p.p_result?old:{userId:p.p_user_id,clientId:p.p_client_id,contactDate:p.p_date,shift:p.p_shift,result:p.p_result,updatedAt:new Date().toISOString()};state.contactRows.set(key,row);
+    return route.fulfill({json:{user_id:row.userId,client_id:row.clientId,contact_date:row.contactDate,shift:row.shift,result:row.result,updated_at:row.updatedAt}});
    }
    if(url.pathname==='/fixture/contact'){state.contacts.push(p);if(state.holdContacts){state.heldContacts.push({p,route});return;}const row={userId:'owner',clientId:p.clientId,contactDate:p.date,shift:p.shift,result:p.result,updatedAt:new Date().toISOString()};state.contactRows.set(p.clientId+p.date+p.shift,row);return route.fulfill({json:row})}
    if(url.pathname.startsWith('/fixture/nav/')){

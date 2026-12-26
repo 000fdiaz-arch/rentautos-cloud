@@ -1,5 +1,7 @@
 # Gestionar toda la cartera
 
+El comportamiento de reservas descrito abajo es histórico. El comportamiento vigente se documenta en [Gestión desde varias pestañas](cxc-gestion-varias-pestanas.md): las fichas no se reservan y los conflictos se comprueban al guardar.
+
 El botón **Gestionar toda la cartera** reemplaza **Domingo**. Está disponible
 todos los días para cualquier usuario con permiso de editar Cuentas por cobrar,
 incluso si no tiene cartera asignada. Los usuarios de solo lectura no pueden

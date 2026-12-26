@@ -83,6 +83,7 @@ type Props = {
   pinnedUnitId?: string;
   firstPendingUnitId?: string;
   onRetryManagement?: () => void;
+  onSaveCurrent?: (clientId: string) => Promise<boolean>;
   riskSignalsByClient: Map<string, ReceivableRiskSignal[]>;
   clientStatusById: Map<string, Client["status"]>;
   tenureLabelByClient: Map<string, string>;
@@ -214,6 +215,7 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   pinnedUnitId,
   firstPendingUnitId,
   onRetryManagement,
+  onSaveCurrent,
   riskSignalsByClient,
   clientStatusById,
   tenureLabelByClient,
@@ -256,6 +258,9 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   const workspaceRecovered = managementDraft?.hasRecovered("workspace") === true;
   const recoveredAdvance = useRef<string | null>(null);
   const [sundayAdvance, setSundayAdvance] = useState<SundayAdvanceSource | null>(null);
+  const [saveNext, setSaveNext] = useState<{ client: string; group: string; date: string; phase: "saving" | "confirmed" } | null>(null);
+  const saveNextRunning = useRef(false);
+  const [saveNextMessage, setSaveNextMessage] = useState("");
   const rows = useMemo(() => {
     if (!sundayReservation?.enabled || !sundayAdvance || sundayAdvance.group !== navigationGroupKey || sundayAdvance.date !== todayDateKey
       || sourceRows.some(row => row.id === sundayAdvance.row.id)
@@ -381,7 +386,7 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
     onCollectionCutStatusChange(cutKey, clientId, nextStatus);
   });
   useEffect(() => {
-    if (!contactAdvance) return;
+    if (!contactAdvance || saveNext) return;
     const { clientId, group } = contactAdvance;
     const record = collectionStatusByClient[clientId];
     if (!autoAdvanceOnContact || group !== navigationGroupKey || currentSelection.rowId !== clientId || record?.status !== "contacted") {
@@ -395,7 +400,7 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
     if (nextRow) setSelection({ group: navigationGroupKey, rowId: nextRow.id, rowIds });
     setContactAdvance(null);
   }, [contactAdvance, autoAdvanceOnContact, navigationGroupKey, currentSelection.rowId, collectionStatusByClient,
-    confirmedManagementByClient, managementSavingByClient, managementSaveErrorsByClient, attention?.blocked, rows, rowIds, sundayReservation, sundayAdvance, advanceConfirmedSunday]);
+    confirmedManagementByClient, managementSavingByClient, managementSaveErrorsByClient, attention?.blocked, rows, rowIds, sundayReservation, sundayAdvance, advanceConfirmedSunday, saveNext]);
   const stableOnCollectionCutCommentChange = useStableEvent(onCollectionCutCommentChange);
   const stableOnRouteTagChange = useStableEvent((clientId: string, tagged: boolean) => {
     if (tagged) armSundayAdvance(clientId, "route");
@@ -418,21 +423,24 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
     onDailyContactAttemptChange(clientId, shift, result);
   });
   useEffect(() => {
-    if (!dailyContactAdvance) return;
+    if (!dailyContactAdvance || saveNext) return;
     const { clientId, group, date, shift } = dailyContactAdvance;
     const saveState = dailyContactSaveStatesByClient[clientId]?.[shift];
     if (!autoAdvanceOnContact || group !== navigationGroupKey || date !== todayDateKey
       || currentSelection.rowId !== clientId) {
       setDailyContactAdvance(null); return;
     }
-    if (saveState === "saving" || saveState === "error" || dailyContactCloudAttemptsByClient[clientId]?.[shift]?.result !== "contacted"
+    if (saveState === "saving" || saveState === "error" || managementSavingByClient?.[clientId] || managementSaveErrorsByClient?.[clientId]
+      || JSON.stringify(collectionStatusByClient[clientId]) !== JSON.stringify(confirmedManagementByClient?.[clientId])
+      || dailyContactCloudAttemptsByClient[clientId]?.[shift]?.result !== "contacted"
       || attention?.blocked) return;
     if (sundayReservation?.enabled) { if (sundayAdvance) advanceConfirmedSunday(); return; }
     const nextRow = rows[rows.findIndex(row => row.id === clientId) + 1];
     if (nextRow) setSelection({ group: navigationGroupKey, rowId: nextRow.id, rowIds });
     setDailyContactAdvance(null);
   }, [dailyContactAdvance, autoAdvanceOnContact, navigationGroupKey, todayDateKey, currentSelection.rowId,
-    dailyContactSaveStatesByClient, dailyContactCloudAttemptsByClient, attention?.blocked, rows, rowIds, sundayReservation, sundayAdvance, advanceConfirmedSunday]);
+    dailyContactSaveStatesByClient, dailyContactCloudAttemptsByClient, attention?.blocked, rows, rowIds, sundayReservation, sundayAdvance, advanceConfirmedSunday,
+    managementSavingByClient, managementSaveErrorsByClient, collectionStatusByClient, confirmedManagementByClient, saveNext]);
   const stableOnOperationalReviewChange = useStableEvent((clientId: string, operationalStatus: string, check: OperationalReviewCheck, checked: boolean) => {
     const row = rows.find(item => item.id === clientId);
     const review = row ? operationalReviewProgress(collectionStatusByClient[clientId], row.unitId, operationalStatus, todayDateKey) : undefined;
@@ -447,7 +455,7 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
     onOperationalReviewChange(clientId, operationalStatus, check, checked);
   });
   useEffect(() => {
-    if (!reviewAdvance) return;
+    if (!reviewAdvance || saveNext) return;
     const { clientId, unitId, status, group } = reviewAdvance;
     const row = rows.find(item => item.id === clientId);
     const record = collectionStatusByClient[clientId];
@@ -464,7 +472,7 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
     if (nextRow) setSelection({ group: navigationGroupKey, rowId: nextRow.id, rowIds });
     setReviewAdvance(null);
   }, [reviewAdvance, navigationGroupKey, currentSelection.rowId, rows, rowIds, collectionStatusByClient,
-    confirmedManagementByClient, managementSavingByClient, managementSaveErrorsByClient, attention?.blocked, sundayReservation, sundayAdvance, advanceConfirmedSunday, todayDateKey]);
+    confirmedManagementByClient, managementSavingByClient, managementSaveErrorsByClient, attention?.blocked, sundayReservation, sundayAdvance, advanceConfirmedSunday, todayDateKey, saveNext]);
   useEffect(() => {
     if (sundayAdvance?.kind !== "route" || sundayAdvance.phase !== "waiting" || currentSelection.rowId !== sundayAdvance.row.id) return;
     const record = collectionStatusByClient[sundayAdvance.row.id], confirmed = confirmedManagementByClient?.[sundayAdvance.row.id];
@@ -477,7 +485,45 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   const stableOnNextUnit = useStableEvent(() => changeUnit(currentRowIndex + 1));
   const stableOnPreviousUnit = useStableEvent(() => changeUnit(currentRowIndex - 1));
   const stableRetryManagement = useStableEvent(() => onRetryManagement?.());
-  const unitNavigation = useMemo(() => renderRowsNavigation(), [currentRowIndex, rows.length, navigationGroupLabel, stableOnNextUnit, stableOnPreviousUnit, attention, stableRetryManagement, sundayAdvance, sundayReservation?.advancing, advanceConfirmedSunday]);
+  const stableSaveAndNext = useStableEvent(async () => {
+    const client = currentSelection.rowId;
+    if (!onSaveCurrent || !client || saveNextRunning.current) return;
+    const request = { client, group: navigationGroupKey, date: todayDateKey, phase: "saving" as const };
+    saveNextRunning.current = true;
+    setSaveNextMessage(""); setSaveNext(request);
+    setContactAdvance(null); setDailyContactAdvance(null); setReviewAdvance(null);
+    try {
+      const saved = await onSaveCurrent(client);
+      if (!mounted.current || liveNavigation.current.group !== request.group || liveNavigation.current.date !== request.date
+        || liveNavigation.current.client !== client) { if (mounted.current) setSaveNext(null); return; }
+      if (saved) setSaveNext({ ...request, phase: "confirmed" });
+      else {
+        setSaveNext(null);
+        setSaveNextMessage("No se pudo confirmar todo el guardado. Tus cambios pendientes se conservan; revisa el aviso y vuelve a intentarlo.");
+      }
+    } catch {
+      if (mounted.current) {
+        setSaveNext(null);
+        setSaveNextMessage("No se confirmó el guardado. Tus cambios pendientes se conservan; vuelve a intentarlo.");
+      }
+    } finally { saveNextRunning.current = false; }
+  });
+  useEffect(() => {
+    if (!saveNext || saveNext.phase !== "confirmed") return;
+    if (currentSelection.rowId !== saveNext.client || navigationGroupKey !== saveNext.group || todayDateKey !== saveNext.date) {
+      setSaveNext(null); return;
+    }
+    if (managementSavingByClient?.[saveNext.client] || Object.values(dailyContactSaveStatesByClient[saveNext.client] ?? {}).includes("saving")) return;
+    if (attention?.blocked) { setSaveNextMessage(""); setSaveNext(null); return; }
+    const nextRow = rows[rows.findIndex(row => row.id === saveNext.client) + 1];
+    if (nextRow) {
+      setSelection({ group: navigationGroupKey, rowId: nextRow.id, rowIds });
+      setSaveNextMessage("");
+    } else setSaveNextMessage("Guardado. Llegaste a la última unidad de esta lista.");
+    setSaveNext(null);
+  }, [saveNext, currentSelection.rowId, navigationGroupKey, todayDateKey, managementSavingByClient,
+    dailyContactSaveStatesByClient, attention, rows, rowIds]);
+  const unitNavigation = renderRowsNavigation();
 
   const collectionCutItemsByClient = useMemo(() => {
     const byClient = new Map<string, Partial<Record<CollectionCutKey, CollectionClosureItem>>>();
@@ -493,10 +539,11 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
   }
 
   function changeUnit(nextIndex: number): void {
-    if (attention?.blocked || sundayReservation?.advancing) return;
+    if (attention?.blocked || sundayReservation?.advancing || saveNext) return;
     const nextRow = rows[Math.max(0, Math.min(rows.length - 1, nextIndex))];
     if (!nextRow) return;
     setDailyContactAdvance(null);
+    setContactAdvance(null); setSaveNextMessage("");
     setReviewAdvance(null);
     setSundayAdvance(null); ++sundayRequest.current;
     onPersistPendingChanges();
@@ -515,7 +562,7 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
           type="button"
           className="button ghost ar-ledger-pagination-button"
           onClick={stableOnPreviousUnit}
-          disabled={currentRowIndex === 0 || attention?.blocked || sundayReservation?.advancing}
+          disabled={currentRowIndex === 0 || attention?.blocked || sundayReservation?.advancing || Boolean(saveNext)}
           title={attention?.reason}
         >
           Anterior
@@ -523,6 +570,7 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
         <span className="ar-ledger-pagination-status" aria-live="polite" aria-atomic="true">
           {navigationGroupLabel ? <span className="ar-contact-navigation-group">{navigationGroupLabel}</span> : null}
           <strong>Unidad {currentRowIndex + 1} de {rows.length}</strong>
+          {saveNext ? <small role="status">Guardando notas y checks…</small> : saveNextMessage ? <small role="status">{saveNextMessage}</small> : null}
           {sundayAdvance?.phase === "moving" ? <small role="status">Buscando y reservando el siguiente auto disponible…</small> : null}
           {sundayAdvance && ["none", "error"].includes(sundayAdvance.phase) ? <small role="status">
             <span>{sundayAdvance.phase === "error" ? "No se pudo confirmar el avance. Tu gestión guardada se conserva." : currentRowIndex < rows.length - 1 ? "No hay otro auto disponible: los siguientes están reservados." : "Llegaste al último auto de esta lista."}</span>
@@ -530,15 +578,17 @@ export const ReceivablesLedgerTable = memo(function ReceivablesLedgerTable({
           </small> : null}
           {attention?.blocked ? <small className="ar-unit-attention" role="status">{attention.reason}{attention.retry ? <button type="button" onClick={stableRetryManagement}>Reintentar guardado</button> : null}</small> : null}
         </span>
-        <button
+        <div className="ar-ledger-next-actions"><button
           type="button"
           className="button ghost ar-ledger-pagination-button"
           onClick={stableOnNextUnit}
-          disabled={currentRowIndex >= rows.length - 1 || attention?.blocked || sundayReservation?.advancing}
+          disabled={currentRowIndex >= rows.length - 1 || attention?.blocked || sundayReservation?.advancing || Boolean(saveNext)}
           title={attention?.reason}
         >
           Siguiente
         </button>
+        {onSaveCurrent ? <button type="button" className="button ar-ledger-save-next" onClick={() => void stableSaveAndNext()}
+          disabled={Boolean(saveNext)} aria-busy={Boolean(saveNext)}>{saveNext ? "Guardando…" : "Guardar y siguiente"}</button> : null}</div>
       </nav>
     );
   }
