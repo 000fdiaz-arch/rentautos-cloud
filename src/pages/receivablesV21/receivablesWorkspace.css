@@ -109,12 +109,25 @@
   .cxc-v21-production .ar-ledger-panel--essential .ar-collection-workspace .ar-debt-open .ar-essential-value.has-debt { min-height: 76px; padding: 12px; }
   .cxc-v21-production .ar-ledger-panel--essential .ar-collection-workspace .ar-essential-notes textarea { min-height: 80px; max-height: none; }
 }
+.ar-ledger-next-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+.ar-ledger-next-actions .ar-ledger-save-next {
+  min-height: 40px;
+  white-space: normal;
+}
 @media (max-width: 1100px) {
   .cxc-v21-production .ar-ledger-panel--essential .ar-collection-workspace { grid-template-columns: minmax(0, 1fr); grid-template-areas: "identity" "financial" "followup"; grid-template-rows: auto auto auto; }
   .cxc-v21-production .ar-ledger-panel--essential .ar-collection-workspace .ar-essential-identity { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .cxc-v21-production .ar-ledger-panel--essential .ar-collection-workspace .ar-collector-person { grid-row: 1; flex-basis: auto; }
   .cxc-v21-production .ar-ledger-panel--essential .ar-collection-workspace .ar-collector-context { grid-row: 2; }
   .cxc-v21-production .ar-ledger-panel--essential .ar-collection-workspace .ar-ledger-unit-navigation { grid-column: 1; grid-row: 3; width: 100%; min-width: 0; }
+  .cxc-v21-production .ar-ledger-unit-navigation .ar-ledger-next-actions { display: contents; }
+  .cxc-v21-production .ar-ledger-unit-navigation .ar-ledger-save-next { grid-column: 1 / -1; width: 100%; }
   .cxc-v21-production .ar-ledger-panel--essential .ar-collection-workspace .ar-essential-financial,
   .cxc-v21-production .ar-ledger-panel--essential .ar-collection-workspace .ar-essential-followup { margin: 14px; padding: 18px; overflow: visible; }
   .cxc-v21-production .ar-ledger-panel--essential .ar-collection-workspace .ar-essential-followup { margin-top: 0; }

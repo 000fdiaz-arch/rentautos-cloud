@@ -21,7 +21,8 @@
     "release:check": "node scripts/release-check.cjs",
     "release:build": "tsc -p tsconfig.app.json --noEmit && vite build",
     "test:payment-history": "node tests/run-payment-history-tests.mjs",
-    "test:payment-history:live": "node tests/run-payment-history-tests.mjs --live"
+    "test:payment-history:live": "node tests/run-payment-history-tests.mjs --live",
+    "test:cxc-v21:optimistic": "node scripts/test-cxc-v21-optimistic.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.104.1",

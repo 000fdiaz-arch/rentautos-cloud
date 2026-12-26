@@ -55,7 +55,7 @@ try {
     await page.waitForFunction(({ text, id }) => Object.entries(localStorage).filter(([key]) => key.startsWith('cxc.v21.draft.v1:'))
       .map(([, value]) => JSON.parse(value)).some(row => !row.done && JSON.stringify(row.data).includes(text)
         && row.data.sections.workspace?.value?.changes?.[id]?.some(op => op.path?.at(-1) === 'whatsAppBalancesReviewed' && op.value === true)), { text: pendingNote, id: pendingId });
-    const before = await copies(page, pendingNote), oldLease = structuredClone(state.leases.get(pendingId));
+    const before = await copies(page, pendingNote), oldPreparation = state.preparations.at(-1);
     assert.ok(before.length);
     assert.notEqual(state.records[pendingId].supportNote, pendingNote);
     assert.notEqual(state.records[pendingId].operationalReviewChecks?.whatsAppBalancesReviewed, true);
@@ -71,18 +71,20 @@ try {
     await ready(page, pendingId); await showNote(page, pendingId);
     assert.equal(await note(page, pendingId).inputValue(), pendingNote, 'Pending note is restored exactly');
     assert.equal(await check(page, pendingId).isChecked(), true, 'Pending balance check is restored');
-    assert.notEqual(state.leases.get(pendingId).lease_id, oldLease.lease_id);
-    const freshRequest = () => state.heldManagement.findIndex(row => row.p.session.reservationId === state.leases.get(pendingId)?.lease_id && row.p.next[pendingId]?.supportNote === pendingNote);
-    await drive(page, () => freshRequest() >= 0, 'Recovered work did not request a confirmed save with the new lease');
+    const session = state.preparations.at(-1).p_session_id;
+    assert.equal(session, oldPreparation.p_session_id);
+    assert.equal(state.preparations.at(-1).p_epoch, oldPreparation.p_epoch + 1);
+    const freshRequest = () => state.heldManagement.findIndex(row => row.p.session.session === session && row.p.next[pendingId]?.supportNote === pendingNote);
+    await drive(page, () => freshRequest() >= 0, 'Recovered work did not request a confirmed save');
     const request = state.heldManagement.splice(freshRequest(), 1)[0];
-    assert.equal(request.p.session.reservationId, state.leases.get(pendingId).lease_id, 'Recovery saves with the new lease');
+    assert.equal(request.p.session.reservationId, undefined, 'Recovery does not reserve the unit');
     state.holdManagement = false;
     for (const [id, value] of Object.entries(request.p.next)) if (JSON.stringify(value) !== JSON.stringify(request.p.previous[id])) state.records[id] = value;
     await request.route.fulfill({ json: Object.fromEntries(Object.keys(request.p.next).map(id => [id, state.records[id] ?? null])) });
     await drive(page, () => state.records[pendingId].supportNote === pendingNote && state.records[pendingId].operationalReviewChecks?.whatsAppBalancesReviewed === true, 'Recovered work was not confirmed');
     assert.equal(before[0].actor, draftActors[test.actor]);
     await context.close();
-    console.log('PASS ' + test.actor + ': automatic reload restores pending balance checks and notes without recovery buttons, even with backup offline, using the new lease');
+    console.log('PASS ' + test.actor + ': automatic reload restores pending balance checks and notes without recovery buttons or unit reservations, even with backup offline');
   }
   assert.deepEqual(state.errors, []); assert.deepEqual(state.forbidden, []);
 } catch (error) {

@@ -22,7 +22,7 @@ try {
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await drive(page, () => Boolean(oldRead), 'Background contact refresh did not start');
   await page.getByRole('textbox', { name: 'Notas de B01', exact: true }).click();
-  await drive(page, () => state.sessions.get(state.leases.get('B01')?.session_id)?.active === true, 'Editing session was not confirmed');
+  await drive(page, () => [...state.sessions.values()].some(session => session.portfolio === 'jose' && session.active), 'Editing session was not confirmed');
   state.holdContacts = true;
   const check = page.getByRole('checkbox', { name: 'Mañana: contactado con B01', exact: true });
   await check.click(); await drive(page, () => state.heldContacts.length > 0, 'Pending contact save was not exercised');

@@ -1,7 +1,8 @@
 import { applyDraftOperations, ROUTE_DRAFT_FIELDS, type DraftOperation } from "./managementDraftModel";
 import { stableSerialize } from "../../stableSerialize";
 import type { CollectionStatusRecord, DailyContactShift, FieldManagementType, RouteUrgency } from "./receivablesTypes";
-export type PendingContactDraft = { clientId: string; date: string; shift: DailyContactShift; result: "contacted" | "pending" };
+export type PendingContactDraft = { clientId: string; date: string; shift: DailyContactShift; result: "contacted" | "pending";
+  expected?: import("./managementActivityData").ContactVersion | null; conflict?: boolean };
 export type RecoveredRouteDraft = { clientId: string; unitId: string; clientName: string; amount: string; routeAssignment: string; customRoute: boolean; managementType: FieldManagementType; urgency: RouteUrgency; comment: string };
 export type DraftFieldConflict = { clientId: string; unitId: string; operation: DraftOperation; current: unknown };
 export type ReceivablesWorkspaceDraft = {

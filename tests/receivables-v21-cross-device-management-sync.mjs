@@ -37,7 +37,7 @@ try {
     assert.equal(await observer.evaluate(() => window.initialDraftCount), 0);
     if (!contactsMode) await producer.getByText('Registrar contacto opcional', { exact: true }).click();
     await producer.getByRole('textbox', { name: 'Notas de ' + id, exact: true }).click();
-    await drive(producer, () => state.sessions.get(state.leases.get(id)?.session_id)?.active === true, 'Editing session was not confirmed');
+    await drive(producer, () => [...state.sessions.values()].some(session => session.portfolio === actor && session.active), 'Editing session was not confirmed');
     const text = 'Nota sincronizada entre equipos: ' + actor;
     await producer.getByRole('textbox', { name: 'Notas de ' + id, exact: true }).fill(text);
     await drive(producer, () => state.records[id].supportNote === text, 'Automatic note save was not confirmed');
@@ -73,7 +73,7 @@ try {
     state.holdManagement = true;
     const localText = 'Trabajo local pendiente que no debe reemplazar la sincronización: ' + actor;
     await producer.getByRole('textbox', { name: 'Notas de ' + id, exact: true }).click();
-    await drive(producer, () => state.sessions.get(state.leases.get(id)?.session_id)?.active === true, 'Second editing session was not confirmed');
+    await drive(producer, () => [...state.sessions.values()].some(session => session.portfolio === actor && session.active), 'Second editing session was not confirmed');
     await producer.getByRole('textbox', { name: 'Notas de ' + id, exact: true }).fill(localText);
     await drive(producer, () => state.heldManagement.length > 0, 'Pending local save was not exercised');
     await broadcast(producer, 'street_management_items_cloud', { eventType: 'UPDATE', new: { user_id: 'owner', client_id: id, data: state.records[id] } });

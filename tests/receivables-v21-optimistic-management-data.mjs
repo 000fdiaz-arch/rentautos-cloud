@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+const bundled = await build({ entryPoints: ['src/pages/receivablesV21/managementRemoteMerge.ts'], bundle: true, write: false, format: 'esm', platform: 'node' });
+const { mergeRemoteManagement } = await import('data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].text).toString('base64'));
+const initial = { status: 'pending', comment: '', supportNote: 'Inicio', updatedAt: '2026-12-26T15:00:00Z' };
+const base = { B01: initial, B02: initial };
+const local = { B01: { ...initial, supportNote: 'Texto pendiente con un reloj atrasado', updatedAt: '2026-12-25T12:00:00Z' }, B02: initial };
+const remote = { B01: { ...initial, supportNote: 'Nota guardada desde otra pestaña' }, B02: { ...initial, contactTime: '6:30 PM' } };
+const merged = mergeRemoteManagement(base, local, remote);
+assert.equal(merged.records.B01.supportNote, local.B01.supportNote, 'A refresh never discards unfinished typing based on client timestamps');
+assert.deepEqual(merged.confirmed.B01, initial, 'The original edit baseline survives, so the write detects the real note conflict');
+assert.deepEqual(merged.records.B02, remote.B02);assert.deepEqual(merged.confirmed.B02, remote.B02, 'Unedited records adopt remote changes');
+assert.deepEqual(mergeRemoteManagement(base, local, {}).records.B01, local.B01, 'A remote deletion keeps local edits for conflict review');
+assert.equal(mergeRemoteManagement(base, {}, remote).records.B01, undefined, 'A pending local deletion is also preserved');
+assert.deepEqual(base.B01, initial, 'Refresh merging never mutates its inputs');
+console.log('PASS optimistic refresh: pending notes and original CAS baselines survive refreshes/deletions despite clock skew; clean records receive remote changes.');

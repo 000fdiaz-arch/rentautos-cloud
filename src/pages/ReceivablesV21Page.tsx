@@ -10,6 +10,7 @@ import { ReceivablesNavigationGate } from "./receivablesV21/ReceivablesNavigatio
 import { useLiveNavigation } from "./receivablesV21/navigationLiveContext";
 import { useManagementActivity, useReportManagementActivity } from "./receivablesV21/ManagementActivityGuard";
 import { saveProtectedManagement, saveProtectedContact } from "./receivablesV21/managementActivityData";
+import { mergeRemoteManagement } from "./receivablesV21/managementRemoteMerge";
 import { useManagementDraft, useManagementDraftSection } from "./receivablesV21/ManagementDraftGate";
 import { applyDraftOperations, draftOperations } from "./receivablesV21/managementDraftModel";
 import { recoverReceivablesRecords, type DraftFieldConflict, type PendingContactDraft, type ReceivablesWorkspaceDraft, type RecoveredRouteDraft } from "./receivablesV21/receivablesDraftRecovery";
@@ -741,7 +742,13 @@ function PortfolioReceivablesV21Page({
   const dailyContactSavedTimerRef = useRef<Record<string, number>>({});
   const dailyContactLoadIdRef = useRef(0);
   const dailyContactRevisionRef = useRef(0);
+  const pendingContactsRef = useRef(pendingContactDrafts); pendingContactsRef.current = pendingContactDrafts;
+  const contactWritesRef = useRef(new Map<string, Promise<void>>());
+  const saveNextBusyRef = useRef(false);
+  const managementSaveErrorsRef = useRef(managementSaveErrors); managementSaveErrorsRef.current = managementSaveErrors;
+  const draftConflictsRef = useRef(draftFieldConflicts); draftConflictsRef.current = draftFieldConflicts;
   const latestCollectionStatusByClientRef = useRef<Record<string, CollectionStatusRecord>>({});
+  latestCollectionStatusByClientRef.current = collectionStatusByClient;
   const streetManagementDataRef = useRef<Record<string, unknown>>(streetManagementData ?? {});
   const paymentSignaturesRef = useRef<Map<string, string>>(new Map(payments.map((payment) => [payment.id, paymentRefreshSignature(payment)])));
   const paymentsByIdRef = useRef<Map<string, Payment>>(new Map(payments.map((payment) => [payment.id, payment])));
@@ -750,24 +757,6 @@ function PortfolioReceivablesV21Page({
   const onStreetManagementPersistRef = useRef(onStreetManagementPersist);
   dataOwnerUserIdRef.current = dataOwnerUserId;
   onStreetManagementPersistRef.current = onStreetManagementPersist;
-
-  function collectionRecordTimestamp(record: CollectionStatusRecord | undefined): number {
-    if (!record) return 0;
-    return Math.max(
-      toTimestamp(record.updatedAt),
-      toTimestamp(record.managementUpdatedAt),
-      toTimestamp(record.routeReleaseUpdatedAt),
-      toTimestamp(record.supportNoteUpdatedAt),
-      toTimestamp(record.contactTimeUpdatedAt),
-      toTimestamp(record.operationalReviewedAt),
-      toTimestamp(record.operationalReviewChecks?.updatedAt),
-      toTimestamp(record.routeUrgencyUpdatedAt),
-      toTimestamp(record.priorityDebtCapUpdatedAt),
-      toTimestamp(record.whatsAppMessageCopiedAt),
-      toTimestamp(record.whatsAppMessageSentAt),
-      toTimestamp(record.paymentPromiseUpdatedAt)
-    );
-  }
 
   useEffect(() => {
     const timerId = window.setInterval(() => setNow(new Date()), 60_000);
@@ -780,25 +769,16 @@ function PortfolioReceivablesV21Page({
 
   const applyStreetManagementData = useCallback((rawData: Record<string, unknown>, confirmed = true): void => {
     const parsed = parseCollectionStatusMapFromStorage(JSON.stringify(rawData ?? {}));
+    const merged = mergeRemoteManagement(confirmedManagementRef.current, latestCollectionStatusByClientRef.current, parsed);
     if (confirmed) {
-      confirmedManagementRef.current = parsed;
-      setConfirmedManagement(parsed);
+      confirmedManagementRef.current = merged.confirmed;
+      setConfirmedManagement(merged.confirmed);
       setManagementReadReady(true);
     }
-    optimisticStatusByClientRef.current = {};
-    setCollectionStatusByClient((current) => {
-      const next: Record<string, CollectionStatusRecord> = { ...parsed };
-      for (const [clientId, currentRecord] of Object.entries(current)) {
-        const incomingRecord = parsed[clientId];
-        if (incomingRecord && collectionRecordTimestamp(currentRecord) > collectionRecordTimestamp(incomingRecord)) {
-          next[clientId] = currentRecord;
-        }
-      }
-      latestCollectionStatusByClientRef.current = next;
-      lastStreetSnapshotRef.current = stableSerialize(next);
-      streetManagementLoadedRef.current = true;
-      return next;
-    });
+    latestCollectionStatusByClientRef.current = merged.records;
+    setCollectionStatusByClient(merged.records);
+    lastStreetSnapshotRef.current = stableSerialize(merged.confirmed);
+    streetManagementLoadedRef.current = true;
   }, []);
 
   const applyStreetManagementItemPayload = useCallback((payload: unknown): void => {
@@ -811,38 +791,19 @@ function PortfolioReceivablesV21Page({
     if (!clientId) return;
     const confirmed = { ...confirmedManagementRef.current };
     if (clientId === "__clearedAt") {
-      confirmedManagementRef.current = {};
+      for (const id of Object.keys(confirmed)) delete confirmed[id];
     } else {
       const parsed = eventType === "DELETE" ? {} : parseCollectionStatusMapFromStorage(JSON.stringify({ [clientId]: row?.data }));
       if (parsed[clientId]) confirmed[clientId] = parsed[clientId]; else delete confirmed[clientId];
-      confirmedManagementRef.current = confirmed;
     }
-    setConfirmedManagement(confirmedManagementRef.current);
+    const merged = mergeRemoteManagement(confirmedManagementRef.current, latestCollectionStatusByClientRef.current, confirmed);
+    confirmedManagementRef.current = merged.confirmed;
+    setConfirmedManagement(merged.confirmed);
     setManagementReadReady(true);
-    setCollectionStatusByClient((current) => {
-      const next: Record<string, CollectionStatusRecord> = clientId === "__clearedAt"
-        ? {}
-        : { ...current };
-      if (clientId !== "__clearedAt") {
-        if (eventType === "DELETE") {
-          delete next[clientId];
-        } else {
-          const parsed = parseCollectionStatusMapFromStorage(JSON.stringify({ [clientId]: row?.data }));
-          if (parsed[clientId]) {
-            const currentRecord = current[clientId];
-            next[clientId] = collectionRecordTimestamp(currentRecord) > collectionRecordTimestamp(parsed[clientId])
-              ? currentRecord
-              : parsed[clientId];
-          }
-          else delete next[clientId];
-        }
-      }
-      delete optimisticStatusByClientRef.current[clientId];
-      latestCollectionStatusByClientRef.current = next;
-      lastStreetSnapshotRef.current = stableSerialize(next);
-      streetManagementLoadedRef.current = true;
-      return next;
-    });
+    latestCollectionStatusByClientRef.current = merged.records;
+    setCollectionStatusByClient(merged.records);
+    lastStreetSnapshotRef.current = stableSerialize(merged.confirmed);
+    streetManagementLoadedRef.current = true;
   }, []);
 
   useEffect(() => {
@@ -1390,7 +1351,6 @@ function PortfolioReceivablesV21Page({
         table: "daily_contact_attempts_cloud",
         filter: `user_id=eq.${dataOwnerUserId}`
       }, (payload) => {
-        if (managementActivityRef.current?.isProtected()) { deferredManagementRef.current = true; return; }
         const eventType = typeof payload.eventType === "string" ? payload.eventType : "";
         const rawRow = eventType === "DELETE" ? payload.old : payload.new;
         const attempt = cloudDailyContactAttemptFromRow(rawRow);
@@ -1850,7 +1810,7 @@ function PortfolioReceivablesV21Page({
         const next = { ...current };
         let changedStatus = false;
         for (const clientId of inactiveClientIds) {
-          if (sundayReservation?.enabled && !sundayReservation.owns(baseRows.find(row => row.id === clientId)?.unitId ?? "")) continue;
+          if (managementActivityRef.current && clientId !== visibleUnitId) continue;
           const previous = next[clientId];
           if (!isRouteManagementRecord(previous)) continue;
           const updatedRecord = buildPendingRouteRecord(previous, removedAt);
@@ -1868,7 +1828,7 @@ function PortfolioReceivablesV21Page({
         console.error("No se pudo sacar de la Ruta en calle por estado inactivo.", error);
       });
     }
-  }, [dataOwnerUserId, inactiveVisibleRouteItems, readOnly, baseRows, sundayReservation]);
+  }, [dataOwnerUserId, inactiveVisibleRouteItems, readOnly, baseRows, visibleUnitId]);
   useEffect(() => {
     if (removedRouteClientIds.size === 0 || isCollectionLocked) return;
     const nowIso = new Date().toISOString();
@@ -1876,7 +1836,7 @@ function PortfolioReceivablesV21Page({
     setCollectionStatusByClient((current) => {
       const next = { ...current };
       for (const clientId of removedRouteClientIds) {
-        if (sundayReservation?.enabled && !sundayReservation.owns(baseRows.find(row => row.id === clientId)?.unitId ?? "")) continue;
+        if (managementActivityRef.current && clientId !== visibleUnitId) continue;
         const previous = next[clientId];
         if (!isRouteManagementRecord(previous)) continue;
         const removedItem = removedRouteItemByClient.get(clientId);
@@ -1889,7 +1849,7 @@ function PortfolioReceivablesV21Page({
       }
       return changedStatus ? next : current;
     });
-  }, [collectionStatusByClient, isCollectionLocked, removedRouteClientIds, removedRouteItemByClient, baseRows, sundayReservation]);
+  }, [collectionStatusByClient, isCollectionLocked, removedRouteClientIds, removedRouteItemByClient, baseRows, visibleUnitId]);
   const routeWorkflowRowsCount = useMemo(
     () => baseRows.filter((row) => isRouteReadyToSendRow(row)).length,
     [activeVisibleRouteClientIds, baseRows, blockingRemovedRouteClientIds, collectionStatusByClient, todayCollectionCuts]
@@ -2341,7 +2301,7 @@ function PortfolioReceivablesV21Page({
       if(saved.navigation.workflowTab==="route")setWorkflowTab("route");
       const contacts=Array.isArray(saved.contacts)?saved.contacts.filter(v=>portfolioClientIds.has(v.clientId)):[];
       setPendingContactDrafts(Object.fromEntries(contacts.map(v=>[`${v.clientId}:${v.date}:${v.shift}`,v])));
-      for(const contact of contacts)window.setTimeout(()=>void handleDailyContactAttemptChange(contact.clientId,contact.shift,contact.result,contact.date),0);
+      for(const contact of contacts)if(!contact.conflict)window.setTimeout(()=>void handleDailyContactAttemptChange(contact.clientId,contact.shift,contact.result,contact.date,contact),0);
       setCollectionCutMessage("Gestión pendiente recuperada. Revisa los formularios antes de enviarlos.");
     });
   useEffect(()=>{if(draftResumeRowId && managementDraft?.hasRecovered("workspace") && !managementDraft.pending)setDraftResumeRowId(null);},[draftResumeRowId,managementDraft,managementDraft?.pending]);
@@ -2933,10 +2893,32 @@ function PortfolioReceivablesV21Page({
     });
   }
 
-  async function handleDailyContactAttemptChange(
+  function writePendingContact(key: string, value?: PendingContactDraft): void {
+    const next = { ...pendingContactsRef.current };
+    if (value) next[key] = value; else delete next[key];
+    pendingContactsRef.current = next;
+    setPendingContactDrafts(next);
+  }
+
+  function handleDailyContactAttemptChange(
+    clientId: string, shift: DailyContactShift, result: DailyContactResult | "pending", contactDate = todayDateKey,
+    restored?: PendingContactDraft
+  ): Promise<void> {
+    const key = `${clientId}:${contactDate}:${shift}`;
+    const running = contactWritesRef.current.get(key);
+    if (running) return running;
+    const draft = restored ?? pendingContactsRef.current[key] ?? { clientId, date: contactDate, shift, result,
+      expected: contactDate === todayDateKey ? dailyContactCloudAttemptsByClient[clientId]?.[shift] ?? null : null };
+    const promise = persistDailyContactAttempt(clientId, shift, result, contactDate, draft)
+      .finally(() => { if (contactWritesRef.current.get(key) === promise) contactWritesRef.current.delete(key); });
+    contactWritesRef.current.set(key, promise);
+    return promise;
+  }
+
+  async function persistDailyContactAttempt(
     clientId: string,
     shift: DailyContactShift,
-    result: DailyContactResult | "pending", contactDate = todayDateKey
+    result: DailyContactResult | "pending", contactDate: string, draft: PendingContactDraft
   ): Promise<void> {
     if (!canManageSundayClient(clientId)) return;
     if (isCollectionLocked) return;
@@ -2948,7 +2930,7 @@ function PortfolioReceivablesV21Page({
     const contactSessionError = `El contacto de ${contactClientLabel(clientId)} sigue pendiente: se necesita una sesión con acceso a la nube para guardarlo.`;
     const clearContactError = () => setCollectionCutMessage(current => current === contactSaveError || current === contactSessionError ? null : current);
     clearContactError();
-    setPendingContactDrafts(current=>({...current,[saveKey]:{clientId,date:contactDate,shift,result}}));
+    writePendingContact(saveKey, { ...draft, result });
     const saveToken = (dailyContactSaveTokenRef.current[saveKey] ?? 0) + 1;
     const completionScope = completionScopeRef.current;
     dailyContactSaveTokenRef.current[saveKey] = saveToken;
@@ -2968,16 +2950,16 @@ function PortfolioReceivablesV21Page({
       const save = async () => {
         if (!activity) return saveCloudDailyContactAttempt(dataOwnerUserId, clientId, contactDate, shift, result);
         try {
-          return await saveProtectedContact(await activity.ensure(), clientId, contactDate, shift, result);
+          return await saveProtectedContact(await activity.ensure(), clientId, contactDate, shift, result, draft.expected ?? null);
         } catch (error) {
           if ((error as { code?: string })?.code !== "55000") throw error;
-          return saveProtectedContact(await activity.renew(), clientId, contactDate, shift, result);
+          return saveProtectedContact(await activity.renew(), clientId, contactDate, shift, result, draft.expected ?? null);
         }
       };
       const saved = await save();
       if (dailyContactSaveTokenRef.current[saveKey] !== saveToken) return;
       if(contactDate===todayDateKey)applyDailyContactCloudAttempt(saved);
-      setPendingContactDrafts(current=>{const next={...current};delete next[saveKey];return next;});
+      writePendingContact(saveKey);
       if (completionScope === completionScopeRef.current) setLocalCompletion({ id: crypto.randomUUID(), key: completionScope });
       setDailyContactSaveState(clientId, shift, "saved");
       clearContactError();
@@ -2988,10 +2970,68 @@ function PortfolioReceivablesV21Page({
       }, 2500);
     } catch (error) {
       if (dailyContactSaveTokenRef.current[saveKey] !== saveToken) return;
+      if ((error as { code?: string })?.code === "CXC_CONTACT_CONFLICT") {
+        writePendingContact(saveKey, { ...draft, result, conflict: true });
+        setDailyContactSaveState(clientId, shift, "error");
+        setCollectionCutMessage("Un check cambió en otra pestaña. Conservamos tu cambio pendiente para que elijas qué guardar.");
+        await loadDailyContactAttemptsFromCloud(true).catch(() => undefined);
+        return;
+      }
       console.error("No se pudo guardar el checklist de contacto en la nube.", error);
       setDailyContactSaveState(clientId, shift, "error");
       setCollectionCutMessage(contactSaveError);
     }
+  }
+
+  async function resolveContactConflict(contact: PendingContactDraft, useDraft: boolean): Promise<void> {
+    const key = `${contact.clientId}:${contact.date}:${contact.shift}`;
+    if (contactWritesRef.current.has(key) || !dataOwnerUserId) return;
+    try {
+      const attempts = await loadCloudDailyContactAttempts(dataOwnerUserId, contact.date, true);
+      const saved = attempts.find(row => row.clientId === contact.clientId && row.shift === contact.shift);
+      if (contact.date === todayDateKey) {
+        if (saved) applyDailyContactCloudAttempt(saved);
+        else setDailyContactCloudAttemptsByClient(current => {
+          const next = { ...current }, shifts = { ...next[contact.clientId] };
+          delete shifts[contact.shift]; next[contact.clientId] = shifts;
+          return next;
+        });
+      }
+      setCollectionCutMessage(current => current?.startsWith("Un check cambió") ? null : current);
+      if (!useDraft) {
+        writePendingContact(key);
+        setDailyContactSaveState(contact.clientId, contact.shift, undefined);
+      } else {
+        const expected = saved ? { result: saved.result, updatedAt: saved.updatedAt } : null;
+        await handleDailyContactAttemptChange(contact.clientId, contact.shift, contact.result, contact.date, { ...contact, expected, conflict: false });
+      }
+    } catch {
+      setCollectionCutMessage("No se pudo comprobar el check guardado. Tu cambio pendiente se conserva; vuelve a intentarlo.");
+    }
+  }
+
+  async function saveCurrentManagement(clientId: string): Promise<boolean> {
+    if (saveNextBusyRef.current || readOnly || !managementReadReady || managementWriteConflict) return false;
+    saveNextBusyRef.current = true;
+    const epoch = persistenceEpochRef.current, owner = dataOwnerUserIdRef.current;
+    try {
+      // Blur commits row drafts before this click. Wait for those state updates,
+      // then drain the real write queue, including edits made during a save.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
+        if (persistStreetTimerRef.current) window.clearTimeout(persistStreetTimerRef.current);
+        persistStreetTimerRef.current = null;
+        const snapshot = latestCollectionStatusByClientRef.current;
+        await enqueueStreetManagementPersist(snapshot, stableSerialize(snapshot), owner, onStreetManagementPersistRef.current);
+        await Promise.all([...contactWritesRef.current].filter(([key]) => key.startsWith(`${clientId}:`)).map(([, write]) => write));
+        await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
+        if (epoch !== persistenceEpochRef.current || owner !== dataOwnerUserIdRef.current) return false;
+        if (managementSaveErrorsRef.current[clientId] || draftConflictsRef.current.some(conflict => conflict.clientId === clientId)
+          || Object.values(pendingContactsRef.current).some(contact => contact.clientId === clientId)) return false;
+        if (stableEqual(latestCollectionStatusByClientRef.current[clientId], confirmedManagementRef.current[clientId])) return true;
+      }
+      return false;
+    } finally { saveNextBusyRef.current = false; }
   }
 
   function handleOperationalReviewChange(clientId: string, operationalStatus: string, check: OperationalReviewCheck, checked: boolean): void {
@@ -4434,8 +4474,12 @@ function PortfolioReceivablesV21Page({
             const dateLabel = formatDate(new Date(`${contact.date}T12:00:00`));
             return <div key={`${contact.clientId}:${contact.date}:${contact.shift}`}>
               <span>{clientLabel} · {shiftLabel} · {dateLabel}. </span>
-              <button type="button" aria-label={`Reintentar guardado de ${clientLabel}, ${shiftLabel}, ${dateLabel}`}
-                onClick={() => void handleDailyContactAttemptChange(contact.clientId, contact.shift, contact.result, contact.date)}>Reintentar guardado</button>
+              {contact.conflict ? <>
+                <span>El check cambió en otra pestaña. Tu cambio: {contact.result === "contacted" ? "marcado" : "sin marcar"}. </span>
+                <button type="button" onClick={() => void resolveContactConflict(contact, false)}>Conservar check guardado</button>
+                <button type="button" onClick={() => void resolveContactConflict(contact, true)}>Aplicar mi cambio al check</button>
+              </> : <button type="button" aria-label={`Reintentar guardado de ${clientLabel}, ${shiftLabel}, ${dateLabel}`}
+                onClick={() => void handleDailyContactAttemptChange(contact.clientId, contact.shift, contact.result, contact.date, contact)}>Reintentar guardado</button>}
             </div>;
           })}
         </div> : null}
@@ -4644,9 +4688,10 @@ function PortfolioReceivablesV21Page({
             collectionRequirementByClient={collectionRequirementByClient}
             unitAttentionByClient={unitAttentionByClient}
             onVisibleUnitChange={handleVisibleUnitChange}
-            pinnedUnitId={currentUnitAttention?.blocked ? currentPhysicalRow?.id : undefined}
-            firstPendingUnitId={requiredUnitRow?.id}
+            pinnedUnitId={!automaticRecovery && currentUnitAttention?.blocked ? currentPhysicalRow?.id : undefined}
+            firstPendingUnitId={automaticRecovery ? undefined : requiredUnitRow?.id}
             onRetryManagement={flushStreetManagementPersist}
+            onSaveCurrent={isCollectionLocked ? undefined : saveCurrentManagement}
             contactShiftAccess={shiftAccess}
             riskSignalsByClient={riskSignalsByClient}
             clientStatusById={clientStatusById}
