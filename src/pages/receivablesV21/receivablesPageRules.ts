@@ -359,11 +359,22 @@ function parseStoredCollectionRecord(value: unknown): CollectionStatusRecord | n
   const operationalReviewStatus = typeof row.operationalReviewStatus === "string" ? row.operationalReviewStatus : undefined;
   const operationalReviewedAt = typeof row.operationalReviewedAt === "string" ? row.operationalReviewedAt : undefined;
   const operationalReviewChecks = parseOperationalReviewChecks(row.operationalReviewChecks);
-  // The guarded merge can store only the review checks when collection status
-  // has never been assigned. Keep that confirmed review on reload/realtime.
-  const status = row.status === undefined && operationalReviewChecks
-    && row.actionType !== "cobrar" && row.actionType !== "quitarOCobrar" ? "unassigned" : row.status;
   const dailyContactAttemptsByDate = parseDailyContactAttemptsByDate(row.dailyContactAttemptsByDate);
+  // Protected saves can leave a partial review or route record without a
+  // collection status. Keep its confirmed fields on reload/realtime and use
+  // the same inferred status when comparing it before the next guarded save.
+  const hasPartialManagement = operationalReviewChecks || typeof row.isRouteTagged === "boolean"
+    || managementType !== undefined || managementAmount !== undefined
+    || routeReleaseAmount !== undefined || routeAssignment !== undefined || dailyContactAttemptsByDate
+    || row.routeUrgency === "normal" || row.routeUrgency === "urgent" || row.routeUrgency === "very_urgent"
+    || typeof row.routeTaggedAt === "string"
+    || typeof row.comment === "string" || typeof row.managementComment === "string" || typeof row.supportNote === "string"
+    || [managementUpdatedAt, routeReleaseUpdatedAt, routeAssignmentUpdatedAt, routeUrgencyUpdatedAt,
+      whatsAppMessageCopiedAt, whatsAppMessageSentAt, whatsAppMessageText, supportNoteUpdatedAt,
+      contactTime, contactTimeUpdatedAt, paymentPromiseDate, paymentPromiseUpdatedAt,
+      operationalReviewStatus, operationalReviewedAt].some(value => value !== undefined);
+  const status = row.status === undefined && hasPartialManagement
+    && row.actionType !== "cobrar" && row.actionType !== "quitarOCobrar" ? "unassigned" : row.status;
   const rawPriorityDebtCap = typeof row.priorityDebtCap === "number" ? row.priorityDebtCap : Number(row.priorityDebtCap);
   const priorityDebtCap = Number.isFinite(rawPriorityDebtCap) && rawPriorityDebtCap > 0 ? rawPriorityDebtCap : undefined;
   const priorityDebtCapUpdatedAt = typeof row.priorityDebtCapUpdatedAt === "string" ? row.priorityDebtCapUpdatedAt : undefined;

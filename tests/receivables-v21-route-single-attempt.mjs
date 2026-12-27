@@ -13,7 +13,9 @@ try{
   await page.getByRole('dialog',{name:'Retomar gestión pendiente',exact:true}).waitFor({state:'detached'});
   await page.getByRole('button',{name:'Ver todas',exact:true}).click();
   await page.locator('.ar-essential-unit').waitFor();
-  for(let n=1;n<4;n++)await page.getByRole('button',{name:'Siguiente',exact:true}).click();
+  await page.getByRole('searchbox').fill('B04');
+  await page.getByRole('button',{name:'Buscar',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('.ar-essential-unit')?.textContent==='B04');
   assert.equal(await page.locator('.ar-essential-unit').innerText(),'B04');
   const before=state.publications.length;
   await page.getByRole('button',{name:'Enviar a ruta',exact:true}).click();

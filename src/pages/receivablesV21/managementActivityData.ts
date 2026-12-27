@@ -78,6 +78,10 @@ export async function saveProtectedManagement(
     const changes = ids.map(id=>{
       if(!next[id]){if(current.has(id)&&!stableEqual(current.get(id),previous[id]))conflictRecords[id]=current.get(id);return{id,expected:current.get(id)??null,data:null};}
       const merged=mergeOwnManagementChanges(current.get(id),previous[id],next[id]);if(merged.conflict)conflictRecords[id]=current.get(id)??null;
+      // Materialize the inferred top-level status even when it did not change.
+      // The original server JSON remains the CAS condition below.
+      const desiredStatus=record(next[id]).status;
+      if(merged.value.status===undefined && typeof desiredStatus==="string")merged.value.status=desiredStatus;
       return{id,expected:current.get(id)??null,data:merged.value};
     }).filter(row=>!stableEqual(row.expected,row.data));
     if(Object.keys(conflictRecords).length)throw Object.assign(new Error("La gestión cambió en otro equipo. Tus cambios pendientes se conservaron para revisarlos."),{code:"CXC_WRITE_CONFLICT",records:Object.fromEntries([...current])});
