@@ -4478,7 +4478,7 @@ function PortfolioReceivablesV21Page({
           agingReport={<ReceivablesAgingReport rows={baseRows} clients={clients} now={now} scope={portfolioLabel(portfolioScope, portfolioConfig)} rentOnly
             checkStorageKey={`cxc.v21.aging-checks.v1:${dataOwnerUserId ?? "local"}:${portfolioScope}:${todayDateKey}`}
             paymentLookup={{ status: agingPaymentsLoad.key === agingPaymentsKey ? agingPaymentsLoad.status : "loading", onRefresh: () => setAgingPaymentsRetry(value => value + 1) }}
-            route={{ clientIds: activeVisibleRouteClientIds, status: !dataOwnerUserId || activeRouteError ? "error" : activeRouteLoading || activeRouteLoadedOwner !== dataOwnerUserId ? "loading" : "ready", onRefresh: loadActiveRouteFromCloud }} />}
+            route={{ clientIds: activeVisibleRouteClientIds, hasConfirmedSnapshot: Boolean(dataOwnerUserId && activeRouteLoadedOwner === dataOwnerUserId), status: !dataOwnerUserId || activeRouteError ? "error" : activeRouteLoading || activeRouteLoadedOwner !== dataOwnerUserId ? "loading" : "ready", onRefresh: loadActiveRouteFromCloud }} />}
           onClearManagement={canClearPortfolioManagement ? () => { setClearManagementConfirmation(""); setIsClearManagementConfirmOpen(true); } : undefined}
           clearDisabled={isClearingCollectionManagement || !managementReadReady || managementInProgress || managementActivity?.clearBlocked}
           clearReason={managementActivity?.clearReason}

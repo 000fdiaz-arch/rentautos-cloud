@@ -3873,6 +3873,7 @@ export default function ReceivablesPage({
         }}
         route={{
           clientIds: new Set(activeRouteItems.filter(item => !item.removedAt && !activeRouteItemReleasedByPayment(item, payments)).map(item => item.clientId)),
+          hasConfirmedSnapshot: Boolean(dataOwnerUserId && activeRouteLoadedOwner === dataOwnerUserId),
           status: !dataOwnerUserId || activeRouteError ? "error" : activeRouteLoading || activeRouteLoadedOwner !== dataOwnerUserId ? "loading" : "ready",
           onRefresh: loadActiveRouteFromCloud
         }} />

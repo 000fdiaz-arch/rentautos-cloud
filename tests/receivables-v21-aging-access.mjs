@@ -15,7 +15,7 @@ const built=await build({stdin:{contents,resolveDir:process.cwd(),loader:"tsx"},
  export * from ${JSON.stringify(path.resolve("src/cloudData.ts"))};
  export async function loadControlUnits(){return window.db.fleet_units_cloud}
  export async function loadCloudStreetManagement(){return {}}
- export async function loadCloudActiveRouteItems(){return []}
+ export async function loadCloudActiveRouteItems(){if(window.holdRouteReads)return new Promise(resolve=>(window.routeResolvers??=[]).push(resolve));return []}
  export async function loadCloudDailyContactAttempts(){return []}
  export function loadCloudLatestPaymentsForReceivableTargets(owner,targets){return new Promise(resolve=>window.latestRequests.push({owner,targets,resolve}))}
  export async function syncCloudStreetManagementDelta(){window.writes.push("management");throw Error("Writes forbidden")}
@@ -44,6 +44,19 @@ try{
  const selectAll=()=>report.getByRole("checkbox",{name:/^Seleccionar todos/});
  await selectAll().check();
  assert.equal(await report.getByRole("checkbox",{name:"Marcar unidad A01",exact:true}).isChecked(),true);
+ const firstRowBeforeRefresh=await report.locator('tbody tr').first().elementHandle();
+ const summaryBeforeRefresh=await report.locator('.cxc-aging-summary').innerText();
+ await page.evaluate(()=>{window.holdRouteReads=true;window.routeResolvers=[];});
+ await report.getByRole('button',{name:'Actualizar ruta',exact:true}).click();
+ await page.waitForFunction(()=>window.routeResolvers.length>0);
+ assert.equal(await report.getByRole('button',{name:'Actualizar ruta',exact:true}).isDisabled(),true);
+ assert.equal(await report.locator('tbody tr').count(),1,'The real route loader preserves the visible account while refreshing');
+ assert.equal(await report.locator('.cxc-aging-summary').innerText(),summaryBeforeRefresh,'The route refresh does not flash zero totals');
+ assert.equal(await report.locator('tbody tr').first().evaluate((element,original)=>element===original,firstRowBeforeRefresh),true,'Refreshing must not remount rows');
+ assert.equal(await report.getByRole('checkbox',{name:'Marcar unidad A01',exact:true}).isChecked(),true);
+ await page.evaluate(()=>{window.holdRouteReads=false;for(const resolve of window.routeResolvers)resolve([]);});
+ await page.waitForFunction(()=>!document.querySelector('.cxc-aging-report button[aria-busy="true"]'));
+ await firstRowBeforeRefresh.dispose();
  await close();assert.equal(await page.locator(".ar-essential-unit").innerText(),"A01");
  assert.equal(await page.getByRole("button",{name:/^Contacto por la tarde:/}).isDisabled(),true);
  assert.equal(await page.getByRole("checkbox",{name:"Mañana: contactado con A01",exact:true}).isChecked(),false);

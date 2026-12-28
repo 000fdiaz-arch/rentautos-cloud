@@ -119,11 +119,11 @@ const compiled = await build({
     import './src/styles.css'; import './src/pages/receivables/productionSnapshot.css';
     import {ReceivablesAgingTable} from './src/pages/receivables/ReceivablesAgingReport';
     function Fixture(){
-      const [route,setRoute]=React.useState({status:'ready',clientIds:new Set(['C02'])});
+      const [route,setRoute]=React.useState({status:'ready',clientIds:new Set(['C02']),hasConfirmedSnapshot:true});
       const [paymentStatus,setPaymentStatus]=React.useState('ready');
       const [sourceRows,setSourceRows]=React.useState(${JSON.stringify(previewRows)});
       window.updateFixtureUnitStatus=(id,status)=>setSourceRows(current=>current.map(row=>row.id===id?{...row,operationalStatus:status}:row));
-      window.updateFixtureRoute=(status,ids=['C02'])=>setRoute({status,clientIds:new Set(ids)});
+      window.updateFixtureRoute=(status,ids=['C02'],hasConfirmedSnapshot=true)=>setRoute({status,clientIds:new Set(ids),hasConfirmedSnapshot});
       window.updateFixturePayments=status=>setPaymentStatus(status);
       return <ReceivablesAgingTable rows={sourceRows} clients={${JSON.stringify(previewClients)}}
         now={new Date('${now.toISOString()}')} rentOnly={new URLSearchParams(location.search).get('rentOnly')==='1'}
@@ -293,10 +293,29 @@ try {
     assert.equal(await young.locator('tbody tr').count(),0);assert.deepEqual(await units(old),['E02']);
     await page.evaluate(()=>window.updateFixturePayments('error'));await report.getByRole('alert').filter({hasText:'No se pudieron confirmar'}).waitFor();
     await report.getByRole('button',{name:'Actualizar pagos',exact:true}).click();await rowCheck('C01').waitFor();
+    await page.evaluate(()=>{window.agingGroupBeforeRefresh=document.querySelector('.cxc-aging-group');});
+    const summaryBeforeRefresh=await report.locator('.cxc-aging-summary').innerText();
+    const groupBeforeRefresh=await young.boundingBox();
     await page.evaluate(()=>window.updateFixtureRoute('loading'));
+    assert.deepEqual(await units(young),['C01'],'A background route refresh preserves confirmed rows');
+    assert.deepEqual(await units(old),['E02']);
+    assert.equal(await report.locator('.cxc-aging-summary').innerText(),summaryBeforeRefresh,'Refreshing must not flash zero balances');
+    assert.equal(await page.evaluate(()=>window.agingGroupBeforeRefresh===document.querySelector('.cxc-aging-group')),true,'Group DOM and local state survive refresh');
+    assert.deepEqual(await young.boundingBox(),groupBeforeRefresh,'No loading paragraph shifts the report during refresh');
+    assert.equal(await report.getByRole('button',{name:'Actualizar ruta',exact:true}).isDisabled(),true);
+    assert.equal(await young.getByLabel('Próximo pago',{exact:true}).inputValue(),'tomorrow');
+    assert.equal(await rowCheck('E02').isChecked(),true);
+    await page.evaluate(()=>window.updateFixtureRoute('error'));
+    await report.getByRole('alert').filter({hasText:'Se conserva la última ruta confirmada'}).waitFor();
+    assert.deepEqual(await units(young),['C01'],'Refresh errors keep the last confirmed route visible with a warning');
+    await page.evaluate(()=>window.updateFixtureRoute('ready',['C02','C01']));
+    assert.equal(await rowCheck('C01').count(),0,'A refreshed route still removes units newly sent to route');
+    await page.evaluate(()=>window.updateFixtureRoute('ready'));
+    await rowCheck('C01').waitFor();
+    await page.evaluate(()=>window.updateFixtureRoute('loading',['C02'],false));
     await report.getByText('Confirma la ruta para ver las unidades fuera de ruta.',{exact:true}).waitFor();
     assert.equal(await report.locator('tbody tr').count(),0);
-    await page.evaluate(()=>window.updateFixtureRoute('error'));await report.getByRole('alert').filter({hasText:'No se pudo confirmar'}).waitFor();
+    await page.evaluate(()=>window.updateFixtureRoute('error',['C02'],false));await report.getByRole('alert').filter({hasText:'No se pudo confirmar'}).waitFor();
     await report.getByRole('button',{name:'Actualizar ruta',exact:true}).click();await rowCheck('C01').waitFor();
     await filters(young);assert.equal(await young.getByLabel('Tipo de plan',{exact:true}).inputValue(),'daily');
     assert.equal(await rowCheck('E02').isChecked(),true);

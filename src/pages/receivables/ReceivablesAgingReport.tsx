@@ -23,6 +23,7 @@ type Props = {
   route?: {
     clientIds: ReadonlySet<string>;
     status: "loading" | "error" | "ready";
+    hasConfirmedSnapshot?: boolean;
     onRefresh: () => Promise<void>;
   };
 };
@@ -57,7 +58,9 @@ export function ReceivablesAgingTable({ rows, clients, now, scope, route, checkS
     if (!checkStorageKey) return;
     try { localStorage.setItem(checkStorageKey, JSON.stringify([...checkedIds])); } catch { /* Keep the checks available for this session. */ }
   }, [checkStorageKey, checkedIds]);
-  const routeClientIds = route?.status === "ready" ? route.clientIds : undefined;
+  // Background refreshes must not unmount the groups or reset their scroll,
+  // filters and totals. Initial loads still require a confirmed route.
+  const routeClientIds = route && (route.status === "ready" || route.hasConfirmedSnapshot) ? route.clientIds : undefined;
   const allEntries = useMemo(() => buildAgingEntries(rows, clients, now, routeClientIds, rentOnly), [rows, clients, now, routeClientIds, rentOnly]);
   // Only active units outside the route can belong to a group or its check totals.
   const entries = filterAgingEntries(allEntries, {
@@ -100,12 +103,12 @@ export function ReceivablesAgingTable({ rows, clients, now, scope, route, checkS
         <p>Solo unidades activas. Cada grupo tiene sus propios filtros, orden, checks y Excel.</p>
         <div className="cxc-aging-list-actions">
           <label>Agrupar <select aria-label="Agrupar clientes" value={groupByTenure ? "tenure" : "all"} onChange={event => setGroupByTenure(event.target.value === "tenure")}><option value="all">Lista completa</option><option value="tenure">Por antigüedad</option></select></label>
-          {route && <button type="button" className="button ghost small" disabled={route.status === "loading"} onClick={() => void route.onRefresh()}>Actualizar ruta</button>}
+          {route && <button type="button" className="button ghost small" disabled={route.status === "loading"} aria-busy={route.status === "loading"} onClick={() => void route.onRefresh()}>Actualizar ruta</button>}
           {paymentLookup && <button type="button" className="button ghost small" disabled={paymentLookup.status === "loading"} onClick={paymentLookup.onRefresh}>Actualizar pagos</button>}
         </div>
       </div>
-      {route?.status === "loading" && <p className="cxc-aging-note" role="status">Consultando la ruta publicada…</p>}
-      {route?.status === "error" && <p role="alert">No se pudo confirmar el estado de ruta. Pulsa Actualizar ruta para reintentar.</p>}
+      {route?.status === "loading" && !route.hasConfirmedSnapshot && <p className="cxc-aging-note" role="status">Consultando la ruta publicada…</p>}
+      {route?.status === "error" && <p role="alert">{route.hasConfirmedSnapshot ? "No se pudo actualizar la ruta. Se conserva la última ruta confirmada. Pulsa Actualizar ruta para reintentar." : "No se pudo confirmar el estado de ruta. Pulsa Actualizar ruta para reintentar."}</p>}
       {paymentLookup?.status === "loading" && <p className="cxc-aging-note" role="status">Consultando los últimos abonos en la base de datos…</p>}
       {paymentLookup?.status === "error" && <p role="alert">No se pudieron confirmar los últimos abonos. Pulsa Actualizar pagos para reintentar.</p>}
       <div className={`cxc-aging-summary${rentOnly ? " cxc-aging-summary--rent" : ""}`} aria-live="polite">
