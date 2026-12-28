@@ -1,7 +1,7 @@
 import { getBusinessDateKey } from "../../billing";
 import { PLAN_LABEL } from "../../receivables";
 import {
-  AGING_PAYMENT_OPTIONS, AGING_TENURE_OPTIONS,
+  AGING_NEXT_PAYMENT_OPTIONS, AGING_PAYMENT_OPTIONS, AGING_TENURE_OPTIONS,
   type AgingEntry, type AgingFilters, type AgingSort, type AgingSortField
 } from "./receivablesAging";
 
@@ -29,6 +29,7 @@ function describeFilters(filters: AgingFilters): string {
   return [
     filters.search.trim() ? `Unidad o cliente: ${filters.search.trim()}` : "",
     filters.payment !== "all" ? `Días sin abonar: ${AGING_PAYMENT_OPTIONS.find(option => option.value === filters.payment)?.label}` : "",
+    filters.nextPayment !== "all" ? `Próximo pago: ${AGING_NEXT_PAYMENT_OPTIONS.find(option => option.value === filters.nextPayment)?.label}` : "",
     filters.tenure !== "all" ? `Antigüedad: ${AGING_TENURE_OPTIONS.find(option => option.value === filters.tenure)?.label}` : "",
     filters.plan !== "all" ? `Plan: ${PLAN_LABEL[filters.plan]}` : "",
     filters.minBalance !== "" ? `Renta mínima: $${filters.minBalance}` : "",

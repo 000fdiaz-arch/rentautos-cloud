@@ -24,9 +24,20 @@ export const AGING_PAYMENT_OPTIONS = [
   { value: "no_payments", label: "Sin pagos registrados", min: 0, max: Infinity }
 ] as const;
 
+export const AGING_NEXT_PAYMENT_OPTIONS = [
+  { value: "all", label: "Cualquier fecha", min: 0, max: Infinity },
+  { value: "tomorrow", label: "Mañana", min: 1, max: 1 },
+  { value: "day_after_tomorrow", label: "Pasado mañana", min: 2, max: 2 },
+  { value: "next_3", label: "Próximos 3 días", min: 1, max: 3 },
+  { value: "next_7", label: "Próximos 7 días", min: 1, max: 7 },
+  { value: "next_15", label: "Próximos 15 días", min: 1, max: 15 },
+  { value: "next_30", label: "Próximos 30 días", min: 1, max: 30 }
+] as const;
+
 export type AgingFilters = {
   search: string;
   payment: typeof AGING_PAYMENT_OPTIONS[number]["value"];
+  nextPayment: typeof AGING_NEXT_PAYMENT_OPTIONS[number]["value"];
   tenure: "all" | typeof AGING_TENURE_OPTIONS[number]["value"];
   minBalance: string;
   maxBalance: string;
@@ -36,7 +47,7 @@ export type AgingFilters = {
 };
 
 export const DEFAULT_AGING_FILTERS: AgingFilters = {
-  search: "", payment: "all", tenure: "all", minBalance: "", maxBalance: "", activeOnly: true,
+  search: "", payment: "all", nextPayment: "all", tenure: "all", minBalance: "", maxBalance: "", activeOnly: true,
   plan: "all", route: "all"
 };
 
@@ -133,6 +144,7 @@ export function filterAgingEntries(entries: AgingEntry[], filters: AgingFilters)
   const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
   const search = normalize(filters.search);
   const range = AGING_PAYMENT_OPTIONS.find(option => option.value === filters.payment)!;
+  const nextPaymentRange = AGING_NEXT_PAYMENT_OPTIONS.find(option => option.value === filters.nextPayment)!;
   return entries.filter(entry => {
     const active = normalize(entry.row.operationalStatus ?? "activo") === "activo";
     return (!filters.activeOnly || active)
@@ -142,6 +154,8 @@ export function filterAgingEntries(entries: AgingEntry[], filters: AgingFilters)
       && (filters.route === "all" || (filters.route === "in_route" ? entry.inRoute === true : entry.inRoute === false))
       && (filters.minBalance === "" || entry.balanceCents >= Math.round(Number(filters.minBalance) * 100))
       && (filters.maxBalance === "" || entry.balanceCents <= Math.round(Number(filters.maxBalance) * 100))
+      && (filters.nextPayment === "all" || (entry.nextPaymentDays !== null
+        && entry.nextPaymentDays >= nextPaymentRange.min && entry.nextPaymentDays <= nextPaymentRange.max))
       && (filters.payment === "all" || (filters.payment === "no_payments"
         ? entry.paymentDays === null
         : entry.paymentDays !== null && entry.paymentDays >= range.min && entry.paymentDays <= range.max));

@@ -45,6 +45,19 @@ assert.equal(buildAgingEntries([row('today', { nextDueDate: '2026-11-27' })], []
 const paymentScheduleEntries = [nextPayment(), { ...nextPayment({ frequency: 'weekly' }), row: row('weekly') }, { ...nextPayment({ installmentsRemaining: 0 }), row: row('complete') }];
 assert.deepEqual(Array.from(sortAgingEntries(paymentScheduleEntries, {field:'nextPaymentDays',direction:'asc'}), e=>e.row.id), ['schedule','weekly','complete']);
 assert.deepEqual(Array.from(sortAgingEntries(paymentScheduleEntries, {field:'nextPaymentDays',direction:'desc'}), e=>e.row.id), ['weekly','schedule','complete']);
+const upcomingEntries = [0,1,2,3,4,7,8,15,16,30,31,null].map(days=>({
+  ...nextPayment(), nextPaymentDays:days, row:row(days===null?'no-date':String(days))
+}));
+const upcomingIds = nextPayment=>Array.from(filterAgingEntries(upcomingEntries,{...defaults,nextPayment}),entry=>entry.row.id).sort((a,b)=>Number(a)-Number(b));
+assert.equal(upcomingIds('all').length,12,'The default keeps all dates, including missing schedules');
+assert.deepEqual(upcomingIds('tomorrow'),['1']);
+assert.deepEqual(upcomingIds('day_after_tomorrow'),['2']);
+assert.deepEqual(upcomingIds('next_3'),['1','2','3']);
+assert.deepEqual(upcomingIds('next_7'),['1','2','3','4','7']);
+assert.deepEqual(upcomingIds('next_15'),['1','2','3','4','7','8','15']);
+assert.deepEqual(upcomingIds('next_30'),['1','2','3','4','7','8','15','16','30']);
+assert.equal(filterAgingEntries(upcomingEntries,{...defaults,nextPayment:'tomorrow',payment:'1_7',minBalance:'125',maxBalance:'125',plan:'daily'}).length,1,'Upcoming dates combine with the existing filters');
+assert.equal(filterAgingEntries(upcomingEntries,{...defaults,nextPayment:'tomorrow',payment:'31_60'}).length,0);
 const filtered = filterAgingEntries(entries, defaults);
 assert.equal(filtered.length, 3, 'Exclude empty vehicles, settled accounts, and inactive units by default');
 assert.equal(summarizeAgingEntries(filtered).balance, 460);
@@ -166,6 +179,28 @@ try {
     assert.equal(await old.getByRole('button',{name:'Ordenar por saldo de renta',exact:true}).locator('..').locator('..').getAttribute('aria-sort'),'descending','Sorting one group preserves the other');
     await young.getByRole('button',{name:'Restaurar orden',exact:true}).click();
     await filters(young);await filters(old);
+    await young.getByLabel('Próximo pago',{exact:true}).selectOption('tomorrow');
+    assert.deepEqual(await units(young),['C01'],'Tomorrow only includes payments one business-date difference away');
+    assert.deepEqual(await units(old),['E02'],'Upcoming filters apply independently by group');
+    assert.equal(await old.getByLabel('Próximo pago',{exact:true}).inputValue(),'all');
+    assert.deepEqual(await report.locator('.cxc-aging-summary strong').allTextContents(),['2','$700.00']);
+    await page.evaluate(()=>window.updateFixturePayments('loading'));
+    assert.equal(await young.getByLabel('Próximo pago',{exact:true}).isEnabled(),true);
+    assert.deepEqual(await units(young),['C01'],'Upcoming dates remain available while last payments load');
+    await page.evaluate(()=>window.updateFixturePayments('ready'));
+    await young.getByLabel('Próximo pago',{exact:true}).selectOption('day_after_tomorrow');
+    assert.equal(await young.locator('tbody tr').count(),0);
+    assert.equal(await young.getByRole('button',{name:'Descargar Excel',exact:true}).isDisabled(),true);
+    await young.getByLabel('Próximo pago',{exact:true}).selectOption('next_3');
+    assert.deepEqual(await units(young),['E01','C01']);
+    await old.getByLabel('Próximo pago',{exact:true}).selectOption('next_3');
+    assert.equal(await old.locator('tbody tr').count(),0,'The fourth day is outside the next-three-days window');
+    await old.getByLabel('Próximo pago',{exact:true}).selectOption('next_7');
+    assert.deepEqual(await units(old),['E02']);
+    await young.getByRole('button',{name:'Limpiar filtros',exact:true}).click();
+    assert.equal(await young.getByLabel('Próximo pago',{exact:true}).inputValue(),'all');
+    assert.equal(await old.getByLabel('Próximo pago',{exact:true}).inputValue(),'next_7');
+    await old.getByLabel('Próximo pago',{exact:true}).selectOption('all');
     await young.getByLabel('Tipo de plan',{exact:true}).selectOption('daily');
     assert.deepEqual(await units(young),['C01']);assert.deepEqual(await units(old),['E02']);
     assert.match(await report.locator('.cxc-aging-summary').innerText(), /2 cuentas componen este monto/);
@@ -226,6 +261,8 @@ try {
     assert.equal(await young.getByRole('alert').count(),1);assert.equal(await old.getByRole('alert').count(),0);
     await young.getByRole('button',{name:'Limpiar filtros',exact:true}).click();
     await young.getByLabel('Tipo de plan',{exact:true}).selectOption('daily');
+    await young.getByLabel('Próximo pago',{exact:true}).selectOption('tomorrow');
+    await old.getByLabel('Próximo pago',{exact:true}).selectOption('next_7');
     await rowCheck('C01').check();
     async function excel(group,label){
       const visible=await units(group);const pending=page.waitForEvent('download');
@@ -239,14 +276,16 @@ try {
       assert.equal(sheet.getCell('J5').value.result,label==='young'?100:600);
       return sheet;
     }
-    const youngExcel=await excel(young,'young');assert.equal(youngExcel.getCell('A8').value,'Sí');assert.match(youngExcel.getCell('A3').value,/Diario/);
-    const oldExcel=await excel(old,'old');assert.match(oldExcel.getCell('A3').value,/Mensual/);assert.match(oldExcel.getCell('A4').value,/Unidad/);
+    const youngExcel=await excel(young,'young');assert.equal(youngExcel.getCell('A8').value,'Sí');assert.match(youngExcel.getCell('A3').value,/Diario/);assert.match(youngExcel.getCell('A3').value,/Próximo pago: Mañana/);
+    const oldExcel=await excel(old,'old');assert.match(oldExcel.getCell('A3').value,/Mensual/);assert.match(oldExcel.getCell('A4').value,/Unidad/);assert.match(oldExcel.getCell('A3').value,/Próximo pago: Próximos 7 días/);
     await report.getByLabel('Agrupar clientes',{exact:true}).selectOption('all');
     const flat=report.getByRole('region',{name:'Listado de clientes',exact:true});await filters(flat);
     assert.equal(await flat.getByLabel('Tipo de plan',{exact:true}).inputValue(),'all');
+    assert.equal(await flat.getByLabel('Próximo pago',{exact:true}).inputValue(),'all');
     assert.deepEqual(await units(flat),['E02','E01','C01']);
     await report.getByLabel('Agrupar clientes',{exact:true}).selectOption('tenure');
     assert.deepEqual(await units(young),['C01']);assert.equal(await old.getByLabel('Tipo de plan',{exact:true}).inputValue(),'monthly','Group filters survive a view switch');
+    assert.equal(await young.getByLabel('Próximo pago',{exact:true}).inputValue(),'tomorrow');
     await filters(young);
     await young.getByLabel('Días sin abonar',{exact:true}).selectOption('1_7');
     await page.evaluate(()=>window.updateFixturePayments('loading'));

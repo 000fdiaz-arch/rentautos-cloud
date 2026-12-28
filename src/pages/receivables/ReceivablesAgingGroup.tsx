@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { PLAN_LABEL } from "../../receivables";
 import { formatCurrency } from "../../format";
 import {
-  AGING_PAYMENT_OPTIONS, AGING_TENURE_OPTIONS, DEFAULT_AGING_SORT, summarizeAgingEntries,
+  AGING_NEXT_PAYMENT_OPTIONS, AGING_PAYMENT_OPTIONS, AGING_TENURE_OPTIONS, DEFAULT_AGING_SORT, summarizeAgingEntries,
   type AgingEntry, type AgingFilters, type AgingSort, type AgingSortField,
 } from "./receivablesAging";
 
@@ -99,6 +99,7 @@ export function ReceivablesAgingGroup({ group, checkedIds, onSelect, onViewChang
         <div className="cxc-aging-filters">
           <label>Unidad o cliente<input type="search" value={filters.search} onChange={event => change("search", event.target.value)} placeholder="Buscar en este grupo" /></label>
           <label>Días sin abonar<select aria-label="Días sin abonar" disabled={!paymentLookupReady} value={filters.payment} onChange={event => change("payment", event.target.value as AgingFilters["payment"])}>{AGING_PAYMENT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+          <label>Próximo pago<select aria-label="Próximo pago" value={filters.nextPayment} onChange={event => change("nextPayment", event.target.value as AgingFilters["nextPayment"])} title="Los próximos días se cuentan desde mañana.">{AGING_NEXT_PAYMENT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
           {group.value === "all" && <label>Antigüedad del cliente<select aria-label="Antigüedad del cliente" value={filters.tenure} onChange={event => change("tenure", event.target.value as AgingFilters["tenure"])}><option value="all">Toda la antigüedad</option>{AGING_TENURE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>}
           <label>Tipo de plan<select aria-label="Tipo de plan" value={filters.plan} onChange={event => change("plan", event.target.value as AgingFilters["plan"])}><option value="all">Todos los planes</option>{Object.entries(PLAN_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
           <label>{rentOnly ? "Saldo de renta mínimo ($)" : "Saldo mínimo ($)"}<input type="number" min="0" step="0.01" value={filters.minBalance} onChange={event => change("minBalance", event.target.value)} placeholder="Sin mínimo" /></label>
