@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 const names = [
   'optimistic-management-data', 'optimistic-management-db', 'optimistic-management-ui',
+  'management-read-failure-preserves-checks', 'clear-trigger-investigation',
   'management-activity-data', 'contact-save-data', 'contact-save-recovery',
   'management-drafts-conflict', 'management-drafts-reopen', 'management-drafts-db',
   'automatic-draft-model', 'autosave-backup-reconnect', 'route-publication-fast',

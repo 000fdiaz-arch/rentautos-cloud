@@ -11,7 +11,7 @@ const tests = [
   "reload-pending-work", "reload-pending-contact-notes", "reload-review-date", "reload-retry-advance",
   "automatic-draft-model", "automatic-draft-recovery-safety",
   "cross-device-management-sync", "cross-device-contact-sync",
-  "contact-refresh-race",
+  "contact-refresh-race", "management-read-failure-preserves-checks", "clear-trigger-investigation",
   "autosave-reload-values", "autosave-backup-reconnect",
   "sunday-access", "sunday-access-db",
   "contact-save-data", "contact-save-recovery",

@@ -847,7 +847,11 @@ function PortfolioReceivablesV21Page({
       console.error("No se pudo cargar gestion de cobranza desde nube.", error);
       setManagementReadReady(false);
       setManagementReadError(true);
-      applyStreetManagementData(streetManagementDataRef.current, false);
+      // A failed read is not a local edit. Replacing the visible records with
+      // an older app snapshot leaves the confirmed baseline unchanged; the
+      // next successful read would preserve that fallback as dirty work and
+      // autosave removals of already confirmed checks across the portfolio.
+      // Keep both confirmed data and unfinished edits until a read succeeds.
     }
   }, [applyStreetManagementData, dataOwnerUserId]);
 
