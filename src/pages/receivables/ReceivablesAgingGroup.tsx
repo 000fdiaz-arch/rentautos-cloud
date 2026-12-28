@@ -118,7 +118,7 @@ export function ReceivablesAgingGroup({ group, checkedIds, onSelect, onViewChang
       {exportError && <p role="alert">{exportError}</p>}
     </div>
     <div className="cxc-aging-table-scroll" tabIndex={0} role="region" aria-label={`Unidades de ${group.label}`}>
-      <table><thead><tr>{sortHeader("checked", "Check")}{sortHeader("unit", "Unidad")}{sortHeader("client", "Cliente")}{sortHeader("plan", "Tipo de plan")}{sortHeader("tenure", "Antigüedad")}{sortHeader("lastPayment", "Último abono")}{sortHeader("paymentDays", "Días sin abonar")}{!rentOnly && <>{sortHeader("rent", "Renta")}{sortHeader("charges", "Cargos")}</>}{sortHeader("balance", rentOnly ? "Saldo de renta" : "Saldo a la fecha")}</tr></thead>
+      <table><thead><tr>{sortHeader("checked", "Check")}{sortHeader("unit", "Unidad")}{sortHeader("client", "Cliente")}{sortHeader("plan", "Tipo de plan")}{sortHeader("tenure", "Antigüedad")}{sortHeader("lastPayment", "Último abono")}{sortHeader("paymentDays", "Días sin abonar")}{sortHeader("nextPaymentDays", "Días para próximo pago")}{!rentOnly && <>{sortHeader("rent", "Renta")}{sortHeader("charges", "Cargos")}</>}{sortHeader("balance", rentOnly ? "Saldo de renta" : "Saldo a la fecha")}</tr></thead>
         <tbody>{entries.map(entry => <tr key={entry.row.id} className={checkedIds.has(entry.row.id) ? "cxc-aging-row--checked" : undefined}>
           <td className="cxc-aging-check-cell"><input type="checkbox" aria-label={`Marcar unidad ${entry.row.unitId}`} checked={checkedIds.has(entry.row.id)} onChange={event => onSelect([entry], event.target.checked)} /></td>
           <td><strong>{entry.row.unitId}</strong></td>
@@ -127,6 +127,7 @@ export function ReceivablesAgingGroup({ group, checkedIds, onSelect, onViewChang
           <td>{entry.tenureDays === null ? "Sin datos" : `${entry.tenureDays} días`}</td>
           <td>{entry.row.lastPaymentDate ? entry.row.lastPaymentDate.split("-").reverse().join("/") : missingPaymentLabel}</td>
           <td><strong className={`cxc-aging-payment-days${entry.paymentDays === null ? " cxc-aging-payment-days--unknown" : ""}`}>{entry.paymentDays === null ? missingPaymentLabel : entry.paymentDays === 0 ? "Hoy" : `${entry.paymentDays} ${entry.paymentDays === 1 ? "día" : "días"}`}</strong></td>
+          <td><strong>{entry.nextPaymentDays === null ? "Sin fecha" : entry.nextPaymentDays === 0 ? "Hoy" : `En ${entry.nextPaymentDays} ${entry.nextPaymentDays === 1 ? "día" : "días"}`}</strong>{entry.nextPaymentDate && <small>{entry.nextPaymentDate.split("-").reverse().join("/")}</small>}</td>
           {!rentOnly && <><td className="cxc-aging-money-cell">{formatCurrency(entry.rentCents / 100)}</td><td className="cxc-aging-money-cell">{formatCurrency(entry.chargesCents / 100)}</td></>}
           <td className="cxc-aging-money-cell"><strong>{formatCurrency(entry.balanceCents / 100)}</strong></td>
         </tr>)}</tbody>

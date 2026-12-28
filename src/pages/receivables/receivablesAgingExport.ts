@@ -21,6 +21,7 @@ type Options = {
 const SORT_LABEL: Record<AgingSortField, string> = {
   checked: "Check", unit: "Unidad", client: "Cliente", plan: "Tipo de plan",
   tenure: "Antigüedad", lastPayment: "Último abono", paymentDays: "Días sin abonar",
+  nextPaymentDays: "Días para próximo pago",
   route: "Estado de ruta", rent: "Saldo de renta", charges: "Cargos", balance: "Saldo de renta"
 };
 
@@ -48,9 +49,9 @@ export async function createRentAgingExcel(options: Options) {
     views: [{ state: "frozen", ySplit: 7 }],
     pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
   });
-  const headers = ["Check", "Unidad", "Cliente", "Tipo de plan", "Antigüedad (días)", "Último abono", "Días sin abonar",
+  const headers = ["Check", "Unidad", "Cliente", "Tipo de plan", "Antigüedad (días)", "Último abono", "Días sin abonar", "Próximo pago", "Días para próximo pago",
     ...(includeRoute ? ["Estado de ruta"] : []), "Saldo de renta"];
-  const widths = [10, 14, 36, 18, 22, 26, 26, ...(includeRoute ? [20] : []), 22];
+  const widths = [10, 14, 36, 18, 22, 26, 26, 22, 26, ...(includeRoute ? [20] : []), 22];
   sheet.columns = widths.map(width => ({ width }));
   const lastColumn = headers.length;
   const dateKey = getBusinessDateKey(now);
@@ -96,6 +97,8 @@ export async function createRentAgingExcel(options: Options) {
       entry.tenureDays ?? "Sin datos",
       paymentDate ? new Date(`${paymentDate}T00:00:00Z`) : missingPaymentLabel,
       entry.paymentDays ?? missingPaymentLabel,
+      entry.nextPaymentDate ? new Date(`${entry.nextPaymentDate}T00:00:00Z`) : "Sin fecha",
+      entry.nextPaymentDays ?? "Sin fecha",
       ...(includeRoute ? [entry.inRoute === null ? "Sin confirmar" : entry.inRoute ? "En ruta" : "Fuera de ruta"] : []),
       entry.rentCents / 100
     ]);
@@ -104,6 +107,8 @@ export async function createRentAgingExcel(options: Options) {
     row.getCell(5).numFmt = "0";
     row.getCell(6).numFmt = "dd/mm/yyyy";
     row.getCell(7).numFmt = "0";
+    row.getCell(8).numFmt = "dd/mm/yyyy";
+    row.getCell(9).numFmt = "0";
     row.getCell(lastColumn).numFmt = currencyFormat;
     row.getCell(lastColumn).font = { bold: true };
     row.eachCell(cell => {

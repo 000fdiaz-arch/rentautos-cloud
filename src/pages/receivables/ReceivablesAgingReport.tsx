@@ -110,7 +110,7 @@ export function ReceivablesAgingTable({ rows, clients, now, scope, route, checkS
       {paymentLookup?.status === "error" && <p role="alert">No se pudieron confirmar los últimos abonos. Pulsa Actualizar pagos para reintentar.</p>}
       <div className={`cxc-aging-summary${rentOnly ? " cxc-aging-summary--rent" : ""}`} aria-live="polite">
         <div><span>{rentOnly ? "Unidades visibles con saldo de renta" : "Unidades visibles con saldo"}</span><strong>{summary.count}</strong></div>
-        <div><span>{rentOnly ? "Saldo de renta visible" : "Saldo visible a la fecha"}</span><strong>{formatCurrency(summary.balance)}</strong></div>
+        <div><span>{rentOnly ? "Saldo de renta visible" : "Saldo visible a la fecha"}</span><strong>{formatCurrency(summary.balance)}</strong><span>{summary.count} {summary.count === 1 ? "cuenta compone este monto" : "cuentas componen este monto"}</span></div>
         {!rentOnly && <><div><span>Renta pendiente visible</span><strong>{formatCurrency(summary.rent)}</strong></div><div><span>Cargos pendientes visibles</span><strong>{formatCurrency(summary.charges)}</strong></div></>}
       </div>
       {groups.map(group => <ReceivablesAgingGroup key={group.value} group={group} checkedIds={checkedIds} onSelect={selectEntries}
@@ -129,6 +129,7 @@ export function ReceivablesAgingTable({ rows, clients, now, scope, route, checkS
       <details className="cxc-aging-explanation">
         <summary>Cómo se calculan los datos</summary>
         <p className="cxc-aging-note">Cada grupo filtra y ordena sus unidades por separado. Los totales superiores suman los resultados visibles de todos los grupos. Limpiar checks afecta solo al grupo correspondiente, incluidas sus filas ocultas por filtros.</p>
+        <p className="cxc-aging-note">Los días para el próximo pago se calculan desde hoy según el calendario de cobro y los anticipos del cliente. La fecha corresponde a su próxima cuota programada; el saldo puede incluir cuotas anteriores pendientes.</p>
         <p className="cxc-aging-note">{rentOnly ? "El saldo corresponde a la renta pendiente a la fecha. La antigüedad usa las cuotas generadas del cliente." : "El saldo incluye renta, otros cargos, mora, multas y boletas pendientes. La antigüedad usa las cuotas generadas del cliente, como en la gestión de cobro."}</p>
         {route && <p className="cxc-aging-note">Solo se muestran unidades fuera de la ruta publicada vigente; se excluyen las unidades que siguen en ruta.</p>}
       </details>

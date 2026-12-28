@@ -1,4 +1,4 @@
-import { getBusinessDateKey } from "../../billing";
+import { findNextChargeDay, getBusinessDateKey, toDateKey } from "../../billing";
 import type { ReceivableRow } from "../../receivables";
 import type { BillingFrequency, Client } from "../../types";
 import { priorityTenureBucket, priorityTenureStart, type PriorityTenureBucket } from "./receivablesPriority";
@@ -64,6 +64,11 @@ export function buildAgingEntries(rows: ReceivableRow[], clients: Client[], now:
   const reference = new Date(today + "T00:00:00");
   return rows.filter(row => row.hasActiveClient).map(row => {
     const client = clientById.get(row.id);
+    // nextDueDate can be the oldest unpaid charge, so use the billing schedule
+    // for the next payment instead of treating overdue debt as a future date.
+    const nextCharge = client ? findNextChargeDay(client, reference) : null;
+    const nextPaymentDate = client ? (nextCharge ? toDateKey(nextCharge) : null)
+      : row.nextDueDate && row.nextDueDate >= today && dateOrdinal(row.nextDueDate) !== null ? row.nextDueDate : null;
     const start = client ? priorityTenureStart(client, reference) : null;
     const tenureDays = start ? Math.max(0, Math.round((reference.getTime() - start.getTime()) / 86400000)) : null;
     const rentCents = cents(row.totalPending);
@@ -76,6 +81,8 @@ export function buildAgingEntries(rows: ReceivableRow[], clients: Client[], now:
       row,
       inRoute: routeClientIds ? routeClientIds.has(row.id) : null,
       paymentDays: agingPaymentDays(row.lastPaymentDate, today),
+      nextPaymentDate,
+      nextPaymentDays: agingPaymentDays(today, nextPaymentDate ?? ""),
       tenureDays,
       tenure: tenureDays === null ? "unknown" as const : priorityTenureBucket(tenureDays),
       rentCents,
@@ -87,7 +94,7 @@ export function buildAgingEntries(rows: ReceivableRow[], clients: Client[], now:
 
 export type AgingEntry = ReturnType<typeof buildAgingEntries>[number];
 
-export type AgingSortField = "checked" | "unit" | "client" | "plan" | "tenure" | "lastPayment" | "paymentDays" | "route" | "rent" | "charges" | "balance";
+export type AgingSortField = "checked" | "unit" | "client" | "plan" | "tenure" | "lastPayment" | "paymentDays" | "nextPaymentDays" | "route" | "rent" | "charges" | "balance";
 export type AgingSort = { field: AgingSortField; direction: "asc" | "desc" };
 export const DEFAULT_AGING_SORT: AgingSort = { field: "balance", direction: "desc" };
 
@@ -101,6 +108,7 @@ export function sortAgingEntries(entries: AgingEntry[], sort: AgingSort, checked
       case "tenure": return entry.tenureDays;
       case "lastPayment": return entry.row.lastPaymentDate ? dateOrdinal(entry.row.lastPaymentDate) : null;
       case "paymentDays": return entry.paymentDays;
+      case "nextPaymentDays": return entry.nextPaymentDays;
       case "route": return entry.inRoute === null ? null : entry.inRoute ? 1 : 0;
       case "rent": return entry.rentCents;
       case "charges": return entry.chargesCents;

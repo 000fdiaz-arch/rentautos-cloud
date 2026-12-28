@@ -27,6 +27,24 @@ assert.equal(agingPaymentDays('2026-12-01', '2026-11-27'), 0);
 assert.equal(entries.find(e => e.row.id === 'C01').tenureDays, 14, 'Keep existing plan-equivalent tenure without an extra day');
 assert.equal(buildAgingEntries([row('test', { lastPaymentDate: '2026-11-26' })], [], new Date('2026-11-27T04:59:59Z'))[0].paymentDays, 0, 'Use the Panama business day before midnight');
 assert.equal(buildAgingEntries([row('test', { lastPaymentDate: '2026-11-26' })], [], new Date('2026-11-27T05:00:00Z'))[0].paymentDays, 1);
+const nextPayment = (changes = {}, reference = now) => buildAgingEntries([row('schedule', { nextDueDate: '2026-10-01' })], [{
+  id: 'schedule', frequency: 'daily', rentAmount: 100, balance: 100, installmentsRemaining: 10, ...changes
+}], reference)[0];
+assert.equal(nextPayment().nextPaymentDate, '2026-11-28', 'Use the next scheduled charge rather than the oldest unpaid debt');
+assert.equal(nextPayment().nextPaymentDays, 1);
+assert.equal(nextPayment({ frequency: 'weekly', weeklyChargeDay: 'monday' }).nextPaymentDays, 3);
+assert.equal(nextPayment({ frequency: 'biweekly' }).nextPaymentDays, 3);
+assert.equal(nextPayment({ frequency: 'monthly', monthlyChargeDay: 1 }).nextPaymentDays, 4);
+assert.equal(nextPayment({ advanceBalance: 100 }).nextPaymentDate, '2026-11-30', 'Skip covered installments and the non-charge Sunday');
+assert.equal(nextPayment({ installmentsRemaining: 0 }).nextPaymentDays, null);
+assert.equal(nextPayment({ firstChargeDate: '2026-12-02' }).nextPaymentDays, 5);
+assert.equal(nextPayment({}, new Date('2026-11-28T04:59:59Z')).nextPaymentDays, 1, 'Use the Panama business date');
+assert.equal(nextPayment({}, new Date('2026-11-28T05:00:00Z')).nextPaymentDays, 2);
+assert.equal(buildAgingEntries([row('unknown', { nextDueDate: '2026-11-20' })], [], now)[0].nextPaymentDays, null);
+assert.equal(buildAgingEntries([row('today', { nextDueDate: '2026-11-27' })], [], now)[0].nextPaymentDays, 0);
+const paymentScheduleEntries = [nextPayment(), { ...nextPayment({ frequency: 'weekly' }), row: row('weekly') }, { ...nextPayment({ installmentsRemaining: 0 }), row: row('complete') }];
+assert.deepEqual(Array.from(sortAgingEntries(paymentScheduleEntries, {field:'nextPaymentDays',direction:'asc'}), e=>e.row.id), ['schedule','weekly','complete']);
+assert.deepEqual(Array.from(sortAgingEntries(paymentScheduleEntries, {field:'nextPaymentDays',direction:'desc'}), e=>e.row.id), ['weekly','schedule','complete']);
 const filtered = filterAgingEntries(entries, defaults);
 assert.equal(filtered.length, 3, 'Exclude empty vehicles, settled accounts, and inactive units by default');
 assert.equal(summarizeAgingEntries(filtered).balance, 460);
@@ -81,7 +99,7 @@ assert.equal(sortAgingEntries(inflatedCharges,{field:'balance',direction:'desc'}
 
 const inactiveRows = ['taller','retenido','libre','inactivo','provisional_rental','colisionado'].map((status,index)=>row('I'+index,{operationalStatus:status,totalPending:5000}));
 const previewRows = [...rows, ...inactiveRows, row('E01', {plan:'weekly',totalPending:200,lastPaymentDate:'2026-11-15'}), row('E02', {plan:'monthly',totalPending:600,lastPaymentDate:'2026-11-26'})];
-const previewClients = [...clients, ...inactiveRows.map(r=>({id:r.id,rentAmount:100,balance:r.totalPending,frequency:'weekly',installmentsPaid:100})), {id:'E01',rentAmount:100,balance:200,frequency:'weekly',installmentsPaid:0}, {id:'E02',rentAmount:100,balance:600,frequency:'weekly',installmentsPaid:70}];
+const previewClients = [...clients, ...inactiveRows.map(r=>({id:r.id,rentAmount:100,balance:r.totalPending,frequency:'weekly',installmentsPaid:100})), {id:'E01',rentAmount:100,balance:200,frequency:'weekly',installmentsPaid:0}, {id:'E02',rentAmount:100,balance:600,frequency:'monthly',installmentsPaid:16}].map(client=>({...client, frequency:previewRows.find(row=>row.id===client.id).plan, installmentsRemaining:10}));
 const compiled = await build({
   stdin: {resolveDir:process.cwd(),loader:'tsx',contents:`
     import React from 'react'; import {createRoot} from 'react-dom/client';
@@ -130,6 +148,11 @@ try {
     assert.equal(await rowCheck('C04').count(),0);
     for(const inactive of inactiveRows)assert.equal(await rowCheck(inactive.id).count(),0,'Exclude '+inactive.operationalStatus);
     assert.deepEqual(await report.locator('.cxc-aging-summary strong').allTextContents(),['3','$900.00'],'Inactive balances do not contribute to totals');
+    assert.match(await report.locator('.cxc-aging-summary').innerText(), /3 cuentas componen este monto/);
+    assert.equal(await young.getByRole('columnheader',{name:/Días para próximo pago/i}).count(),1);
+    assert.match(await young.locator('tbody tr').first().innerText(), /En 3 días/);
+    await young.getByRole('button',{name:'Ordenar por días para próximo pago',exact:true}).click();
+    await young.getByRole('button',{name:'Restaurar orden',exact:true}).click();
     assert.match(await young.locator('.cxc-aging-group-heading').innerText(),/2 de 2 unidades/,'Inactive units do not contribute to group counts');
     assert.equal(await report.getByLabel('Estado de ruta',{exact:true}).count(),0);
     assert.equal(await report.getByRole('columnheader',{name:/Estado de ruta/}).count(),0);
@@ -145,6 +168,7 @@ try {
     await filters(young);await filters(old);
     await young.getByLabel('Tipo de plan',{exact:true}).selectOption('daily');
     assert.deepEqual(await units(young),['C01']);assert.deepEqual(await units(old),['E02']);
+    assert.match(await report.locator('.cxc-aging-summary').innerText(), /2 cuentas componen este monto/);
     assert.equal(await old.getByLabel('Tipo de plan',{exact:true}).inputValue(),'all');
     await old.getByLabel('Tipo de plan',{exact:true}).selectOption('monthly');
     await old.getByRole('button',{name:'Ordenar por unidad',exact:true}).click();
@@ -209,10 +233,10 @@ try {
       const download=await pending;const file=`artifacts/aging-group-${label}-${viewport.width}.xlsx`;
       await download.saveAs(file);const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(file);
       const sheet=wb.getWorksheet('Saldos de renta');
-      assert.deepEqual(sheet.getRow(7).values.slice(1),['Check','Unidad','Cliente','Tipo de plan','Antigüedad (días)','Último abono','Días sin abonar','Saldo de renta']);
-      const actual=[];for(let i=8;i<=sheet.rowCount;i++){actual.push(sheet.getCell(i,2).value);assert.equal(typeof sheet.getCell(i,8).value,'number');assert(sheet.getCell(i,6).value instanceof Date);}
+      assert.deepEqual(sheet.getRow(7).values.slice(1),['Check','Unidad','Cliente','Tipo de plan','Antigüedad (días)','Último abono','Días sin abonar','Próximo pago','Días para próximo pago','Saldo de renta']);
+      const actual=[];for(let i=8;i<=sheet.rowCount;i++){actual.push(sheet.getCell(i,2).value);assert.equal(typeof sheet.getCell(i,10).value,'number');assert(sheet.getCell(i,6).value instanceof Date);assert(sheet.getCell(i,8).value instanceof Date);assert.equal(sheet.getCell(i,9).value,label==='young'?1:4);}
       assert.deepEqual(actual,visible,'Excel includes only the visible rows of its own group');
-      assert.equal(sheet.getCell('H5').value.result,label==='young'?100:600);
+      assert.equal(sheet.getCell('J5').value.result,label==='young'?100:600);
       return sheet;
     }
     const youngExcel=await excel(young,'young');assert.equal(youngExcel.getCell('A8').value,'Sí');assert.match(youngExcel.getCell('A3').value,/Diario/);
