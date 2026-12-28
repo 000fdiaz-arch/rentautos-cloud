@@ -100,7 +100,7 @@ try{
   await page.setViewportSize({width,height});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert(await report.getByRole("button",{name:/Excel/i}).isVisible());
  }
- await page.keyboard.press("Escape");await dialog.waitFor({state:"detached"});
+ await page.keyboard.press("Escape");await dialog.waitFor({state:"hidden"});
  assert.deepEqual(await page.evaluate(()=>window.writes),[]);assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  console.log("PASS acceso real 2.1: mismo reporte de 2.0, renta separada de cargos, últimos abonos confirmados, permisos/carteras, marcas independientes, cerrar/Escape y formatos; sin escrituras remotas.");
 }finally{await browser.close()}

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ReceivableRow } from "../../receivables";
 import type { Client } from "../../types";
@@ -30,17 +30,52 @@ type Props = {
 
 export function ReceivablesAgingReport(props: Props) {
   const [open, setOpen] = useState(false);
+  const [hasOpened, setHasOpened] = useState(false);
   return <>
-    <button type="button" className="button ghost cxc-aging-entry" onClick={() => setOpen(true)}>Antigüedad y saldos</button>
-    {open && <AgingDialog {...props} onClose={() => setOpen(false)} />}
+    <button type="button" className="button ghost cxc-aging-entry" onClick={() => { setHasOpened(true); setOpen(true); }}>Antigüedad y saldos</button>
+    {hasOpened && <AgingDialog {...props} open={open} onClose={() => setOpen(false)} />}
   </>;
 }
 
-function AgingDialog({ onClose, ...props }: Props & { onClose: () => void }) {
+function AgingDialog({ open, onClose, ...props }: Props & { open: boolean; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => { dialog.current?.showModal(); }, []);
-  return createPortal(<dialog ref={dialog} className="cxc-aging-dialog" aria-label="Antigüedad y saldos" onClose={onClose}>
-    <ReceivablesAgingTable {...props} onClose={() => dialog.current?.close()} />
+  const position = useRef<{ top: number; anchor: HTMLElement | null; anchorOffset: number; tables: Map<string, number> }>();
+  function rememberPosition() {
+    const element = dialog.current;
+    if (!element?.open) return;
+    const box = element.getBoundingClientRect();
+    const anchor = Array.from(element.querySelectorAll<HTMLElement>("tbody tr")).find(row => {
+      const bounds = row.getBoundingClientRect();
+      return row.getClientRects().length > 0 && bounds.bottom > box.top && bounds.top < box.bottom;
+    }) ?? null;
+    position.current = {
+      top: element.scrollTop, anchor, anchorOffset: anchor ? anchor.getBoundingClientRect().top - box.top : 0,
+      tables: new Map(Array.from(element.querySelectorAll<HTMLElement>(".cxc-aging-table-scroll"), table => [table.getAttribute("aria-label") ?? "", table.scrollLeft])),
+    };
+  }
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    if (!element || !open) return;
+    const restorePosition = () => {
+      const saved = position.current;
+      if (!saved || !element.open) return;
+      element.scrollTop = saved.top;
+      for (const table of element.querySelectorAll<HTMLElement>(".cxc-aging-table-scroll")) {
+        table.scrollLeft = saved.tables.get(table.getAttribute("aria-label") ?? "") ?? 0;
+      }
+      if (saved.anchor?.isConnected && saved.anchor.getClientRects().length > 0) {
+        element.scrollTop += saved.anchor.getBoundingClientRect().top - element.getBoundingClientRect().top - saved.anchorOffset;
+      }
+    };
+    element.showModal();
+    restorePosition();
+    const frame = requestAnimationFrame(restorePosition);
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
+  // Keep the dialog mounted while closed so filters, sorting, grouping and
+  // each group's expanded state remain available when it is opened again.
+  return createPortal(<dialog ref={dialog} className="cxc-aging-dialog" aria-label="Antigüedad y saldos" onCancel={rememberPosition} onClose={onClose}>
+    <ReceivablesAgingTable {...props} onClose={() => { rememberPosition(); dialog.current?.close(); }} />
   </dialog>, document.body);
 }
 
