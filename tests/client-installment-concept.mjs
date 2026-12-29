@@ -22,6 +22,11 @@ assert.equal(parts.installmentConcept, "parts");
 assert.equal(parts.balance, client.balance);
 assert.equal(parts.installmentsRemaining, client.installmentsRemaining);
 assert.equal(hasContractTermsChanged(client, form), false);
+const withRelatedData = { ...client, fines: [{ id: "existing-fine", amount: 25 }], tickets: [{ id: "existing-ticket", amount: 15 }],
+  activeProvisionalRental: { id: "existing-rental" }, provisionalRentalHistory: [{ id: "returned-rental" }], monthlyChargeDay: 15 };
+const changedConceptOnly = buildClient(form, withRelatedData, { canManageInstallmentConcept: true });
+for (const field of ["fines", "tickets", "activeProvisionalRental", "provisionalRentalHistory"]) assert.deepEqual(changedConceptOnly[field], withRelatedData[field], field + " must survive a concept edit");
+assert.equal(changedConceptOnly.monthlyChargeDay, undefined, "Only the selected schedule is retained");
 assert.equal(buildClient(form, client).installmentConcept, undefined, "Default callers cannot mark parts");
 assert.equal(buildClient({ ...form, installmentConcept: "rent" }, parts).installmentConcept, "parts", "Default callers cannot unmark parts");
 assert.equal(buildClient({ ...form, installmentConcept: "rent" }, parts, { canManageInstallmentConcept: true }).installmentConcept, "rent");

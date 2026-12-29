@@ -215,6 +215,7 @@ export function buildClient(
     ? calculateIssuedInstallmentsForContract(form)
     : Number(form.installmentsIssued);
   const client: Client = {
+    ...existing,
     id: existing?.id ?? crypto.randomUUID(),
     installmentConcept: options?.canManageInstallmentConcept
       ? form.installmentConcept === "parts" ? "parts" : "rent"
@@ -249,6 +250,8 @@ export function buildClient(
     statusComment: existing?.statusComment
   };
   if (form.frequency === "weekly") client.weeklyChargeDay = form.weeklyChargeDay;
+  else delete client.weeklyChargeDay;
   if (form.frequency === "monthly") client.monthlyChargeDay = Number(form.monthlyChargeDay);
+  else delete client.monthlyChargeDay;
   return client;
 }
