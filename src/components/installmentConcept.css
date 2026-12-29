@@ -1,0 +1,16 @@
+.installment-concept-badge { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: fit-content; max-width: 100%; padding: 5px 9px; border: 1px solid #a7dbd0; border-radius: 6px; background: #eaf8f4; color: #086b5d; font-size: 12px; font-weight: 750; line-height: 1.35; white-space: nowrap; }
+.installment-concept-badge svg { flex-shrink: 0; }
+.ar-essential-unit-concept { display: inline-flex; align-items: center; gap: 8px; }
+.ar-essential-unit-concept .installment-concept-badge { padding: 8px 12px; gap: 8px; font-size: 20px; font-weight: 800; }
+.ar-essential-unit-concept .installment-concept-badge svg { width: 20px; height: 20px; }
+.cxc-v21-production .ar-ledger-panel--essential .ar-essential-unit-line { flex-wrap: wrap; }
+.installment-concept-badge--receipt { margin: 10px 0 8px; padding: 8px 16px; gap: 8px; font-size: 22px; font-weight: 800; white-space: normal; }
+.installment-concept-badge--receipt svg { width: 22px; height: 22px; }
+.ar-installment-concept { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid #c8e8df; border-radius: 8px; background: #f4fbf8; }
+.ar-installment-concept p { flex: 1 1 180px; margin: 0; color: #41645c; font-size: 12px; line-height: 1.5; }
+.ar-parts-summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; margin: 0 0 14px; padding: 12px; border-radius: 8px; background: #edf7f5; color: #175c50; }
+.ar-parts-summary span { font-size: 13px; }
+.ar-parts-summary strong { font-size: 18px; }
+@media (max-width: 600px) {
+  .cxc-v21-production .ar-ledger-panel--essential .ar-essential-unit-line:has(.installment-concept-badge) { flex: 1 1 100%; width: 100%; min-width: 0; max-width: 100%; }
+}

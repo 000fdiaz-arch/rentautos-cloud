@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { useManagementDraftSection } from "./ManagementDraftGate";
 import { inlineComputedStylesForCanvas } from "../../canvasExportStyles";
 import { formatCurrency, formatDate } from "../../format";
+import { InstallmentConceptBadge } from "../../components/InstallmentConceptBadge";
 import { PLAN_LABEL, STATE_LABEL, WEEKDAY_LABEL, type ReceivableRow } from "../../receivablesV21";
 import type {
   CollectionStatus,
@@ -536,6 +537,7 @@ function ReceivableTableRowComponent({
   unitNavigation
 }: Props) {
   const sundayReservation = useSundayUnitReservation();
+  const isParts = row.installmentConcept === "parts";
   const reservationLocked = Boolean(sundayReservation?.enabled && !sundayReservation.owns(row.unitId));
   const noteInputRef = useRef<HTMLTextAreaElement>(null);
   const timeInputRef = useRef<HTMLInputElement>(null);
@@ -822,8 +824,8 @@ function ReceivableTableRowComponent({
     const extraBalance = extraBalances.reduce((sum, item) => sum + item.amount, 0);
     const extraLabels = extraBalances.map(item => item.label.toLowerCase());
     const extraLabel = extraLabels.length > 1 ? `${extraLabels.slice(0, -1).join(", ")} y ${extraLabels[extraLabels.length - 1]}` : extraLabels[0] ?? "cargos pendientes";
-    const clearBalanceMessage = commitmentCovered ? `Renta al día. Otros cargos: ${formatCurrency(collectionRequirement!.paid)} de ${formatCurrency(collectionRequirement!.amount)} cubiertos en este período.`
-      : collectionRequirement?.reason === "not_due" ? "Renta al día. No hay una cuota de otros cargos exigible ahora." : "Esta unidad está al día.";
+    const clearBalanceMessage = commitmentCovered ? `${isParts ? "Cuotas de piezas" : "Renta"} al día. Otros cargos: ${formatCurrency(collectionRequirement!.paid)} de ${formatCurrency(collectionRequirement!.amount)} cubiertos en este período.`
+      : collectionRequirement?.reason === "not_due" ? `${isParts ? "Cuotas de piezas" : "Renta"} al día. No hay una cuota de otros cargos exigible ahora.` : "Esta unidad está al día.";
     const focus = !isOperationallyActive
       ? { title: isOperationallyReviewed ? "Revisión completa" : `Revisión pendiente: ${clientOperationalStatusLabel(operationalStatus)}`, message: isOperationallyReviewed
         ? review.requiresWhatsAppCheck ? "Saldos revisados en el grupo de WhatsApp."
@@ -841,12 +843,12 @@ function ReceivableTableRowComponent({
         : totalOutstandingBalance <= 0
           ? { title: "Sin cobro pendiente", message: onNextUnit ? "Puedes continuar con la siguiente unidad." : "Esta unidad está al día.", tone: "clear" }
           : row.overdueBalance > 0
-            ? { title: expectedPaymentAlert?.kind === "partial" ? "Completar cuota vencida" : "Cobrar renta vencida", message: expectedPaymentAlert?.kind === "partial"
+            ? { title: expectedPaymentAlert?.kind === "partial" ? "Completar cuota vencida" : isParts ? "Cobrar cuotas de piezas vencidas" : "Cobrar renta vencida", message: expectedPaymentAlert?.kind === "partial"
                 ? `Faltan ${formatCurrency(expectedPaymentAlert.amountMissingFromOldestInstallment)} de la cuota más antigua. ${row.daysLate} días de atraso.`
                 : `${overdueRentLetters} pendientes · ${row.daysLate} días de atraso.`, tone: "overdue" }
             : extraBalance > 0
-              ? { title: `Cobrar ${extraLabel}`, message: totalRentBalance > 0 ? `Sin renta vencida. Renta corriente: ${formatCurrency(currentRentBalance)}.` : collectionRequirement?.period ? `Renta al día. Faltan ${formatCurrency(collectionRequirement.remaining)} del compromiso del período.` : "Renta al día.", tone: "review" }
-              : { title: "Revisar renta corriente", message: row.nextDueDate ? `Fecha de pago: ${formatDate(new Date(`${row.nextDueDate}T12:00:00`))}.` : "Confirma el período de pago en el estado de cuenta.", tone: "current" };
+              ? { title: `Cobrar ${extraLabel}`, message: totalRentBalance > 0 ? `Sin ${isParts ? "cuotas de piezas vencidas" : "renta vencida"}. ${isParts ? "Cuotas de piezas corrientes" : "Renta corriente"}: ${formatCurrency(currentRentBalance)}.` : collectionRequirement?.period ? `${isParts ? "Cuotas de piezas" : "Renta"} al día. Faltan ${formatCurrency(collectionRequirement.remaining)} del compromiso del período.` : `${isParts ? "Cuotas de piezas" : "Renta"} al día.`, tone: "review" }
+              : { title: isParts ? "Revisar cuotas de piezas corrientes" : "Revisar renta corriente", message: row.nextDueDate ? `Fecha de pago: ${formatDate(new Date(`${row.nextDueDate}T12:00:00`))}.` : "Confirma el período de pago en el estado de cuenta.", tone: "current" };
     const recordedNote = statusRecord?.supportNote?.trim() ?? "";
     const recordedTime = statusRecord?.contactTime?.trim() ?? "";
     const focusControl = (control: HTMLElement | null): void => {
@@ -886,8 +888,8 @@ function ReceivableTableRowComponent({
           ? "saved"
           : null;
     const balanceItems = [
-      { key: "rent", label: "Renta vencida", amount: row.overdueBalance, detail: overdueRentLetters },
-      { key: "balance", label: "Renta corriente", amount: currentRentBalance, detail: "Pendiente del período actual" },
+      { key: "rent", label: isParts ? "Cuotas de piezas vencidas" : "Renta vencida", amount: row.overdueBalance, detail: overdueRentLetters },
+      { key: "balance", label: isParts ? "Cuotas de piezas corrientes" : "Renta corriente", amount: currentRentBalance, detail: "Pendiente del período actual" },
       { key: "charges", label: "Otros cargos", amount: row.totalOtherCharges, detail: "" },
       { key: "penalties", label: "Multas y boletas", amount: outstandingFines + outstandingTickets, detail: `Multas ${formatCurrency(outstandingFines)} · Boletas ${formatCurrency(outstandingTickets)}` }
     ];
@@ -975,9 +977,12 @@ function ReceivableTableRowComponent({
             <section className="ar-essential-identity">
               <div className="ar-collector-person">
               <div className="ar-essential-unit-line">
+                <div className="ar-essential-unit-concept">
                 <button type="button" className="ar-essential-unit" onClick={() => onSelectDetail(row)}>
                   {row.unitId}
                 </button>
+                {isParts && <InstallmentConceptBadge settled={row.totalPending <= 0 && row.installmentsRemaining <= 0} />}
+                </div>
                 <ClientTenureTrafficLight profile={clientTenureProfile} hasClient={row.hasActiveClient} />
               </div>
               <div className="ar-collector-person-details">
@@ -1015,7 +1020,11 @@ function ReceivableTableRowComponent({
             {isPaymentHistoryOpen ? <ReceivablePaymentHistory key={row.id} row={row} owner={dataOwnerUserId} payments={historyPayments}
               historyLoaded={isPaymentHistoryLoaded} today={todayDateKey} onClose={() => setIsPaymentHistoryOpen(false)} /> : <>
             <section className={`ar-essential-financial ${weeklyRentSummary ? "has-weekly-summary" : ""}`} aria-label={`Información de cuenta de ${row.unitId}`}>
-              <div className="ar-financial-heading"><h2 className="ar-section-title">Deuda del cliente</h2>
+              {isParts && <>
+                <div className="ar-installment-concept"><p>Las cuotas de esta cuenta corresponden al saldo de piezas.</p></div>
+                <div className="ar-parts-summary"><span>Cuotas de piezas pendientes: <b>{row.installmentsRemaining}</b></span><span>Valor de la cuota: <b>{formatCurrency(row.rentAmount)}</b></span></div>
+              </>}
+              <div className="ar-financial-heading"><h2 className="ar-section-title">{isParts ? "Saldo de piezas" : "Deuda del cliente"}</h2>
                 {expectedPaymentAlert ? <button type="button" className="ar-collector-calculation-toggle" onClick={() => setIsPaymentAlertCalculationOpen(current => !current)} aria-expanded={isPaymentAlertCalculationOpen}>{isPaymentAlertCalculationOpen ? "Ocultar cálculo de las letras" : "Ver cálculo de las letras vencidas"}</button> : null}
               </div>
             <section className={`ar-collector-focus ar-collector-focus--${focus.tone}`} aria-label={`Situación de cobro de ${row.unitId}`}>
@@ -1026,7 +1035,7 @@ function ReceivableTableRowComponent({
                 {openBalances.length > 0 ? <div className="ar-debt-open" role="group" aria-label="Conceptos con saldo">{openBalances.map(renderBalance)}</div> : null}
                 {clearBalances.length > 0 ? <div className="ar-debt-clear" role="group" aria-label="Conceptos sin saldo"><span className="ar-debt-clear-caption">Sin saldo</span><div>{clearBalances.map(renderBalance)}</div></div> : null}
               </div>
-              {weeklyRentSummary ? <WeeklyRentProgress summary={weeklyRentSummary} ready={paymentsTodayReady} /> : null}
+              {weeklyRentSummary ? <WeeklyRentProgress summary={weeklyRentSummary} ready={paymentsTodayReady} isParts={isParts} /> : null}
               {visibleRiskSignals.length > 0 ? (
                 <div className="ar-risk-signals" aria-label={`Señales de riesgo de ${row.unitId}`}>
                   {visibleRiskSignals.map((signal) => (
@@ -1101,7 +1110,7 @@ function ReceivableTableRowComponent({
                   : isOperationallyActive && !noManagement && !checkingCommitment && totalOutstandingBalance > 0 && !contactUrl ? <span className="ar-collector-no-phone">Sin teléfono registrado</span> : null}
               </div>
               {noManagement || checkingCommitment ? <div className={`ar-period-management-status ${noManagement ? "is-covered" : ""}`} role="status">
-                <strong>{reviewingPayment ? "Revisar el desglose de los pagos" : checkingCommitment ? "Verificando pagos del período" : commitmentCovered ? "Renta y compromiso al día" : "No hay cobro exigible en este período"}</strong>
+                <strong>{reviewingPayment ? "Revisar el desglose de los pagos" : checkingCommitment ? "Verificando pagos del período" : commitmentCovered ? `${isParts ? "Piezas" : "Renta"} y compromiso al día` : "No hay cobro exigible en este período"}</strong>
                 <p>{reviewingPayment ? "Esta unidad no se incluye en los pendientes. Puedes consultar sus pagos y continuar con las demás unidades." : checkingCommitment ? "No se solicitará una gestión basándose solo en el saldo acumulado mientras se comprueban los pagos." : isOperationallyReviewed ? "Saldos revisados en el grupo de WhatsApp. El contacto con el cliente es opcional." : "El contacto con el cliente es opcional. Revisa los saldos en el grupo de WhatsApp para completar el primer recorrido del día."}</p>
                 {collectionRequirement?.period && collectionRequirement.reason !== "not_due" ? <span>{formatDate(new Date(collectionRequirement.period.start + "T12:00:00"))} — {formatDate(new Date(collectionRequirement.period.end + "T12:00:00"))}</span> : null}
                 {noManagement && collectionRequirement?.period?.next ? <small>Próximo compromiso: {formatDate(new Date(collectionRequirement.period.next + "T12:00:00"))}</small> : null}

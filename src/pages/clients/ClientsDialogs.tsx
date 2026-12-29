@@ -111,6 +111,7 @@ export function ClientInfoDialog({
               <div><span className="hint">Estado</span><p>{STATUS_LABEL[selected.status]}</p></div>
               <div><span className="hint">Renta</span><p>{formatCurrency(selected.rentAmount)}</p></div>
               <div><span className="hint">Frecuencia</span><p>{FREQUENCY_LABEL[selected.frequency]}</p></div>
+              <div><span className="hint">Concepto de las cuotas</span><p>{selected.installmentConcept === "parts" ? "Saldo de piezas" : "Renta"}</p></div>
               <div><span className="hint">Fecha primer cobro</span><p>{selected.firstChargeDate ?? "-"}</p></div>
               <div><span className="hint">Ultimo cobro</span><p>{selected.lastChargeDate ?? "-"}</p></div>
               <div><span className="hint">Cuotas pactadas</span><p>{selected.installmentsAgreed}</p></div>

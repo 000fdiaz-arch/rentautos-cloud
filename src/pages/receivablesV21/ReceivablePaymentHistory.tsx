@@ -19,6 +19,7 @@ function hasReceiptSnapshot(payment: Payment): boolean {
 }
 
 export function ReceivablePaymentHistory({ row, owner, payments = [], historyLoaded = false, today, onClose }: Props) {
+  const applicationLabel = row.installmentConcept === "parts" ? "Aplicado a piezas" : "Aplicado a renta";
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [page, setPage] = useState(0);
@@ -84,11 +85,11 @@ export function ReceivablePaymentHistory({ row, owner, payments = [], historyLoa
         : <>
           {!owner && !historyLoaded ? <p className="ar-history-local-note">Pagos disponibles en esta sesión; el historial completo requiere conexión.</p> : null}
           {!records.length ? <p className="ar-history-message">{from || to ? "No hay pagos en estas fechas." : "No hay pagos registrados para este cliente."}</p> : <div className="ar-history-records">
-            <div className="ar-history-column-labels" aria-hidden="true"><span>Fecha y recibo</span><span>Monto</span><span>Aplicado a renta</span><span>Método</span><span>Consulta</span></div>
+            <div className="ar-history-column-labels" aria-hidden="true"><span>Fecha y recibo</span><span>Monto</span><span>{applicationLabel}</span><span>Método</span><span>Consulta</span></div>
             {records.map(payment => <article className="ar-history-record" key={payment.id} aria-label={`Recibo ${payment.receiptNumber || payment.id}`}>
               <div className="ar-history-record-main"><div><strong>{dateLabel(payment.dateApplied)}</strong><small>Recibo {payment.receiptNumber || "sin número"} · {payment.clientUnit || row.unitId}</small></div>
                 <div><span className="ar-history-mobile-label">Monto</span><strong className={payment.amountReceived < 0 ? "is-negative" : "ar-history-amount"}>{money(payment.amountReceived)}</strong>{payment.paymentMethod === "Descuento" ? <small>Ajuste por descuento</small> : payment.amountReceived < 0 ? <small>Reverso / devolución</small> : null}</div>
-                <div><span className="ar-history-mobile-label">Aplicado a renta</span><strong>{money(payment.appliedToRent)}</strong></div>
+                <div><span className="ar-history-mobile-label">{applicationLabel}</span><strong>{money(payment.appliedToRent)}</strong></div>
                 <div><span className="ar-history-mobile-label">Método</span><span>{payment.paymentMethod || "Sin método"}</span>{payment.paymentContext === "provisional_rental" ? <small>Alquiler provisional</small> : null}</div>
                 <button type="button" aria-label={`Ver factura ${payment.receiptNumber || payment.id}`} onClick={() => setInvoice(payment)}>Ver factura</button></div>
             </article>)}

@@ -212,6 +212,7 @@ export default function usePendingCards({
       id: crypto.randomUUID(),
       createdBy: currentActor,
       receiptNumber: `T-PEND-${Date.now()}`,
+      installmentConcept: client.installmentConcept ?? "rent",
       receiptDeliveryStatus: "pending",
       clientId: client.id,
       clientName: client.name,

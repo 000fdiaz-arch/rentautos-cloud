@@ -99,6 +99,8 @@ export type ProvisionalRental = {
 
 export type Client = {
   id: string;
+  /** Display concept of the existing installments; does not create another debt. */
+  installmentConcept?: "rent" | "parts";
   unitId: string;
   name: string;
   cedula?: string;
@@ -365,6 +367,8 @@ export type PaymentIncomeEdit = {
 
 export type Payment = {
   id: string;
+  /** Concept captured for the receipt at the time of payment. */
+  installmentConcept?: "rent" | "parts";
   source?: "route";
   outsideRouteCollection?: {
     version: "legacy" | "v2";

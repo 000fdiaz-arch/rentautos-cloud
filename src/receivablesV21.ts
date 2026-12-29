@@ -42,6 +42,7 @@ export type ReceivablePaymentSnapshot = {
 
 export type ReceivableRow = {
   id: string;
+  installmentConcept?: Client["installmentConcept"];
   unitId: string;
   name: string;
   cedula: string;
@@ -322,6 +323,7 @@ export function buildReceivableRows(clients: Client[], payments: Payment[], now:
 
       return {
         id: client.id,
+        installmentConcept: provisionalRental ? "rent" : client.installmentConcept,
         unitId: effectiveUnitId,
         name: client.name,
         cedula: client.cedula ?? "-",

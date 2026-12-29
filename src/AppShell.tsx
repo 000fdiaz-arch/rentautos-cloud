@@ -1148,6 +1148,7 @@ export default function AppShell({
         ) : <Suspense fallback={<section className="panel"><p className="hint">Cargando modulo...</p></section>}>
         {page === "clients" && canViewClients && (
           <ClientsPage
+            isAdmin={isAdmin}
             clients={clients}
             payments={payments}
             bankRules={bankRules}

@@ -23,6 +23,7 @@ type SharedProps = {
 };
 
 type EditProps = SharedProps & {
+  isAdmin?: boolean;
   editingClientId: string | null;
   dataOwnerUserId?: string | null;
   existingAdvanceBalance: number;
@@ -60,6 +61,7 @@ function updateSchedule(
 }
 
 export function EditClientDialog({
+  isAdmin = false,
   editingClientId,
   dataOwnerUserId,
   existingAdvanceBalance,
@@ -163,7 +165,14 @@ export function EditClientDialog({
                     )}
                     {editClientTab === "plan" && (
                       <>
-                        <label>Renta (USD)
+                        {isAdmin ? <label style={{ gridColumn: "1 / -1" }}>Concepto de las cuotas
+                          <select aria-label="Concepto de las cuotas" style={{ maxWidth: 320 }} value={form.installmentConcept ?? "rent"} onChange={(event) => setForm(current => ({ ...current, installmentConcept: event.target.value === "parts" ? "parts" : "rent" }))}>
+                            <option value="rent">Renta</option>
+                            <option value="parts">Saldo de piezas</option>
+                          </select>
+                          <small className="hint" style={{ textTransform: "none", letterSpacing: "normal", marginTop: 0 }}>Saldo de piezas muestra «Pagando piezas» y clasifica al cliente como antiguo.</small>
+                        </label> : <div style={{ gridColumn: "1 / -1" }}><span className="hint">Concepto de las cuotas</span><p>{form.installmentConcept === "parts" ? "Saldo de piezas" : "Renta"}</p><small className="hint">Solo el administrador puede cambiarlo.</small></div>}
+                        <label>{form.installmentConcept === "parts" ? "Cuota de piezas (USD)" : "Renta (USD)"}
                           <input type="number" step="0.01" min="0" value={form.rentAmount} onChange={(e) => setForm((c) => ({ ...c, rentAmount: e.target.value }))} placeholder="0.00" className={errorFields.has("rentAmount") ? "input-error" : undefined} required />
                         </label>
                         <label>Frecuencia

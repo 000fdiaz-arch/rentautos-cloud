@@ -350,6 +350,7 @@ export function buildPendingPaymentApplication(
     receiptNumber,
     receiptDeliveryStatus: "pending",
     otherChargesRetentionEvent: remainingOtherChargesAllocation.retentionEvent,
+    installmentConcept: client.installmentConcept ?? "rent",
     clientId: client.id,
     clientName: client.name,
     clientUnit: client.unitId,

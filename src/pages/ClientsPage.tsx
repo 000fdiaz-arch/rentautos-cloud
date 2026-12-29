@@ -60,9 +60,10 @@ type Props = {
   onClientsRefresh?: () => void | Promise<void>;
   dataOwnerUserId?: string | null;
   readOnly?: boolean;
+  isAdmin?: boolean;
 };
 
-export default function ClientsPage({ clients, payments = [], bankRules = [], onClientsChange, onClientsRefresh, dataOwnerUserId, readOnly = false }: Props) {
+export default function ClientsPage({ clients, payments = [], bankRules = [], onClientsChange, onClientsRefresh, dataOwnerUserId, readOnly = false, isAdmin = false }: Props) {
   const [now, setNow] = useState<Date>(() => new Date());
   const [form, setForm] = useState<ClientForm>(initialForm);
   const [errors, setErrors] = useState<string[]>([]);
@@ -397,7 +398,8 @@ export default function ClientsPage({ clients, payments = [], bankRules = [], on
     return (
       saved?.id === client.id &&
       saved?.unitId === client.unitId &&
-      saved?.name === client.name
+      saved?.name === client.name &&
+      (saved?.installmentConcept ?? "rent") === (client.installmentConcept ?? "rent")
     );
   }
 
@@ -589,6 +591,7 @@ export default function ClientsPage({ clients, payments = [], bankRules = [], on
 
   async function handleSubmitClient(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+    if (readOnly) return;
     const normalizedForm = recalculateInstallments({ ...form, unitId: form.unitId.trim().toUpperCase() });
     setForm(normalizedForm);
 
@@ -600,6 +603,10 @@ export default function ClientsPage({ clients, payments = [], bankRules = [], on
     if (editingClientId !== null) {
       const existing = clients.find((client) => client.id === editingClientId);
       if (!existing) { setErrors(["No se encontro el cliente a editar."]); return; }
+      if (!isAdmin && (normalizedForm.installmentConcept ?? "rent") !== (existing.installmentConcept ?? "rent")) {
+        setErrors(["Solo el administrador puede cambiar el concepto de las cuotas."]);
+        return;
+      }
       const changedContractTerms = hasContractTermsChanged(existing, normalizedForm);
       const needsIssuanceRepair = existing.installmentsIssuedEstimateNeedsReview === true;
       if ((changedContractTerms || needsIssuanceRepair) && contractChangeDecision === null) {
@@ -619,7 +626,7 @@ export default function ClientsPage({ clients, payments = [], bankRules = [], on
         setEditClientTab("identidad");
         return;
       }
-      const nextClient = buildClient(normalizedForm, existing, { resetInstallmentsIssued });
+      const nextClient = buildClient(normalizedForm, existing, { resetInstallmentsIssued, canManageInstallmentConcept: isAdmin });
       try {
         await persist(clients.map((client) => client.id === editingClientId ? nextClient : client));
       } catch (error) {
@@ -655,6 +662,7 @@ export default function ClientsPage({ clients, payments = [], bankRules = [], on
 
   function handleStartEditClient(client: Client, overrides?: Partial<ClientForm>): void {
     const nextForm: ClientForm = {
+      installmentConcept: client.installmentConcept ?? "rent",
       unitId: client.unitId,
       cedula: client.cedula ?? "",
       name: client.name,
@@ -880,6 +888,7 @@ export default function ClientsPage({ clients, payments = [], bankRules = [], on
   return (
     <div className="clients-luxury-page">
       <EditClientDialog
+        isAdmin={isAdmin}
         editingClientId={editingClientId}
         dataOwnerUserId={dataOwnerUserId}
         existingAdvanceBalance={editingClientId === null

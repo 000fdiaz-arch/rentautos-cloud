@@ -106,6 +106,7 @@ function establishedInstallmentThreshold(client: Client): number {
 export type ClientTenureProfile = {
   level: "new" | "middle" | "old";
   ageLabel: string;
+  classificationReason?: "parts";
 };
 
 export function clientTenureLevel(tenureStart: Date, now: Date): ClientTenureProfile["level"] {
@@ -120,6 +121,13 @@ export function clientTenureProfile(client: Client, now: Date): ClientTenureProf
   const today = dateOnly(now);
   const issued = priorityGeneratedInstallments(client);
   const tenureStart = generatedInstallmentTenureStart(client, today, issued);
+  if (client.installmentConcept === "parts") {
+    return {
+      level: "old",
+      ageLabel: formatCalendarDuration(tenureStart, today),
+      classificationReason: "parts"
+    };
+  }
   return {
     level: clientTenureLevel(tenureStart, today),
     ageLabel: formatCalendarDuration(tenureStart, today)

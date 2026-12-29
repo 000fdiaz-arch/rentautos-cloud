@@ -182,6 +182,7 @@ export function buildManualPaymentTransaction({
     receiptNumber,
     receiptDeliveryStatus: "pending",
     otherChargesRetentionEvent: allocation.otherChargesRetentionEvent,
+    installmentConcept: selectedClient.installmentConcept ?? "rent",
     clientId: selectedClient.id,
     clientName: selectedClient.name,
     clientUnit: selectedClient.unitId,

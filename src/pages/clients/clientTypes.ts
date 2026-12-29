@@ -11,6 +11,7 @@ export type ExportField = { key: ExportFieldKey; label: string; enabled: boolean
 export type OtherChargeForm = { id: string; label: string; amount: string; createdAt: string };
 
 export type ClientForm = {
+  installmentConcept?: Client["installmentConcept"];
   unitId: string;
   cedula: string;
   name: string;

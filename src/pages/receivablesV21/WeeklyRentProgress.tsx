@@ -2,17 +2,17 @@ import { formatCurrency, formatDate } from "../../format";
 import type { WeeklyRentSummary } from "./weeklyRentSummary";
 import "./weeklyRentProgress.css";
 
-export function WeeklyRentProgress({ summary, ready }: { summary: WeeklyRentSummary; ready: boolean }) {
+export function WeeklyRentProgress({ summary, ready, isParts = false }: { summary: WeeklyRentSummary; ready: boolean; isParts?: boolean }) {
   const dateLabel = (date: string) => formatDate(new Date(`${date}T12:00:00`));
   const complete = ready && summary.unclassifiedPayments === 0;
   const countReady = complete && summary.dailyRent > 0;
   const covered = Math.min(summary.paidInstallments, summary.chargeDays);
   const ahead = Math.max(0, summary.paidInstallments - summary.chargeDays);
-  return <section className={`ar-weekly-rent ${countReady && summary.target > 0 && summary.remaining === 0 ? "is-covered" : ""}`} aria-label="Cumplimiento de renta semanal" title="Cuenta las letras completas cubiertas con la renta aplicada desde el lunes hasta hoy. No incluye otros cargos, multas ni boletas.">
-    <div className="ar-weekly-rent-heading"><h3>Renta de esta semana</h3></div>
+  return <section className={`ar-weekly-rent ${countReady && summary.target > 0 && summary.remaining === 0 ? "is-covered" : ""}`} aria-label={isParts ? "Cumplimiento de piezas semanal" : "Cumplimiento de renta semanal"} title={`Cuenta las letras completas cubiertas con lo aplicado a ${isParts ? "piezas" : "renta"} desde el lunes hasta hoy. No incluye otros cargos, multas ni boletas.`}>
+    <div className="ar-weekly-rent-heading"><h3>{isParts ? "Piezas de esta semana" : "Renta de esta semana"}</h3></div>
     <strong className="ar-weekly-rent-installments" aria-live="polite">{!ready ? "Verificando pagos…" : !complete ? "Renta por verificar" : summary.dailyRent <= 0 ? "Falta definir el monto de la letra" : summary.chargeDays === 0 ? "Sin letras exigibles hasta hoy" : `${covered} de ${summary.chargeDays} ${summary.chargeDays === 1 ? "letra pagada" : "letras pagadas"}`}</strong>
     <div className="ar-weekly-rent-values">
-      <div><span>{ready && !complete ? "Renta identificada" : "Solo a renta"}</span><strong>{ready ? formatCurrency(summary.paid) : "…"}</strong></div>
+      <div><span>{isParts ? "Aplicado a piezas" : ready && !complete ? "Renta identificada" : "Solo a renta"}</span><strong>{ready ? formatCurrency(summary.paid) : "…"}</strong></div>
       <div><span>Falta hasta hoy</span><strong>{complete ? formatCurrency(summary.remaining) : "…"}</strong></div>
     </div>
     <details className="ar-weekly-rent-details">

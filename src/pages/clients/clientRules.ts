@@ -189,7 +189,7 @@ export function calculateIssuedInstallmentsForContract(form: ClientForm): number
 export function buildClient(
   form: ClientForm,
   existing?: Client,
-  options?: { resetInstallmentsIssued?: boolean }
+  options?: { resetInstallmentsIssued?: boolean; canManageInstallmentConcept?: boolean }
 ): Client {
   const otherCharges: OtherCharge[] = form.otherCharges
     .filter((charge) => charge.label.trim() && parseNumberOrNull(charge.amount) !== null)
@@ -216,6 +216,9 @@ export function buildClient(
     : Number(form.installmentsIssued);
   const client: Client = {
     id: existing?.id ?? crypto.randomUUID(),
+    installmentConcept: options?.canManageInstallmentConcept
+      ? form.installmentConcept === "parts" ? "parts" : "rent"
+      : existing?.installmentConcept,
     unitId: form.unitId.trim(),
     cedula: form.cedula.trim() || undefined,
     name: form.name.trim(),

@@ -207,6 +207,7 @@ function normalizeClient(item: unknown): Client | null {
 
   const normalized: Client = {
     id,
+    installmentConcept: raw.installmentConcept === "parts" ? "parts" : raw.installmentConcept === "rent" ? "rent" : undefined,
     unitId:
       typeof raw.unitId === "string" && raw.unitId.trim()
         ? raw.unitId
@@ -436,6 +437,7 @@ function normalizePayment(item: unknown): Payment | null {
   return {
     id: raw.id,
     source: raw.source === "route" ? "route" : undefined,
+    installmentConcept: raw.installmentConcept === "parts" ? "parts" : raw.installmentConcept === "rent" ? "rent" : undefined,
     routeReportId: typeof raw.routeReportId === "string" ? raw.routeReportId : undefined,
     cxcV2RouteReportId: typeof raw.cxcV2RouteReportId === "string" ? raw.cxcV2RouteReportId : undefined,
     outsideRouteCollection: normalizeOutsideRouteCollection(raw.outsideRouteCollection),

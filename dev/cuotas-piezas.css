@@ -1,0 +1,36 @@
+body { margin: 0; background: #f3f6f8; }
+.parts-preview { max-width: 1500px; margin: 0 auto; padding: 28px 28px 16px; color: #223b4e; font-family: Inter, system-ui, sans-serif; }
+.parts-preview-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
+.parts-preview-kicker { font-size: 11px; font-weight: 750; letter-spacing: .1em; color: #417a70; }
+.parts-preview h1 { margin: 6px 0; font-size: 28px; letter-spacing: -.03em; }
+.parts-preview-header p, .parts-preview-invoice-heading p { margin: 0; font-size: 13px; color: #657586; }
+.parts-preview-local { align-self: flex-start; padding: 7px 10px; border: 1px solid #d4e0e8; border-radius: 7px; font-size: 12px; font-weight: 650; background: #fff; white-space: nowrap; }
+.parts-preview-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 14px; margin-bottom: 20px; border: 1px solid #dce4e9; border-radius: 12px; background: #fff; }
+.parts-preview-controls nav { display: flex; flex-wrap: wrap; gap: 6px; }
+.parts-preview-controls button { padding: 10px 14px; border: 1px solid transparent; border-radius: 7px; background: #f2f5f8; color: #546779; font: inherit; font-size: 13px; cursor: pointer; }
+.parts-preview-controls button[aria-pressed="true"] { background: #176859; color: #fff; font-weight: 700; }
+.parts-preview-controls label, .parts-preview-invoice-heading label { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 650; }
+.parts-preview select { min-height: 36px; padding: 7px 30px 7px 10px; border: 1px solid #cad7df; border-radius: 6px; background: #fff; color: #263e4c; font: inherit; }
+.parts-preview-invoice { padding: 22px; border: 1px solid #dce4e9; border-radius: 12px; background: #fff; }
+.parts-preview-invoice-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+.parts-preview-invoice-heading h2 { margin: 0 0 6px; font-size: 20px; }
+.parts-preview-invoice .receipt-page { background: #f3f6f8; border-radius: 8px; padding: 24px 12px; }
+.parts-preview-invoice .receipt-card { width: 100%; box-sizing: border-box; margin: 0 auto; }
+.parts-preview-invoice .receipt-card.receipt-card--history { width: 100%; max-width: 488px; }
+.parts-preview-invoice .receipt-history-hidden-installments { display: none; }
+.parts-preview-footnote { margin: 16px 0 0; font-size: 12px; color: #667c88; }
+.parts-preview .ar-collector-person-details { flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .parts-preview { padding: 16px 10px; }
+  .parts-preview h1 { font-size: 24px; }
+  .parts-preview-header { align-items: flex-start; }
+  .parts-preview-local { font-size: 10px; padding: 5px 6px; }
+  .parts-preview-controls { padding: 10px; }
+  .parts-preview-controls label { flex-wrap: wrap; }
+  .parts-preview-invoice { padding: 12px; }
+  .parts-preview-invoice .receipt-page { padding: 12px 0; }
+  .parts-preview-invoice .receipt-history-unit { font-size: 36px; }
+  .parts-preview-invoice .receipt-history-plan { font-size: 16px; }
+  .parts-preview-invoice .receipt-history-date { font-size: 17px; }
+  .parts-preview-invoice .receipt-history-rent-pending-row { flex-wrap: wrap; gap: 4px 8px; }
+}

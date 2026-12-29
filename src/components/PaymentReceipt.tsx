@@ -4,6 +4,7 @@ import { inlineComputedStylesForCanvas } from "../canvasExportStyles";
 import { formatCurrency, formatDate } from "../format";
 import { findNextChargeDay, startOfDay } from "../billing";
 import type { Client, Payment } from "../types";
+import { InstallmentConceptBadge } from "./InstallmentConceptBadge";
 import { formatUserLogin } from "../pages/settings/userSettingsRules";
 import {
   buildCoveredPaymentRows,
@@ -247,6 +248,7 @@ export async function prepareHistoryPaymentReceiptDelivery(
 export function ReceiptCardContent({ payment, format = "standard", accountClient }: { payment: Payment; format?: ReceiptFormat; accountClient?: Client }) {
   const receiptCreator = formatReceiptCreator(payment.createdBy);
   const isProvisionalRental = payment.paymentContext === "provisional_rental";
+  const isParts = !isProvisionalRental && payment.installmentConcept === "parts";
   const weeklyDayLabel =
     payment.weeklyChargeDay === "monday"
       ? "Lunes"
@@ -548,6 +550,7 @@ export function ReceiptCardContent({ payment, format = "standard", accountClient
             {payment.installmentsRemainingAfter}
           </div>
           <div className="receipt-history-unit">Unidad {payment.clientUnit}</div>
+          {isParts && <InstallmentConceptBadge receipt />}
           <div className="receipt-history-plan">Plan {frequencyLabel.toLowerCase()}: {formatCurrency(payment.rentAmount)}</div>
         </div>
 
@@ -562,7 +565,7 @@ export function ReceiptCardContent({ payment, format = "standard", accountClient
         <div className="receipt-history-panel receipt-history-panel--amount">
           <div className="receipt-history-icon receipt-history-icon--money">$</div>
           <div>
-            <div className="receipt-history-label">Monto pagado</div>
+            <div className="receipt-history-label">{isParts ? "Abono a saldo de piezas" : "Monto pagado"}</div>
             <div className="receipt-history-amount">{formatCurrency(payment.amountReceived)}</div>
           </div>
         </div>
@@ -629,7 +632,7 @@ export function ReceiptCardContent({ payment, format = "standard", accountClient
           <>
             {rentPendingAmount > 0 && (
               <div className="receipt-history-rent-pending">
-                <div className="receipt-history-rent-pending-title">Saldo renta pendiente</div>
+                <div className="receipt-history-rent-pending-title">{isParts ? "Saldo de piezas pendiente" : "Saldo renta pendiente"}</div>
                 {rentPartialPendingAmount > 0 && (
                   <div className="receipt-history-rent-pending-row">
                     <span>Saldo bajar 1 cta <em>(1 cuota parcial)</em></span>
@@ -643,7 +646,7 @@ export function ReceiptCardContent({ payment, format = "standard", accountClient
                   </div>
                 )}
                 <div className="receipt-history-rent-pending-row receipt-history-rent-pending-row--total">
-                  <span>Total pendiente de renta <em>({rentPendingInstallmentsLabel})</em></span>
+                  <span>{isParts ? "Total pendiente de piezas" : "Total pendiente de renta"} <em>({rentPendingInstallmentsLabel})</em></span>
                   <strong>{formatCurrency(rentPendingAmount)}</strong>
                 </div>
               </div>
@@ -729,6 +732,7 @@ export function ReceiptCardContent({ payment, format = "standard", accountClient
           <div className="receipt-top-left-mini">
             {isProvisionalRental && <div className="receipt-rental-kicker">AUTO PROVISIONAL/ALQUILER DE AUTO</div>}
             <div className="receipt-summary-compact-line"><strong>{isProvisionalRental ? `UNIDAD ${payment.provisionalRentalUnit ?? payment.clientUnit}` : payment.clientUnit}</strong></div>
+            {isParts && <InstallmentConceptBadge receipt />}
             <div className="receipt-summary-compact-line">{frequencyLabel}, {formatCurrency(payment.rentAmount)}</div>
             {!isProvisionalRental && <div className="receipt-summary-compact-line">{installmentsPaidIncludingAdvance} Cuotas Pagadas</div>}
           </div>
@@ -764,7 +768,7 @@ export function ReceiptCardContent({ payment, format = "standard", accountClient
               <span>{formatCurrency(payment.amountReceived)}</span>
             </div>
             <div className="receipt-subrow">
-              <span>{isProvisionalRental ? "Aplicado a alquiler de auto" : advanceApplied > 0 ? "Aplicado a saldo actual" : "Aplicado a renta"}</span>
+              <span>{isProvisionalRental ? "Aplicado a alquiler de auto" : isParts ? "Abono a saldo de piezas" : advanceApplied > 0 ? "Aplicado a saldo actual" : "Aplicado a renta"}</span>
               <span>{formatCurrency(appliedToCurrentRent)}</span>
             </div>
             {hasAdvancePanel && (
@@ -787,7 +791,7 @@ export function ReceiptCardContent({ payment, format = "standard", accountClient
             )}
             {hasAdvancePanel && (
               <div className="receipt-subrow">
-                <span>Aplicado a renta (total)</span>
+                <span>{isParts ? "Aplicado a piezas (total)" : "Aplicado a renta (total)"}</span>
                 <span>{formatCurrency(appliedToCurrentRent + advanceApplied)}</span>
               </div>
             )}
@@ -884,7 +888,7 @@ export function ReceiptCardContent({ payment, format = "standard", accountClient
                       <strong>{formatCurrency(saldoCorriente)}</strong>
                     </div>
                     <div className="receipt-overdue-row receipt-overdue-row--total">
-                      <span>{isProvisionalRental ? "Total pendiente del alquiler" : `Total pendiente de renta${totalPendienteCuotasLabel}`}</span>
+                      <span>{isProvisionalRental ? "Total pendiente del alquiler" : `Total pendiente de ${isParts ? "piezas" : "renta"}${totalPendienteCuotasLabel}`}</span>
                       <strong>{formatCurrency(totalPendienteRenta)}</strong>
                     </div>
                   </div>

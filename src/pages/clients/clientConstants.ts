@@ -57,6 +57,7 @@ export const STATUS_LABEL: Record<Client["status"], string> = {
 };
 
 export const initialForm: ClientForm = {
+  installmentConcept: "rent",
   unitId: "",
   cedula: "",
   name: "",
