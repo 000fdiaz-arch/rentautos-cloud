@@ -6,6 +6,8 @@ El administrador puede cambiarlo desde **Clientes → Más acciones → Editar �
 
 Los nuevos pagos conservan `Payment.installmentConcept` como dato histórico. Cambiar el cliente después no reclasifica los recibos anteriores. El alquiler provisional conserva su concepto de alquiler.
 
+Los recibos con snapshot `parts` eligen automáticamente el diseño vertical aprobado (formato `history`), tanto en pantalla como al copiar o descargar la imagen. Esta selección se resuelve en el componente y en el exportador compartidos, sin depender de la pantalla que emite el recibo. El resto de conceptos conserva el formato solicitado.
+
 ## Base de datos
 
 Antes de habilitar el cambio en producción, aplicar `supabase/migrations/20261229000100_client_installment_concept_admin.sql` y después `supabase/migrations/20261229000200_client_installment_concept_trigger_privileges.sql` (también disponibles como `supabase/161-client-installment-concept-admin.sql` y `supabase/162-client-installment-concept-trigger-privileges.sql`). La segunda cierra los permisos EXECUTE que Supabase puede otorgar por defecto a los roles de la API.

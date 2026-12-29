@@ -60,7 +60,8 @@ try {
   assert.doesNotMatch(await page.locator(".receipt-card").innerText(), /renta/i);
   await page.locator(".receipt-card").screenshot({ path: "artifacts/recibo-piezas-a25.png" });
   await page.screenshot({ path: "artifacts/piezas-local-factura-desktop.png", fullPage: true });
-  await page.getByLabel("Formato", { exact: true }).selectOption("standard");
+  assert.equal(await page.getByLabel("Formato", { exact: true }).isDisabled(), true);
+  assert.equal(await page.getByLabel("Formato", { exact: true }).inputValue(), "history");
   assert.match(await page.locator(".receipt-card").innerText(), /Abono a saldo de piezas/);
   assert.doesNotMatch(await page.locator(".receipt-card").innerText(), /renta/i);
 
@@ -74,7 +75,7 @@ try {
   await page.screenshot({ path: "artifacts/piezas-local-cxc-mobile.png", fullPage: true });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
   await nav("Factura");
-  await page.getByLabel("Formato", { exact: true }).selectOption("history");
+  assert.equal(await page.getByLabel("Formato", { exact: true }).inputValue(), "history");
   await page.screenshot({ path: "artifacts/piezas-local-factura-mobile.png", fullPage: true });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
   assert.deepEqual(errors, []);

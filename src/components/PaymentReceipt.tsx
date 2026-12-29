@@ -32,6 +32,10 @@ type Props = {
 
 export type ReceiptFormat = "standard" | "history";
 
+export function resolvePaymentReceiptFormat(payment: Pick<Payment, "installmentConcept" | "paymentContext">, requested: ReceiptFormat = "standard"): ReceiptFormat {
+  return payment.installmentConcept === "parts" && payment.paymentContext !== "provisional_rental" ? "history" : requested;
+}
+
 type ReceiptRenderOptions = {
   format?: ReceiptFormat;
   accountClient?: Client;
@@ -50,11 +54,12 @@ function formatReceiptCreator(value?: string): string {
 }
 
 async function renderReceiptCanvasFromPayment(payment: Payment, options: ReceiptRenderOptions = {}): Promise<HTMLCanvasElement> {
+  const format = resolvePaymentReceiptFormat(payment, options.format);
   const host = document.createElement("div");
   host.style.position = "fixed";
   host.style.left = "-10000px";
   host.style.top = "0";
-  host.style.width = options.format === "history" ? HISTORY_RECEIPT_RENDER_WIDTH : STANDARD_RECEIPT_RENDER_WIDTH;
+  host.style.width = format === "history" ? HISTORY_RECEIPT_RENDER_WIDTH : STANDARD_RECEIPT_RENDER_WIDTH;
   host.style.pointerEvents = "none";
   host.style.zIndex = "-1";
   host.setAttribute("aria-hidden", "true");
@@ -65,9 +70,9 @@ async function renderReceiptCanvasFromPayment(payment: Payment, options: Receipt
   try {
     root.render(
       <div className="receipt-page">
-        <div className={options.format === "history" ? "receipt-export-frame" : undefined}>
-          <div className={options.format === "history" ? "receipt-card receipt-card--history receipt-card--image-export" : "receipt-card"}>
-            <ReceiptCardContent payment={payment} format={options.format ?? "standard"} accountClient={options.accountClient} />
+        <div className={format === "history" ? "receipt-export-frame" : undefined}>
+          <div className={format === "history" ? "receipt-card receipt-card--history receipt-card--image-export" : "receipt-card"}>
+            <ReceiptCardContent payment={payment} format={format} accountClient={options.accountClient} />
           </div>
         </div>
       </div>
@@ -79,7 +84,7 @@ async function renderReceiptCanvasFromPayment(payment: Payment, options: Receipt
       await document.fonts.ready;
     }
 
-    const target = host.querySelector(options.format === "history" ? ".receipt-export-frame" : ".receipt-card") as HTMLDivElement | null;
+    const target = host.querySelector(format === "history" ? ".receipt-export-frame" : ".receipt-card") as HTMLDivElement | null;
     if (!target) {
       throw new Error("Receipt preview container was not rendered.");
     }
@@ -88,7 +93,7 @@ async function renderReceiptCanvasFromPayment(payment: Payment, options: Receipt
     const restoreStyles = inlineComputedStylesForCanvas(target);
     try {
       return await html2canvas(target, {
-        scale: options.format === "history" ? HISTORY_RECEIPT_IMAGE_SCALE : RECEIPT_IMAGE_SCALE,
+        scale: format === "history" ? HISTORY_RECEIPT_IMAGE_SCALE : RECEIPT_IMAGE_SCALE,
         backgroundColor: "#ffffff",
         useCORS: true,
         width: target.scrollWidth,
@@ -245,7 +250,8 @@ export async function prepareHistoryPaymentReceiptDelivery(
   return "downloaded";
 }
 
-export function ReceiptCardContent({ payment, format = "standard", accountClient }: { payment: Payment; format?: ReceiptFormat; accountClient?: Client }) {
+export function ReceiptCardContent({ payment, format: requestedFormat = "standard", accountClient }: { payment: Payment; format?: ReceiptFormat; accountClient?: Client }) {
+  const format = resolvePaymentReceiptFormat(payment, requestedFormat);
   const receiptCreator = formatReceiptCreator(payment.createdBy);
   const isProvisionalRental = payment.paymentContext === "provisional_rental";
   const isParts = !isProvisionalRental && payment.installmentConcept === "parts";
@@ -971,7 +977,8 @@ export function ReceiptCardContent({ payment, format = "standard", accountClient
   );
 }
 
-export default function PaymentReceipt({ payment, accountClient, onClose, closeLabel = "Registrar otro pago", receiptFormat = "standard" }: Props) {
+export default function PaymentReceipt({ payment, accountClient, onClose, closeLabel = "Registrar otro pago", receiptFormat: requestedFormat = "standard" }: Props) {
+  const receiptFormat = resolvePaymentReceiptFormat(payment, requestedFormat);
   const [isCopying, setIsCopying] = useState(false);
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);

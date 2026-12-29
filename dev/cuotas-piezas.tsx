@@ -4,7 +4,7 @@ import ReceivablesV21Page from "../src/pages/ReceivablesV21Page";
 import ClientsPage from "../src/pages/ClientsPage";
 import { buildManualPaymentTransaction } from "../src/pages/payments/manualPaymentWorkflow";
 import { formatCurrency } from "../src/format";
-import { ReceiptCardContent, type ReceiptFormat } from "../src/components/PaymentReceipt";
+import { ReceiptCardContent, resolvePaymentReceiptFormat, type ReceiptFormat } from "../src/components/PaymentReceipt";
 import type { Client, Payment } from "../src/types";
 import "../src/styles.css";
 import "../src/components/installmentConcept.css";
@@ -44,6 +44,7 @@ function PartsPreview() {
   const [isAdmin, setIsAdmin] = useState(true);
   const [payment, setPayment] = useState(basePayment);
   const [format, setFormat] = useState<ReceiptFormat>("history");
+  const effectiveFormat = resolvePaymentReceiptFormat(payment, format);
   const showNewReceipt = () => {
     const client = clients.find(item => item.id === baseClient.id)!;
     const result = buildManualPaymentTransaction({ clients, payments: [basePayment], selectedClient: client,
@@ -74,9 +75,9 @@ function PartsPreview() {
         lateFeeSettings={{ active: false, dailyAmount: 0, chargeLabel: "Mora", selectedUnits: [] }} />
     </section> : <section className="parts-preview-invoice" aria-label="Factura de ejemplo">
       <div className="parts-preview-invoice-heading"><div><h2>Factura · A25</h2><p>Nuevo abono de {formatCurrency(payment.amountReceived)} · Saldo posterior al pago: {formatCurrency(payment.balanceAfter)}</p></div>
-        <label>Formato<select aria-label="Formato" value={format} onChange={event => setFormat(event.target.value as ReceiptFormat)}><option value="history">Historial</option><option value="standard">Estándar</option></select></label></div>
-      <div className="receipt-page"><div className={format === "history" ? "receipt-card receipt-card--history receipt-card--image-export" : "receipt-card"}>
-        <ReceiptCardContent payment={payment} format={format} />
+        <label>Formato<select aria-label="Formato" value={effectiveFormat} disabled={payment.installmentConcept === "parts"} onChange={event => setFormat(event.target.value as ReceiptFormat)}><option value="history">Historial</option><option value="standard">Estándar</option></select></label></div>
+      <div className="receipt-page"><div className={effectiveFormat === "history" ? "receipt-card receipt-card--history receipt-card--image-export" : "receipt-card"}>
+        <ReceiptCardContent payment={payment} format={effectiveFormat} />
       </div></div>
     </section>}
     <p className="parts-preview-footnote">Datos de ejemplo. Marca el concepto desde Clientes → Editar → Plan y Cobranza. El rol de prueba solo simula permisos en esta vista local.</p>
