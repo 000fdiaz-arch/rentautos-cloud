@@ -37,6 +37,7 @@ export function portfolioForUser(userId?: string, email?: string, config = DEFAU
 }
 
 export function unitInPortfolio(unitId: string | undefined, portfolio: PortfolioScope, config = DEFAULT_COLLECTOR_PORTFOLIOS): boolean {
+  if ((unitId ?? "").trim().toUpperCase() === "T14") return false;
   if (portfolio === "all") return true;
   return config.collectors.find(collector => collector.id === portfolio)?.groups.includes((unitId ?? "").trim().charAt(0).toUpperCase()) ?? false;
 }
