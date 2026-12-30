@@ -657,6 +657,7 @@ function PortfolioReceivablesV21Page({
   const [isClearingCollectionManagement, setIsClearingCollectionManagement] = useState<boolean>(false);
   const [isClearManagementConfirmOpen, setIsClearManagementConfirmOpen] = useState<boolean>(false);
   const [clearManagementConfirmation, setClearManagementConfirmation] = useState<string>("");
+  const [clearManagementError, setClearManagementError] = useState<string | null>(null);
   const [isExportConfigOpen, setIsExportConfigOpen] = useState<boolean>(false);
   const [routeExportFormat, setRouteExportFormat] = useState<RouteExportFormat>("jpg");
   const [autoRouteSending, setAutoRouteSending] = useState(false);
@@ -2435,6 +2436,9 @@ function PortfolioReceivablesV21Page({
     || Object.values(dailyContactSaveStatesByClient).some(states => Object.values(states).some(state => state === "saving" || state === "error"))
     || managementReadReady && !stableEqual(collectionStatusByClient,confirmedManagement)
     || managementReadReady && activeOperationalDraft;
+  const clearManagementBlockedReason = !managementReadReady ? "Cargando la gestión antes de permitir la limpieza…"
+    : managementInProgress ? "Termina y guarda la gestión actual antes de limpiar."
+    : managementActivity?.clearReason;
   useReportManagementActivity(managementActivity, {
     editable: !readOnly,
     busy: managementInProgress,
@@ -3209,6 +3213,7 @@ function PortfolioReceivablesV21Page({
     if (managementInProgress) { setCollectionCutMessage("Termina y guarda la gestión actual antes de limpiar."); return; }
     if (managementActivityRef.current?.clearBlocked) { setCollectionCutMessage(managementActivityRef.current.clearReason); return; }
     setCollectionCutMessage(null);
+    setClearManagementError(null);
     setExportError(null);
     setIsClearingCollectionManagement(true);
     try {
@@ -3232,7 +3237,10 @@ function PortfolioReceivablesV21Page({
         : `Gestión de ${portfolioLabel(portfolioScope, portfolioConfig)} limpiada. Las demás carteras, las notas y las rutas se conservaron.`);
     } catch (error) {
       console.error("No se pudo limpiar la gestion de cobranza.", error);
-      setCollectionCutMessage(error instanceof Error ? error.message : "No se pudo limpiar la gestión de cobranza.");
+      const message = error && typeof error === "object" && "message" in error && typeof error.message === "string"
+        ? error.message : "Reintenta sin cerrar esta pantalla.";
+      setClearManagementError(message);
+      setCollectionCutMessage(`No se confirmó la limpieza. ${message}`);
     } finally {
       setIsClearingCollectionManagement(false);
     }
@@ -3242,6 +3250,7 @@ function PortfolioReceivablesV21Page({
     if (isClearingCollectionManagement) return;
     setIsClearManagementConfirmOpen(false);
     setClearManagementConfirmation("");
+    setClearManagementError(null);
   }
 
   function applyCollectionCutStatus(clientId: string, nextStatus: CollectionStatus, contactTime?: string): void {
@@ -4483,9 +4492,9 @@ function PortfolioReceivablesV21Page({
             checkStorageKey={`cxc.v21.aging-checks.v1:${dataOwnerUserId ?? "local"}:${portfolioScope}:${todayDateKey}`}
             paymentLookup={{ status: agingPaymentsLoad.key === agingPaymentsKey ? agingPaymentsLoad.status : "loading", onRefresh: () => setAgingPaymentsRetry(value => value + 1) }}
             route={{ clientIds: activeVisibleRouteClientIds, hasConfirmedSnapshot: Boolean(dataOwnerUserId && activeRouteLoadedOwner === dataOwnerUserId), status: !dataOwnerUserId || activeRouteError ? "error" : activeRouteLoading || activeRouteLoadedOwner !== dataOwnerUserId ? "loading" : "ready", onRefresh: loadActiveRouteFromCloud }} />}
-          onClearManagement={canClearPortfolioManagement ? () => { setClearManagementConfirmation(""); setIsClearManagementConfirmOpen(true); } : undefined}
+          onClearManagement={canClearPortfolioManagement ? () => { setClearManagementConfirmation(""); setClearManagementError(null); setIsClearManagementConfirmOpen(true); } : undefined}
           clearDisabled={isClearingCollectionManagement || !managementReadReady || managementInProgress || managementActivity?.clearBlocked}
-          clearReason={managementActivity?.clearReason}
+          clearReason={clearManagementBlockedReason}
           searchControl={workflowTab === "management" ? <form className="ar-unit-search" role="search" onSubmit={event => {
           event.preventDefault();
           applyEssentialSearch(essentialSearchDraft);
@@ -5045,7 +5054,10 @@ function PortfolioReceivablesV21Page({
                 {" Las notas y las rutas se conservarán."}
                 {portfolioScope !== "all" ? " Las demás carteras no se modificarán." : ""}
               </p>}
-              {managementActivity?.clearReason ? <p role="alert">{managementActivity.clearReason}</p> : null}
+              {clearManagementBlockedReason ? <p role="alert">{clearManagementBlockedReason}</p> : null}
+              {clearManagementError ? <div role="alert" className="ar-contact-counter-error">
+                <strong>No se confirmó la limpieza.</strong><p>{clearManagementError}</p>
+              </div> : null}
               <label className="form-field">
                 Escribe {CLEAR_COLLECTION_MANAGEMENT_CONFIRMATION} para confirmar
                 <input
