@@ -1207,6 +1207,7 @@ export default function AppShell({
         )}
         {page === "receivables" && canViewReceivables && (
           <div className="cxc-v21-production"><ReceivablesV21Page
+            requireDailyManagementStart
             otherChargesRetentionByClient={otherChargesRetentionByClient}
             clients={clients}
             payments={payments}

@@ -1,0 +1,6 @@
+.cxc-v21-production .ar-daily-start { max-width: 680px; margin: 24px auto; padding: 24px; line-height: 1.5; }
+.cxc-v21-production .ar-daily-start h2 { margin-top: 0; }
+.cxc-v21-production .ar-daily-start .form-field { margin: 20px 0 16px; }
+.cxc-v21-production .ar-daily-start input { width: 100%; min-height: 44px; }
+.cxc-v21-production .ar-daily-start .ar-contact-counter-error { margin: 16px 0; }
+@media (max-width: 600px) { .cxc-v21-production .ar-daily-start { margin: 12px 0; padding: 18px; } }

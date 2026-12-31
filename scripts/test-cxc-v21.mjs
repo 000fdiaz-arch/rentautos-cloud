@@ -22,6 +22,7 @@ const tests = [
   "management-activity-db",
   "management-activity-data",
   "clear-idle-session", "clear-yomira-feedback",
+  "daily-start-db", "daily-start-ui",
   "route-single-attempt", "route-sync-reservation", "save-failure-retry-advance",
   "management-activity-ui",
   "navigation-completion-db", "navigation-live-state", "navigation-cloud-db", "cross-device-navigation", "unit-attention", "unit-attention-ui", "search-review-advance", "resume-navigation", "reopen-navigation", "contacted-advance", "complete-traversal", "shift-traversal", "period-commitment", "period-management", "unpaid-balance",

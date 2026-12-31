@@ -19,6 +19,7 @@ import { stableEqual, stableSerialize } from "../stableSerialize";
 import { reconcileUnitSelection } from "./receivablesV21/singleUnitNavigation";
 import { routePublicationConfirmation } from "./receivablesV21/routePublicationConfirmation";
 import { clearConfirmedManagement } from "./receivablesV21/clearManagementData";
+import { DailyManagementStartGate } from "./receivablesV21/DailyManagementStartGate";
 import { ReceivablesContactCounters } from "./receivablesV21/ReceivablesContactCounters";
 import { usePaymentsToday } from "./receivablesV21/usePaymentsToday";
 import { currentRentWeek, weeklyRentByClient } from "./receivablesV21/weeklyRentSummary";
@@ -200,6 +201,7 @@ type Props = {
   onFleetClientStatusSync?: (payload: FleetClientStatusSyncPayload) => void;
   dataOwnerUserId?: string | null;
   readOnly?: boolean;
+  requireDailyManagementStart?: boolean;
   isPaymentHistoryLoaded?: boolean;
   onRefreshPayments?: () => Promise<void>;
   streetManagementData?: Record<string, unknown>;
@@ -540,7 +542,8 @@ export default function ReceivablesV21Page(props: Props) {
     <div className="ar-empty-results" role="status"><strong>No tienes una cartera asignada</strong><span>Solicita al administrador que revise la asignación de tu usuario.</span></div>
     {sundayAvailable ? <div className="ar-sunday-access"><button type="button" onClick={() => changeSunday(true)}>Gestionar toda la cartera</button></div> : null}
   </section>;
-  return <RoutePaymentReviewGate owner={props.dataOwnerUserId} identity={reviewIdentity} scope={scope} config={portfolioConfig} admin={isAdmin} readOnly={props.readOnly} reviewRead={reviewRead}>
+  return <DailyManagementStartGate owner={props.dataOwnerUserId} actor={routePermissions?.currentUserId} admin={isAdmin} readOnly={props.readOnly} enabled={props.requireDailyManagementStart} revision={portfolios.revision}>
+    <RoutePaymentReviewGate owner={props.dataOwnerUserId} identity={reviewIdentity} scope={scope} config={portfolioConfig} admin={isAdmin} readOnly={props.readOnly} reviewRead={reviewRead}>
     <ReceivablesNavigationGate key={`${identity}:${props.dataOwnerUserId ?? "local"}:${scope}`} owner={props.dataOwnerUserId} actor={routePermissions?.currentUserId} email={routePermissions?.currentUserEmail} portfolio={scope} editable={!props.readOnly}>
     <PortfolioReceivablesV21Page key={`${identity}:${props.dataOwnerUserId ?? "local"}:${scope}:${portfolios.revision}:${sundayActive}`} {...props}
     clients={clients} payments={payments} portfolioScope={scope} portfolioConfig={portfolioConfig} portfolioRevision={portfolios.revision} onOrganizePortfolios={canOrganize ? () => setOrganizing({ status: "loading", groups: [], attempt: 0 }) : undefined}
@@ -553,7 +556,7 @@ export default function ReceivablesV21Page(props: Props) {
     </div>}
     onPortfolioChange={value => { changeSunday(false); writeReceivablesViewValue(previewKey, value); setPreview({ key: previewKey, scope: value }); }} />
     </ReceivablesNavigationGate>
-  </RoutePaymentReviewGate>;
+  </RoutePaymentReviewGate></DailyManagementStartGate>;
 }
 
 function PortfolioReceivablesV21Page({
