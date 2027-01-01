@@ -89,7 +89,7 @@ export const DEFAULT_FORM: UnitFormState = {
   catalog_biweekly_management_fee: ""
 };
 
-export const UNIT_GROUP_MAX = 100;
+export const UNIT_GROUP_MAX = 999;
 
 export const FLEET_STATUS_OPTIONS: Array<{ value: FleetStatus; label: string }> = [
   { value: "libre", label: "LIBRE" },

@@ -6,6 +6,7 @@ import type { FleetExtractedVehicleData } from "./fleetVehicleDocumentParsing";
 import { detectFleetUnitFromFileNames } from "./fleetVehicleFileNames";
 import { FLEET_DOCUMENT_DATA_COLUMNS, type FleetDocumentDataKey } from "./fleetDocumentDataRules";
 import type { UnitFormState } from "./controlUnitsRules";
+import { UNIT_GROUP_MAX } from "./controlUnitsRules";
 import "./FleetStoredDocumentReader.css";
 
 type Props = {
@@ -45,7 +46,7 @@ export function FleetStoredDocumentReader(props: Props) {
       const documents = await loadFleetDocuments(unit.user_id, unit.fleet_id);
       if (!active()) return;
       if (!documents.length) { setStatus("Este auto todavía no tiene adjuntos guardados. Puedes cargarlos en Documentos."); return; }
-      const names = detectFleetUnitFromFileNames(documents.map(doc => doc.file_name), 100);
+      const names = detectFleetUnitFromFileNames(documents.map(doc => doc.file_name), UNIT_GROUP_MAX);
       const sameUnit = (id: string) => `${id[0].toUpperCase()}${Number(id.slice(1))}`;
       if (names.conflictingUnitIds.length || (names.unitId && sameUnit(names.unitId) !== sameUnit(unit.unit_id))) throw new Error("Los nombres de los adjuntos indican otro auto. Revisa sus documentos.");
       const files: File[] = [];

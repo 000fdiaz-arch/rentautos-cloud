@@ -1,6 +1,6 @@
 import type { ControlUnitRow } from "../../cloudData";
 import type { ReactNode } from "react";
-import { FLEET_STATUS_OPTIONS, type UnitFormState } from "./controlUnitsRules";
+import { FLEET_STATUS_OPTIONS, UNIT_GROUP_MAX, type UnitFormState } from "./controlUnitsRules";
 
 type Props = {
   form: UnitFormState;
@@ -34,7 +34,7 @@ export function FleetVehicleFields({ form, editTarget, groups, onFormChange, onU
         <input
           type="number"
           min="1"
-          max="100"
+          max={UNIT_GROUP_MAX}
           value={unitNumber}
           onChange={(event) => onUnitIdChange(`${unitGroup}${event.target.value}`)}
           placeholder="Ejemplo: 1"
